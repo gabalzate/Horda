@@ -1,0 +1,61 @@
+{% load i18n hallazgos %}
+{% for finding in findings %}
+<article class="finding-summary box wrap">
+  <p class="hint">{{ finding.question }} v{{ finding.version }} · #{{ finding.sequence }} · {% translate 'Periodo' %} · <data value="{{ finding.period }}">{% include "portal/periodo_hallazgo.html" with record=finding only %}</data></p>
+  <p class="eyebrow">{% translate 'Se observó' %}</p>
+  {% with summary=finding.observed|finding_text|truncatechars:160 %}
+  {% if library %}
+  <h2>{{ summary }}</h2>
+  {% else %}
+  <h3>{{ summary }}</h3>
+  {% endif %}
+  {% endwith %}
+  {% if finding.test_counts.exploratory %}
+  <p class="tag trial finding-badge">{% translate 'Resultado exploratorio · Sin revisión independiente concluida' %}</p>
+  {% endif %}
+  <p><strong>{% translate 'Se esperaba' %}</strong> · {{ finding.expected|finding_text|truncatechars:160 }}</p>
+  <p class="hint">{% translate 'Pregunta de origen' %} · <a href="{% url 'project' finding.project_id %}?pregunta={{ finding.question|urlencode }}&amp;corte={{ finding.sequence }}{% if finding_filters %}&amp;{{ finding_filters }}{% endif %}#ficha">{{ finding.question_text|finding_text|truncatechars:160 }}</a></p>
+  <dl class="credits">
+    <div>
+      <dt>{% translate 'Hallazgo registrado por' %}</dt>
+      <dd>
+        {% include 'portal/credito_hallazgo.html' with author=finding.author only %} · <a href="{% url 'finding' finding.project_id finding.id %}{% if history %}?corte={{ cut }}{% endif %}#observacion">{% translate 'Observación' %} #{{ finding.sequence }}</a>
+        <div class="hint">{% translate 'Fecha de registro' %} · {% include 'portal/fecha_hallazgo.html' with instant=finding.date only %}</div>
+      </dd>
+    </div>
+    <div>
+      <dt>{% translate 'Aporte original de' %}</dt>
+      <dd>{% include 'portal/credito_hallazgo.html' with author=finding.publisher only %} · <a href="{% url 'project' finding.project_id %}?pregunta={{ finding.question|urlencode }}&amp;corte={{ finding.origin }}{% if finding_filters %}&amp;{{ finding_filters }}{% endif %}#publicacion-{{ finding.origin }}">{% translate 'Aporte de origen' %} #{{ finding.origin }}</a></dd>
+    </div>
+  </dl>
+  {% if finding.progress %}{% with progress=finding.progress %}
+  <dl class="state">
+    <div>
+      <dt>{% translate 'Actividad registrada' %}</dt>
+      <dd>
+        <ul>
+          <li class="tag{% if library and not progress.searches %} trial{% endif %}">{% if progress.searches %}{% blocktranslate count counter=progress.searches trimmed %}{{ counter }} búsqueda de antecedentes{% plural %}{{ counter }} búsquedas de antecedentes{% endblocktranslate %}{% else %}{% translate 'Búsqueda pendiente' %}{% endif %}</li>
+          <li class="tag{% if library and not progress.predictions %} trial{% endif %}">{% if progress.predictions %}{% blocktranslate count counter=progress.predictions trimmed %}{{ counter }} predicción{% plural %}{{ counter }} predicciones{% endblocktranslate %}{% else %}{% translate 'Predicción pendiente' %}{% endif %}</li>
+          {% if progress.tests %}<li class="tag">{% blocktranslate count counter=progress.tests trimmed %}{{ counter }} resultado registrado{% plural %}{{ counter }} resultados registrados{% endblocktranslate %}</li>{% endif %}
+          {% if progress.pending %}<li class="tag trial">{% blocktranslate count counter=progress.pending trimmed %}{{ counter }} prueba pendiente{% plural %}{{ counter }} pruebas pendientes{% endblocktranslate %}</li>{% endif %}
+          {% if progress.proposals %}<li class="tag">{% blocktranslate count counter=progress.proposals trimmed %}{{ counter }} propuesta pública{% plural %}{{ counter }} propuestas públicas{% endblocktranslate %}</li>{% endif %}
+        </ul>
+      </dd>
+    </div>
+    {% if progress.tests %}
+    <div>
+      <dt>{% translate 'Tipo de prueba' %}</dt>
+      <dd class="inline">{% include "portal/tipos_prueba_hallazgo.html" with counts=finding.test_counts only %}</dd>
+    </div>
+    {% endif %}
+  </dl>
+  {% endwith %}{% endif %}
+  <dl class="finding-review inline">
+    <dt>{% translate 'Revisión independiente' %}</dt>
+    <dd class="tag trial">{% translate 'Sin dictamen independiente' %}</dd>
+  </dl>
+  <div class="inline">
+    <a class="button" href="{% url 'finding' finding.project_id finding.id %}{% if history %}?corte={{ cut }}{% endif %}">{% translate 'Explorar hallazgo' %} #{{ finding.sequence }}</a>
+  </div>
+</article>
+{% endfor %}

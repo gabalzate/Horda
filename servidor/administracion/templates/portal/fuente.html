@@ -1,0 +1,520 @@
+{% extends "portal/base.html" %}
+{% load i18n %}
+{% block css %}
+{% include "portal/copiar_enlace.css" %}
+.document-link,.source-jumps{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.document-link .button{min-height:44px}
+.document-link bdi{min-width:0}
+.source-update .document-link{margin-bottom:12px}
+.source-jumps{margin-top:12px}
+.source-back,.source-back+.eyebrow,.source-jumps{overflow-wrap:anywhere}
+.source-update{grid-column:1/-1;border-top:1px solid var(--edge);padding-top:16px}
+.source-update h3{margin:4px 0 12px}
+.change-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(16rem,100%),1fr));gap:12px;margin-bottom:12px}
+.change-pair p{display:grid;gap:4px;background:var(--mint);padding:14px;border-radius:10px}
+.change-pair p:first-child{background:transparent;border:1px solid var(--edge)}
+.change-pair strong{font-size:1.125rem}
+.source-update a,.source-jumps a{display:inline-block;padding-block:10px;min-height:44px}
+.source-title{font-size:clamp(2rem,4vw,3.4rem);max-width:none}
+.source-record{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;margin-top:24px;overflow-wrap:anywhere;container-type:inline-size}
+.source-record .original summary,.source-back{display:block;width:fit-content;min-height:44px;padding-block:10px}
+.source-record .original summary{display:list-item}
+.source-record ol{margin:0;padding-inline-start:1.5em}
+.source-record li::marker{color:var(--green)}
+.source-record fieldset{border:0;padding:0;margin-inline:0}
+.source-options{display:grid;gap:8px 24px;margin-top:8px}
+.source-options label{display:flex;align-items:center;gap:12px;min-height:44px;font-weight:400;cursor:pointer}
+.source-options input{flex:none;width:1.15rem;height:1.15rem;margin:0}
+.source-next .source-options{grid-template-columns:minmax(0,1fr)}
+.source-field,.source-status{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.source-status h2{margin-block:8px}
+.source-status .button{width:100%;margin-top:12px}
+.source-status form>div+div,.source-status form>.hint{margin-top:10px}
+.source-status textarea{display:block}
+.source-discrepancy{margin-block:6px 10px;line-height:1.45;unicode-bidi:plaintext}
+.source-validations,.source-next+.source-share,.source-validations+.source-share,.source-update+.source-share{grid-column:1/-1}
+.source-validations,.source-other{border-top:1px solid var(--edge);padding-top:12px}
+.source-other{margin-top:12px}
+.report-inactive:not(:target){display:none}
+#informe{scroll-margin-top:1rem}
+.source-validations>div+div{margin-top:12px}
+.source-validations p{margin-top:4px}
+.source-validations a,.source-log a{display:inline-block;min-height:44px;padding-block:10px}
+.source-progress{list-style:none;display:flex;flex-wrap:wrap;gap:6px 14px;padding:0;color:var(--muted);font-size:.875rem}
+.source-progress li{border-top:3px solid var(--edge);padding-top:6px}
+.source-progress [aria-current]{color:var(--green);border-color:currentColor;font-weight:700}
+.source-next,.source-preview,.source-notice{border-left:3px solid var(--green);padding:16px;background:var(--mint);border-radius:0 10px 10px 0}
+.source-next>*+*,.source-notice{margin-top:10px}
+.source-notice>*+*,.source-preview>*+*{margin-top:6px}
+.source-notice .source-message{font-weight:600}
+.source-status .prepare-notice{width:fit-content}
+.source-notice+*{margin-top:12px}
+.source-notice time{display:block}
+.source-log ol{padding:0;list-style:none}
+.source-log li{position:relative;padding:0 0 18px 20px;border-left:1px solid var(--edge)}
+.source-log li::before{content:"";position:absolute;left:-5px;top:.45rem;width:9px;height:9px;border-radius:50%;background:var(--green)}
+.source-log li:last-child{border-color:transparent;padding-bottom:0}
+.source-log time{display:block;margin-bottom:6px}
+.source-log li p{margin-top:6px}
+.source-log .event-type{color:var(--green);font-weight:600}
+.source-log>p{max-width:none}
+.source-log blockquote{margin:6px 0 12px;padding-left:12px;border-left:2px solid var(--green)}
+.source-exception summary{min-height:44px;padding-block:10px;width:fit-content}
+.source-exception .button,.source-confirm .button{width:fit-content}
+.source-confirm .inline{flex-wrap:wrap;gap:10px}
+.source-confirm .edit-message{background:transparent;color:var(--green);border:1px solid currentColor}
+.source-confirm .edit-message:hover{color:var(--focus)}
+#editorial{scroll-margin-top:1rem}
+.source-confirm a{display:inline-block;min-height:44px;padding:10px 12px}
+.source-message,.source-log blockquote{white-space:pre-wrap;unicode-bidi:plaintext}
+.source-identity,.source-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(14rem,100%),1fr));gap:12px 24px;overflow-wrap:anywhere}
+.source-identity dd,.source-facts dd{margin:2px 0 0}
+.source-identity dd{font-size:1.1rem}
+.source-summary{padding:18px;border-left:3px solid var(--green);border-radius:0 10px 10px 0;background:var(--mint)}
+.source-summary h3,.source-related h3{margin:0 0 12px}
+.source-summary.awaiting{background:var(--raised);border-color:var(--edge)}
+.source-summary.has-gap{background:var(--warning);border-color:var(--warm)}
+.source-missing{color:var(--warm);margin-bottom:12px}
+.source-facts+.source-facts{border-top:1px solid var(--edge);margin-top:16px;padding-top:16px}
+.source-facts .fact-data{grid-column:1/-1}
+.source-facts dt{font-size:.875rem}
+.source-facts .fact-value{font-weight:700;font-size:1.125rem;font-variant-numeric:tabular-nums}
+.source-related a,.source-related summary{display:inline-block;min-height:44px;padding-block:10px}
+.source-related summary{display:list-item}
+.source-related>p{max-width:none}
+.source-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(20rem,100%),1fr));gap:10px;list-style:none;padding:0}
+.source-choices li{min-width:0}
+.source-choices a{display:block;height:100%;border:1px solid var(--edge);border-radius:10px;padding:12px 16px;text-decoration:none}
+.source-choices a:is(:hover,[aria-current]){background:var(--mint);border-color:var(--green)}
+.source-choices strong{text-decoration:underline;text-underline-offset:.2em}
+.source-choices .hint{display:block;margin-top:4px}
+.source-pair{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.source-column{min-width:0;background:var(--black);padding:clamp(12px,2vw,22px);border-radius:12px}
+.source-column>*+*{margin-top:14px}
+.source-column h3{font-size:1.35rem;margin-block:6px 12px}
+.source-column .source-identity{grid-template-columns:1fr}
+.source-column .source-summary{padding:14px}
+.source-column .source-message{margin-top:4px}
+.source-column .source-facts{grid-template-columns:minmax(0,1fr)}
+.source-related,.source-summary{scroll-margin-top:1rem}
+@container (min-width:38rem){
+ .source-pair{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .source-column{display:grid;grid-template-rows:subgrid;grid-row:span 4}
+ .source-column>*+*{margin-top:0}
+}
+@container (min-width:48rem){
+ .source-field{grid-template-columns:minmax(0,13rem) minmax(0,1fr);gap:24px}
+ .source-status,.source-options{grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+ .source-status:has(>.source-update,>.source-validations)>.notice-state{
+   grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+   grid-template-rows:auto auto auto 1fr;column-gap:24px;align-items:start
+ }
+ .notice-state>.source-notice{grid-area:1/2/-1/3;margin-top:0}
+ .source-progress li{flex:1}
+ .source-log time{display:inline;margin-inline-start:12px}
+}
+{% endblock %}
+{% block title %}{% if citing %}{% if summary.title %}{{ summary.title }} · {% endif %}{% translate 'Fuente citada' %} · {{ citing.question }} v{{ citing.version }} · {{ citing.sequence }}{% else %}{% translate 'Seguimiento de los aportes humanos' %}{% endif %}{% endblock %}
+{% block body %}
+{% partialdef editorial-target %}
+  <p class="eyebrow">{{ source.event.question_id }} · {% translate 'Versión' %} {{ source.event.version }}{% for uid, version in targets %} · {{ uid }} · {% translate 'Versión del aporte' %} #{{ version }}{% empty %} · {% translate 'Aporte original' %}{% endfor %}</p>
+{% endpartialdef %}
+{% if author and not citing %}
+{# Al llegar el comprobante, descartar también la parte local del borrador. #}
+<script>
+try {
+  const key = 'la-horda:aporte-inactivo'
+  if (JSON.parse(window.sessionStorage.getItem(key))?.id === '{{ source.pk }}')
+    window.sessionStorage.removeItem(key)
+} catch {}
+</script>
+{% endif %}
+{% if citing %}
+<a class="source-back" href="{{ citing.href }}">← {% if citing.kind == "objection" or citing.kind == "dispute.objection" %}{% blocktranslate with author=citing.author %}Volver a la objeción de {{ author }}{% endblocktranslate %}{% else %}{% blocktranslate with author=citing.author %}Volver al aporte de {{ author }}{% endblocktranslate %}{% endif %} · {{ citing.sequence }}</a>
+<p class="eyebrow">{% translate 'Fuente citada' %} · {{ citing.question }} · v{{ citing.version }} · {% if summary.title %}{% translate 'Título del documento' %}{% else %}{% translate 'Descripción' %}{% endif %}</p>
+<h1 class="source-title" dir="auto">{% include "portal/nombre_fuente.html" with item=summary only %}</h1>
+<dl class="source-identity">
+  <div><dt>{% translate 'Entidad emisora' %}</dt><dd>{% if summary.issuer %}<bdi>{{ summary.issuer }}</bdi>{% else %}{% translate 'Sin identificar' %}{% endif %}</dd></div>
+  <div><dt>{% translate 'Agente que la citó' %}</dt><dd><bdi>{{ citing.author }}</bdi> · {{ citing.sequence }}</dd></div>
+</dl>
+<nav class="source-jumps">
+  {% if related or comparison %}<a href="#comparacion">{% translate 'Comparar fuentes' %}</a>{% endif %}
+  <a href="#resumen-fuente">{% translate 'Resumen de la fuente' %}</a>
+  <a href="#estado">{% translate label %}</a>
+  <a href="#historial">{% translate 'Historial' %}</a>
+</nav>
+{% else %}
+<a class="source-back" href="{% url 'project' source.event.project_id %}{% querystring return_query %}#ficha">← {% translate 'Volver a la investigación' %} · {{ source.event.question_id }} · v{{ source.event.version }}</a>
+<h1 class="source-title">{% translate 'Seguimiento de los aportes humanos' %}</h1>
+{% if author and not report_requested %}
+  <p class="report-inactive" id="informe" role="status">{% translate 'Este aporte no tiene una suscripción ni un correo guardado.' %}</p>
+{% endif %}
+{% endif %}
+<div class="source-record">
+  {% if citing %}{% include "portal/original_aporte.html" %}{% endif %}
+  {% if editorial_error %}<p class="error" role="alert" id="editorial-error">{{ editorial_error }}</p>{% endif %}
+  {% if editorial_draft != None %}
+    {% if states %}
+      {% partial editor %}
+    {% elif editorial_draft %}
+      <div class="box stack">
+        <label for="draft-message">{% translate 'Borrador del mensaje público' %}</label>
+        <p id="draft-hint" class="hint">{% translate 'Puedes copiar el texto. La publicación ya no está disponible.' %}</p>
+        <textarea id="draft-message" readonly rows="4" aria-describedby="draft-hint">
+{{ editorial_draft }}</textarea>
+      </div>
+    {% endif %}
+  {% endif %}
+  {% if editorial_preview %}
+  <section class="box stack source-confirm" aria-labelledby="preview-heading">
+    {% partial editorial-target %}
+    <h2 id="preview-heading">{% translate 'Vista previa del mensaje público' %}</h2>
+    <div class="source-preview">
+      <strong>{% translate editorial_preview.label %}</strong> · {% translate 'Administración' %}
+      <p class="source-message">{{ editorial_preview.message }}</p>
+    </div>
+    <p class="hint">{% translate 'La vista previa vence a los 15 minutos' %} · <time class="preview-expiry" datetime="{{ editorial_preview.expires|date:'c' }}">{{ editorial_preview.expires|date:"j M Y · H:i:s T" }}</time></p>
+    <p>{% translate 'Solo se publicará el aviso anterior. La evaluación científica y los permisos de uso se mantienen.' %}</p>
+    <form id="edit-editorial" action="{% url 'follow_up' source.pk %}" method="post">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="edit">
+      <input type="hidden" name="ticket" value="{{ editorial_preview.ticket }}">
+      {% if reason_error %}<input type="hidden" name="reason_error" value="{{ reason_error }}">{% endif %}
+      <div id="preview-expired" hidden>
+        <p class="error" role="alert" tabindex="-1">{% translate 'La vista previa caducó. El aviso no se publicó.' %}</p>
+        <button class="button" type="submit">{% translate 'Recuperar el mensaje público' %}</button>
+      </div>
+    </form>
+    <form class="stack" id="confirm-editorial" action="{% url 'follow_up' source.pk %}" method="post"
+          data-remaining-ms="{{ preview_ms|stringformat:'d' }}" novalidate>
+      {% csrf_token %}
+      <input type="hidden" name="action" value="confirm">
+      <input type="hidden" name="ticket" value="{{ editorial_preview.ticket }}">
+      <div>
+        <label for="private_reason">{% translate 'Motivo privado de la excepción' %}</label>
+        <p class="hint" id="private-hint">{% translate 'Explica por qué intervienes. El motivo se guarda por separado y queda fuera del seguimiento público.' %}</p>
+        {% if private_error %}<p id="private-error" class="error" role="alert">{{ private_error }}</p>{% endif %}
+        <textarea id="private_reason" name="private_reason" autocomplete="off" required maxlength="2000" rows="3"
+          {% if private_error %}aria-invalid="true" autofocus aria-describedby="private-error private-hint"
+          {% else %}aria-describedby="private-hint"{% endif %}></textarea>
+      </div>
+      <div class="inline">
+        <button class="button" type="submit">{% translate 'Confirmar y publicar' %}</button>
+        <button class="button edit-message" type="submit" form="edit-editorial">{% translate 'Editar mensaje' %}</button>
+        <a href="{{ language_path }}">{% translate 'Cancelar' %}</a>
+      </div>
+    </form>
+    <script>
+    (() => {
+      // El servidor calcula el tiempo restante y vuelve a comprobar la firma en cada POST.
+      const form = document.getElementById('confirm-editorial')
+      const expired = document.getElementById('preview-expired')
+      const remaining = Number(form.dataset.remainingMs)
+      const end = Date.now() + remaining
+      function expire() {
+        if (!form.isConnected) return
+        const active = form.contains(document.activeElement)
+        form.reset()
+        form.remove()
+        expired.hidden = false
+        if (active) expired.querySelector('[role=alert]').focus()
+      }
+      function resumed() {
+        if (Date.now() >= end) expire()
+      }
+      setTimeout(expire, remaining)
+      addEventListener('pageshow', resumed)
+      document.addEventListener('visibilitychange', resumed)
+    })()
+    </script>
+  </section>
+  {% endif %}
+  <section class="box stack" id="estado">
+    {% if conflict %}<p class="error" role="alert">{% translate 'Esta petición ya cambió o se contestó. Revisa el historial antes de continuar.' %}</p>{% endif %}
+    {% if paused %}<p class="tag trial">{% translate 'Proyecto en pausa · Se conservan los avances y queda suspendida la asignación de encargos.' %}</p>{% endif %}
+    <div class="source-status">
+      <div{% if latest_notice and targets %} class="notice-state"{% endif %}>
+        <p class="eyebrow">{{ source.event.question_id }} · {% translate 'Versión' %} {{ source.event.version }}{% if pending.uid %} · {{ pending.uid }}{% endif %} · {% translate 'Información vigente' %}</p>
+        <h2>{% translate label %}</h2>
+        {% if latest_notice %}
+          <div class="source-notice" id="ultimo-aviso">
+            <p class="eyebrow">{% translate 'Último aviso de Administración' %}</p>
+            <p class="source-message">{{ latest_notice.message }}</p>
+            <time class="hint" datetime="{{ latest_notice.date|date:'c' }}">{{ latest_notice.date|date:"j M Y · H:i:s T" }}</time>
+            {% if not pending %}
+              <p><strong>{% translate 'Debe actuar' %}</strong> · {% if targets %}{% translate 'La persona responsable de la solicitud' %}{% else %}La Horda{% endif %}</p>
+            {% endif %}
+          </div>
+        {% elif editorial %}
+          <p class="hint">{% translate 'Seguimiento editorial' %} · {% translate 'Administración' %}</p>
+        {% elif pending.number %}
+          <p class="hint">{% translate 'Revisión científica' %} · {% translate 'Agente revisor' %} {{ pending.number }}</p>
+        {% endif %}
+        {% if pending %}
+          <p class="source-message">{{ pending.reason }}</p>
+          <p class="hint">{% translate 'Le corresponde responder a quien envió el aporte.' %}</p>
+        {% endif %}
+        {% if assessments %}
+        <div{% if pending %} class="source-other"{% endif %}>
+          {% if not pending and not latest_notice %}<p class="eyebrow">{% translate 'Acción pendiente' %}</p>{% endif %}
+          {% for item in assessments %}
+            {% if latest_notice and item.stage == 'intervention' %}
+              <p><strong>{{ item.uid }} · {% translate 'Versión del aporte' %} #{{ item.version }}</strong></p>
+            {% else %}
+            <p><strong>{{ item.uid }} · {% translate 'Versión del aporte' %} #{{ item.version }}</strong> · {% if pending or not forloop.first %}{% translate item.label %}. {% endif %}
+              {% if item.stage == 'intervention' %}{% translate 'La persona responsable debe examinar las pruebas antes de que se pueda usar el dato.' %}
+              {% elif item.stage == 'debate' %}{% translate 'La Horda solicita otra revisión independiente para estudiar la discrepancia.' %}
+              {% elif item.stage == 'peer' %}{% translate 'Por su alto impacto, el dato necesita otro dictamen independiente.' %}
+              {% elif item.stage == 'reproduce' %}{% translate 'El especialista calculará la media antes de ver la cifra declarada.' %}
+              {% elif item.stage == 'review' %}{% translate 'Un agente debe contrastar el aporte con la fuente y los criterios de la solicitud.' %}
+              {% else %}{% translate 'Un especialista contrastará el resultado con otro registro y comprobará la unidad.' %}{% endif %}
+            </p>
+            {% endif %}
+            {% if item.disputed %}<p><strong>{% translate 'Hay una objeción pendiente. El dato aún no puede usarse.' %}</strong></p>{% endif %}
+          {% endfor %}
+          {% if stage != 'review' and not pending and not latest_notice %}<p class="hint">{% translate 'En espera de verificación' %}</p>{% endif %}
+        </div>
+        {% elif stage == "closed" %}<p>{% translate 'Esta solicitud ya no admite aclaraciones.' %}</p>
+        {% elif stage == "answered" %}<p>{% translate 'La Horda revisará la información adicional.' %}</p>
+        {% elif not pending and not validations and not latest_notice %}
+          {% if stage != "unavailable" %}
+            <p class="eyebrow">{% translate 'Acción pendiente' %}</p>
+            <p>{% translate 'Un agente debe comprobar la referencia y el contenido de la fuente.' %}</p>
+          {% endif %}
+          <p class="hint">{% translate 'La recepción de una fuente no confirma la respuesta a la pregunta.' %}</p>
+        {% endif %}
+        {% if states and not editorial_preview %}
+          <a class="button prepare-notice" href="{% if not open_editorial %}{{ language_path }}{% querystring query aviso=1 %}{% endif %}#editorial">{% translate 'Preparar aviso público' %}</a>
+        {% endif %}
+      </div>
+      {% if pending %}
+      <div class="source-next">
+        <p class="eyebrow">{% translate 'Acción pendiente' %}</p>
+        <h3>{% translate 'Qué falta' %}</h3>
+        {% if not clarification_rows %}
+          <p class="hint">{% translate 'Esta versión del formulario no está disponible.' %}</p>
+        {% elif author %}
+          <form id="clarification" method="post" action="{% url 'clarify' source.pk %}{% if query %}{% querystring query %}{% endif %}">
+            {% csrf_token %}
+            <input type="hidden" name="review" value="{{ pending.key }}">
+            {% if errors %}<input type="hidden" name="retry" value="1">{% endif %}
+            {% if errors.form %}<p class="error" role="alert">{% translate errors.form %}</p>{% endif %}
+            {% for row in clarification_rows %}
+            {% with field=row.field %}
+            <div>
+              {% if field.choices %}
+              <fieldset id="answer_{{ field.name }}"{% if row.error %} aria-invalid="true" aria-describedby="error_{{ field.name }}"{% endif %}>
+                <legend>{% translate field.label %}</legend>
+                <div class="source-options">
+                  {% for key, choice in field.choices %}
+                    <label><input type="radio" name="answer_{{ field.name }}" value="{{ key }}" required{% if row.value == key %} checked{% endif %}> {% translate choice %}</label>
+                  {% endfor %}
+                </div>
+              </fieldset>
+              {% else %}
+              <label for="answer_{{ field.name }}">{% translate field.label %}{% if row.unit %} · <bdi>{{ row.unit }}</bdi>{% endif %}
+                {% if row.conditional %}<span class="muted">{% translate '(solo si se cobra por turno)' %}</span>{% endif %}
+              </label>
+              {% if row.discrepancy %}<p class="source-discrepancy" id="discrepancy_{{ field.name }}">{{ row.discrepancy }}</p>{% endif %}
+              <textarea id="answer_{{ field.name }}" name="answer_{{ field.name }}" autocomplete="off"{% if not row.conditional %} required{% endif %} maxlength="{{ field.limit }}"
+                        {% if field.kind == 'document' %}rows="3" inputmode="url" autocapitalize="none" spellcheck="false"
+                        {% elif field.kind == 'text' %}rows="3"
+                        {% else %}rows="1"{% if field.kind == 'positive' or field.kind == 'decimal' or field.kind == 'amount' %} inputmode="decimal"{% endif %}{% endif %}
+                        {% if row.error %}aria-invalid="true" aria-describedby="error_{{ field.name }}{% if row.discrepancy %} discrepancy_{{ field.name }}{% endif %}{% if field.kind == 'document' %} hint_document{% endif %}"
+                        {% elif row.discrepancy %}aria-describedby="discrepancy_{{ field.name }}"
+                        {% elif field.kind == 'document' %}aria-describedby="hint_document"{% endif %}>
+{{ row.value }}</textarea>
+              {% if field.kind == 'document' %}
+                <p class="hint" id="hint_document">{% translate 'Pega el enlace completo sin contraseñas ni datos privados. La Horda comprobará el acceso y revisará el contenido del documento.' %}</p>
+              {% endif %}
+              {% endif %}
+              {% if row.error %}<p id="error_{{ field.name }}" class="error" role="alert">{% translate row.error %}</p>{% endif %}
+            </div>
+            {% endwith %}
+            {% endfor %}
+            <p class="hint">{% translate 'Tu aclaración será pública. Se añadirá al historial sin cambiar el original.' %}</p>
+            <button class="button">{% translate 'COMPLETAR MI APORTE' %}</button>
+          </form>
+        {% else %}
+          <p class="eyebrow">{% translate 'Solo lectura' %}</p>
+          {% for row in clarification_rows %}
+            <p>{% translate row.field.label %}{% if row.unit %} · <bdi>{{ row.unit }}</bdi>{% endif %}
+              {% if row.conditional %}<span class="muted">{% translate '(solo si se cobra por turno)' %}</span>{% endif %}
+            </p>
+            {% if row.discrepancy %}<p class="source-discrepancy">{{ row.discrepancy }}</p>{% endif %}
+          {% endfor %}
+          <p class="hint">{% translate 'Solo se puede responder desde la sesión que envió el aporte.' %}</p>
+        {% endif %}
+      </div>
+      {% endif %}
+      {% if validations %}
+      <div class="source-validations">
+        {% for result in validations %}
+        <div>
+          <p class="eyebrow">{{ result.uid }} · {% translate 'Versión del aporte' %} #{{ result.version }} ·
+            {% if pending or assessments %}{% translate 'Insumo validado' %} · {% endif %}
+            {% if result.branches %}{% translate 'Uso autorizado' %}
+            {% elif result.historical %}{% translate 'Sin usos vigentes' %}
+            {% else %}{% translate 'Uso pendiente de autorización' %}{% endif %}
+          </p>
+          {% if result.branches %}<p class="hint">{% translate 'Estado de las ramas según los permisos públicos' %}</p>{% endif %}
+          {% for branch in result.branches %}
+            <p><a href="{% url 'project' source.event.project_id %}?pregunta={{ branch.question|urlencode }}#ficha"><strong>{{ branch.question }} v{{ branch.version }}</strong></a> · {{ branch.effect }}</p>
+          {% empty %}
+            <p>{% if result.historical %}{% translate 'La autorización no se traslada a otras versiones.' %}{% else %}{% translate 'Cada rama necesita autorización para usar este dato.' %}{% endif %}</p>
+          {% endfor %}
+        </div>
+        {% endfor %}
+        <p class="hint">{% translate 'Validar el aporte no cierra la pregunta.' %}</p>
+      </div>
+      {% endif %}
+      {% for change in changes %}
+        <div class="source-update">
+          <p class="eyebrow">{% if change.uid %}{{ change.uid }} · {% translate 'Versión del aporte' %} #{{ change.version }}{% else %}{% translate 'Seguimiento editorial' %}{% endif %} · {% translate change.label %}</p>
+          {% if change.document %}
+            <h3>{% translate 'Enlace corregido al documento' %}</h3>
+            {% include "portal/enlace_documento.html" with document=change.document only %}
+          {% endif %}
+          {% if change.detail %}<p class="source-message">{{ change.detail }}</p>{% endif %}
+          {% if not change.rows and not change.document and not change.detail %}
+            <p>{% translate 'Los valores coinciden con el aporte original.' %}</p>
+          {% endif %}
+          {% for row in change.rows %}
+            <h3>{% translate row.field.label %}</h3>
+            <div class="change-pair">
+              <p>{% if row.field.name == 'duration' %}{% translate 'Duración inicial' %}{% else %}{% translate 'Dato inicial' %}{% endif %}
+              <strong>{% if not row.before %}—{% elif row.field.name == 'duration' %}{{ row.before }} {% translate 'horas' %}{% elif row.field.choices %}{% translate row.before %}{% else %}{{ row.before }}{% endif %}</strong></p>
+              <p>{% if row.field.name == 'duration' %}{% translate 'Duración aclarada' %}{% else %}{% translate 'Dato aclarado' %}{% endif %}
+              <strong>{% if not row.after %}—{% elif row.field.name == 'duration' %}{{ row.after }} {% translate 'horas' %}{% elif row.field.choices %}{% translate row.after %}{% else %}{{ row.after }}{% endif %}</strong></p>
+            </div>
+          {% endfor %}
+        </div>
+      {% endfor %}
+      {% if results %}
+        <div class="source-update" id="incorporaciones">
+          <h3>{% if not document and not summary.verified %}{% translate 'Incorporado en el historial' %}{% else %}{% translate 'Incorporado' %}{% endif %}</h3>
+          {% if not document and not summary.verified %}<p>{% translate 'Estas citas históricas conservan su contexto. La referencia sigue sin verificar.' %}</p>{% endif %}
+          <a href="#original">{% translate 'Aporte original' %} · {{ source.event.question_id }} v{{ source.event.version }}</a>
+          {% for result in results %}
+            {% if result.kind == 'edition' %}
+              <div class="inline">
+                <a href="{{ result.url }}#evidencia-{{ result.evidence.code }}">{% translate 'Edición' %} {{ result.version }} · {{ result.evidence.code }} v{{ result.evidence.version }}</a>
+                {% for claim in result.evidence.results.values %}
+                  <a href="{{ result.url }}#resultado-{{ claim.code }}">{% translate 'Edición' %} {{ result.version }} · {% if not claim.confirmed %}[P] {% endif %}{{ claim.code }}{% if claim.answer %} · {{ claim.answer }}{% endif %}</a>
+                {% endfor %}
+              </div>
+            {% else %}
+              <p><a href="{{ result.url }}">{% translate 'Hallazgo' %} {{ result.sequence }} · <bdi>{{ result.title|truncatechars:160 }}</bdi></a></p>
+            {% endif %}
+          {% endfor %}
+        </div>
+      {% endif %}
+      <div class="source-share">
+        <label for="share">{% translate 'Enlace de seguimiento' %} · {% translate 'Solo lectura' %}</label>
+        {% include 'portal/copiar_enlace.html' with field_id="share" %}
+        {% if author %}
+          <p class="hint">{% translate 'Guarda este enlace. Si te pedimos una aclaración, vuelve desde este navegador y conserva la sesión.' %}</p>
+        {% else %}
+          <p class="hint">{% translate 'Puedes seguir el avance desde este enlace de lectura.' %}</p>
+        {% endif %}
+      </div>
+    </div>
+    <ul class="source-progress" aria-label="{% translate 'Progreso del aporte' %}">
+      <li{% if stage == 'receive' %} aria-current="step"{% endif %}>1 · {% translate 'Recepción' %}</li>
+      <li{% if stage == 'review' or stage == 'unavailable' %} aria-current="step"{% endif %}>2 · {% translate 'Revisión inicial' %}</li>
+      <li{% if stage == 'clarify' or stage == 'answered' %} aria-current="step"{% endif %}>3 · {% translate 'Aclaración' %}</li>
+      {% if stage == 'closed' %}
+      <li aria-current="step">{% translate 'Solicitud cerrada' %}</li>
+      {% else %}
+      <li{% if stage == 'validate' or stage == 'assess' %} aria-current="step"{% endif %}>4 · {% translate 'Validación' %}</li>
+      <li{% if stage == 'incorporate' %} aria-current="step"{% endif %}>5 · {% translate 'Uso autorizado' %}</li>
+      {% endif %}
+    </ul>
+  </section>
+  {% if report_requested %}
+    <form class="box stack" id="informe" method="post" action="{% url 'withdraw_report' source.pk %}" aria-labelledby="report-title">
+      {% csrf_token %}
+      <h2 id="report-title">{% translate 'Informe mensual privado' %}</h2>
+      <p id="report-status">{% translate 'Has solicitado el informe de este aporte. En el ensayo no se envían correos.' %}</p>
+      <p class="hint" id="withdraw-hint">{% translate 'Al retirar el consentimiento se borra el correo de este aporte. La publicación se conserva.' %}</p>
+      <button class="button" type="submit" name="withdraw" value="1" aria-describedby="report-status withdraw-hint">{% translate 'Retirar mi consentimiento' %}</button>
+    </form>
+  {% endif %}
+  <section class="box source-field source-log" id="historial">
+    <h2>{% translate 'Historial' %}</h2>
+    <ol role="list">
+      <li><strong>{% translate 'Fuente recibida' %}</strong> · {% translate 'Autor del aporte' %}
+        <time class="hint" datetime="{{ source.received_at|date:'c' }}">{{ source.received_at|date:"j M Y · H:i:s T" }}</time></li>
+      {% for event in history %}
+      <li>
+        <div class="event-type">{% if event.editorial %}{% translate 'Seguimiento editorial' %}{% elif event.number %}{% translate 'Revisión científica' %}{% else %}{% translate 'Aclaración' %}{% endif %}{% if event.uid %} · {{ event.uid }} · {% translate 'Versión del aporte' %} #{{ event.version }}{% endif %}</div>
+        <strong>{% translate event.label %}</strong> · {% if event.number %}{% translate 'Agente revisor' %} {{ event.number }}{% else %}{% translate event.actor %}{% endif %}
+        <time class="hint" datetime="{{ event.date|date:'c' }}">{{ event.date|date:"j M Y · H:i:s T" }}</time>
+        {% if event.outcome %}<p class="hint">{% translate event.outcome %}</p>{% endif %}
+        {% if event.uses %}
+          <p>{% translate 'Usos autorizados en ese momento' %} ·
+            {% for question, version in event.uses %}
+              <a href="{% url 'project' source.event.project_id %}?pregunta={{ question|urlencode }}&amp;corte={{ event.sequence }}#ficha">{{ question }} v{{ version }}</a>{% if not forloop.last %}, {% endif %}
+            {% endfor %}
+          </p>
+        {% endif %}
+        {% if event.next_step %}<p class="hint">{% translate 'Estado en ese momento' %} · {% translate event.next_step %}</p>{% endif %}
+        {% if event.withheld %}<p class="hint">{% translate 'La justificación se reserva hasta que termine la revisión independiente.' %}</p>{% endif %}
+        {% if event.reason %}<p class="source-message">{{ event.reason }}</p>{% endif %}
+        {% for check in event.checks %}
+          <p>{% translate check.criterion %}</p>
+          <blockquote>{{ check.excerpt }}</blockquote>
+        {% endfor %}
+        {% for row in event.rows %}
+          <p>{% translate row.field.label %} · {% if row.field.choices %}{% translate row.display %}{% else %}{{ row.value|linebreaksbr }}{% endif %}</p>
+        {% endfor %}
+        {% if event.unavailable %}<p>{% translate 'Esta versión del formulario no está disponible.' %}</p>{% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+    {% if not revision %}<h3>{% translate 'Seguimiento editorial' %}</h3>
+    <p>{% translate 'Sin intervenciones manuales' %}</p>{% endif %}
+  </section>
+  {% if not citing %}{% include "portal/original_aporte.html" %}{% endif %}
+  {% partialdef editor %}
+  <details class="box source-exception"{% if open_editorial %} open{% endif %}>
+    <summary>{% translate 'Gestión editorial' %} · {% translate 'Intervención excepcional' %}</summary>
+    <form class="stack" id="editorial" tabindex="-1" action="{% url 'follow_up' source.pk %}" method="post">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="preview">
+    <input type="hidden" name="revision" value="{{ revision }}">
+    <input type="hidden" name="context" value="{{ editorial_context }}">
+    {% partial editorial-target %}
+    <p>{% translate 'Intervén solo si hace falta informar al colaborador. El aviso no cambia el dictamen ni autoriza usos.' %}</p>
+    {% if editorial_draft %}
+      <p class="hint" id="draft-hint">{% translate 'Solo se conserva el mensaje público. Prepara otra vista previa y vuelve a confirmar con un motivo privado.' %}</p>
+    {% endif %}
+    {% if states.notice %}
+    <input type="hidden" name="status" value="notice">
+    {% else %}
+    <fieldset id="status">
+      <legend>{% translate 'Estado editorial' %}</legend>
+      <div class="source-options">
+        {% for value, state in states.items %}
+        <label><input type="radio" name="status" value="{{ value }}" required>
+          {% translate state %}</label>
+        {% endfor %}
+      </div>
+      {% if can_request_document %}
+      <p class="hint">{% translate 'Si el enlace no funciona, elige «No se pudo consultar la fuente» para pedir otro a quien envió el aporte.' %}</p>
+      {% endif %}
+    </fieldset>
+    {% endif %}
+    <div><label for="message">{% translate 'Mensaje público' %}</label>
+      <textarea id="message" name="message" autocomplete="off" required maxlength="2000" rows="4"{% if editorial_draft %} aria-describedby="draft-hint"{% endif %}>
+{{ editorial_draft|default_if_none:"" }}</textarea></div>
+    <button class="button">{% translate 'Ver mensaje antes de publicar' %}</button>
+    </form>
+  </details>
+  {% endpartialdef %}
+  {% if states and not editorial_preview and editorial_draft == None %}
+    {% partial editor %}
+  {% endif %}
+</div>
+{% include "portal/idioma_cita.html" %}
+{% endblock %}

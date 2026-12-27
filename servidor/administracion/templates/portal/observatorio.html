@@ -1,0 +1,428 @@
+{% load i18n l10n tz contadores %}
+{% with change=activity.comparison curve=board.chart %}
+<section class="obs wrap" id="observatorio" aria-labelledby="obs-title">
+  <div class="obs-head">
+    <div>
+      <p class="obs-project"{% if not project.root.translation %} lang="{{ project.root.original_language|default:'es' }}"{% endif %}>{{ project.root.translation|default:project.root.text }}</p>
+      {% include 'portal/original.html' with node=project.root %}
+      <h1 id="obs-title">{% translate 'Actividad y bloqueos' %}</h1>
+      {% if activity %}
+      <p class="hint">
+        {% if position_query.fecha_desde %}
+          {{ position_query.fecha_desde }} → {{ position_query.fecha_hasta }} UTC
+        {% else %}
+          {% if change.since %}{{ board.start.at|date:"j M Y H:i:s" }}{% else %}{% translate 'Desde el inicio' %}{% endif %}
+          → {{ board.end.at|date:"j M Y H:i:s" }} UTC
+        {% endif %}
+        <span class="obs-ref">· #{{ change.since|unlocalize }} → #{{ activity.cut|unlocalize }}</span>
+      </p>
+      {% endif %}
+    </div>
+    {% if activity and board.switch %}
+    <nav class="obs-switch" aria-label="{% translate 'Momento de la investigación' %}">
+      <a href="{% querystring position_query fecha_desde=None fecha_hasta=None desde=0 hasta=board.switch.before %}#observatorio"{% if change.since == 0 and activity.cut == board.switch.before %} aria-current="page"{% endif %}>
+        {% if activity.cut < board.switch.after %}{{ board.switch.key }} · #0 → #{{ board.switch.before|unlocalize }}
+        {% else %}{% translate 'Antes de validar' %} {{ board.switch.key }}{% endif %}
+      </a>
+      <a href="{% querystring position_query fecha_desde=None fecha_hasta=None desde=board.switch.before hasta=board.switch.after %}#observatorio"{% if change.since == board.switch.before and activity.cut == board.switch.after %} aria-current="page"{% endif %}>
+        {% if activity.cut < board.switch.after %}{{ board.switch.key }} · #{{ board.switch.before|unlocalize }} → #{{ board.switch.after|unlocalize }}
+        {% else %}{% translate 'Tras validar' %} {{ board.switch.key }}{% endif %}
+      </a>
+    </nav>
+    {% endif %}
+  </div>
+  <div class="obs-tools">
+    <details{% if period_error %} open{% endif %}>
+      <summary>{% translate 'Elegir fechas o hitos' %}</summary>
+      <form method="get" action="#observatorio" class="obs-milestones">
+        {% if position_query.consumo %}<input type="hidden" name="consumo" value="{{ position_query.consumo }}">{% endif %}
+        <fieldset>
+          <legend>{% translate 'Elige el inicio y el final del periodo' %}</legend>
+          {% if period_error == 'milestones' %}
+          <p id="error-hitos" class="obs-notice" role="alert">
+            {% blocktranslate with start=position_query.desde|unlocalize end=position_query.hasta|unlocalize %}El hito inicial #{{ start }} es posterior al hito final #{{ end }}. Cambia uno de los dos para comparar.{% endblocktranslate %}
+          </p>
+          {% endif %}
+          <div class="obs-picks">
+            <div class="obs-pick" aria-hidden="true"><strong>{% translate 'Hito' %}</strong><span>{% translate 'Desde' %}</span><span>{% translate 'Hasta' %}</span></div>
+            {% for mark in board.marks %}
+            {% with number=mark.number|unlocalize %}
+            <div class="obs-pick">
+              <div id="hito-{{ number }}">
+                {{ mark.label }}{% if mark.ref %} · {{ mark.ref }}{% endif %}
+                <small>{{ mark.at|date:"j M Y H:i:s" }} UTC · #{{ number }}</small>
+              </div>
+              <label><input type="radio" name="desde" value="{{ number }}" aria-label="{% translate 'Hito inicial' %}"
+                {% if mark.number == board.start.number %}checked{% endif %}
+                {% if period_error == 'milestones' and mark.number == board.start.number %}
+                  aria-invalid="true" aria-describedby="hito-{{ number }} error-hitos" autofocus
+                {% else %}aria-describedby="hito-{{ number }}"{% endif %}></label>
+              <label><input type="radio" name="hasta" value="{{ number }}" aria-label="{% translate 'Hito final' %}"
+                {% if not board.live and mark.number == board.end.number %}checked{% endif %}
+                {% if period_error == 'milestones' and mark.number == board.end.number %}
+                  aria-invalid="true" aria-describedby="hito-{{ number }} error-hitos"
+                {% else %}aria-describedby="hito-{{ number }}"{% endif %}></label>
+            </div>
+            {% endwith %}
+            {% endfor %}
+            <div class="obs-pick">
+              <span id="hito-actual">{% translate 'Estado actual' %}</span><span></span>
+              <label><input type="radio" name="hasta" value="" aria-label="{% translate 'Hito final' %}" aria-describedby="hito-actual"{% if board.live %} checked{% endif %}></label>
+            </div>
+          </div>
+        </fieldset>
+        <button class="button">{% translate 'Comparar hitos' %}</button>
+      </form>
+      <form method="get" action="#observatorio" class="period">
+        {% if position_query.consumo %}<input type="hidden" name="consumo" value="{{ position_query.consumo }}">{% endif %}
+        {% if period_error == 'days' %}
+        <p id="error-fechas" class="obs-notice" role="alert">
+          {% blocktranslate with start=position_query.fecha_desde end=position_query.fecha_hasta %}El día inicial {{ start }} es posterior al día final {{ end }}. Cambia uno de los dos para comparar.{% endblocktranslate %}
+        </p>
+        {% endif %}
+        <label>{% translate 'Desde el día' %} <input type="date" required name="fecha_desde"
+          value="{% if position_query.fecha_desde %}{{ position_query.fecha_desde }}{% else %}{{ board.first_day|date:'Y-m-d' }}{% endif %}"
+          {% if period_error == 'days' %}aria-invalid="true" aria-describedby="error-fechas" autofocus{% endif %}></label>
+        <label>{% translate 'Hasta el día' %} <input type="date" required name="fecha_hasta"
+          value="{% if position_query.fecha_hasta %}{{ position_query.fecha_hasta }}{% else %}{{ board.last_day|date:'Y-m-d' }}{% endif %}"
+          {% if period_error == 'days' %}aria-invalid="true" aria-describedby="error-fechas"{% endif %}></label>
+        <button class="button">{% translate 'Comparar días' %}</button>
+      </form>
+      <p class="hint">{% translate 'Las fechas incluyen ambos días completos en UTC. Los hitos comparan el estado tras cada movimiento.' %}</p>
+    </details>
+    <a id="obs-present" href="{% url 'control' project.pk %}{% if position_query.consumo %}{% querystring position_query fecha_desde=None fecha_hasta=None desde=None hasta=None %}{% endif %}#observatorio">{% translate 'Ver estado actual' %}</a>
+  </div>
+  {% if activity %}
+  {% if not board.exact %}
+  <p id="momento-publico" class="obs-notice">
+    {% blocktranslate with number=activity.cut|unlocalize %}El movimiento #{{ number }} no tiene una versión pública exacta.{% endblocktranslate %}
+    {% if board.moment != None %}{% blocktranslate with number=board.moment|unlocalize %}Las preguntas se abren en la última versión pública anterior, #{{ number }}.{% endblocktranslate %}
+    {% else %}{% translate 'Aún no hay una versión pública consultable.' %}{% endif %}
+  </p>
+  {% endif %}
+
+  <dl class="obs-counts" aria-label="{% translate 'Estado al final del periodo' %}">
+    <div class="obs-card">
+      <dt>{% translate 'Preguntas del árbol' %}</dt>
+      <dd class="obs-value">{{ activity.questions }}</dd>
+      <dd class="obs-note">{% blocktranslate count total=activity.atomic %}{{ total }} pregunta atómica{% plural %}{{ total }} preguntas atómicas{% endblocktranslate %}</dd>
+    </div>
+    <div class="obs-card">
+      <dt>{% translate 'Atómicas confirmadas' %}</dt>
+      <dd class="obs-value obs-good">{{ activity.confirmed }} <small>{% translate 'de' %} {{ activity.atomic }}</small></dd>
+      <dd class="obs-note">{% translate 'Solo cuentan los dictámenes vigentes.' %}</dd>
+      {% if activity.atomic %}<dd class="obs-gauge"><meter aria-label="{% translate 'Atómicas confirmadas' %}" min="0" max="{{ activity.atomic|unlocalize }}" value="{{ activity.confirmed|unlocalize }}"></meter></dd>{% endif %}
+    </div>
+    <div class="obs-card">
+      <dt>{% translate 'Preguntas bloqueadas' %}</dt>
+      <dd class="obs-value{% if board.blocked %} obs-wait{% endif %}">{{ board.blocked|length }}</dd>
+      <dd class="obs-note">{% if board.blocked %}{% translate 'Faltan insumos' %} · {% for item in board.blocked %}<a href="{{ item.href }}" title="{{ item.title }}">{{ item.code }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}{% else %}{% translate 'Sin dependencias pendientes' %}{% endif %}</dd>
+    </div>
+    <div class="obs-card {% if board.calls %}obs-help{% else %}obs-clear{% endif %}">
+      <dt>{% translate 'Solicitudes abiertas' %}</dt>
+      <dd class="obs-value">{{ board.calls|length }}</dd>
+      <dd class="obs-note">{% for item in board.calls %}<a href="#bloqueo-{{ item.key }}">{{ item.key }} · {{ item.origin }}</a>{% if not forloop.last %}, {% endif %}{% empty %}{% translate 'Sin solicitudes pendientes' %}{% endfor %}</dd>
+    </div>
+  </dl>
+
+  {% if not board.live %}
+  <p class="hint">{% translate 'Solo la actividad, los bloqueos y la infraestructura corresponden al corte final. Los demás controles muestran el estado actual.' %}</p>
+  {% endif %}
+  <div class="obs-panels">
+    <article class="obs-card" aria-labelledby="evolucion-titulo">
+      <h2 id="evolucion-titulo">{% translate 'Evolución de las preguntas' %}</h2>
+      <p class="obs-legend"><span>{% translate 'Atómicas' %}</span><span>{% translate 'Confirmadas' %}</span></p>
+      <svg class="obs-chart" viewBox="0 0 520 170" role="img" aria-labelledby="curva-titulo">
+        <title id="curva-titulo">{% blocktranslate with a0=change.atomic a1=activity.atomic c0=change.confirmed c1=activity.confirmed %}Las preguntas atómicas pasan de {{ a0 }} a {{ a1 }} y las confirmadas de {{ c0 }} a {{ c1 }}.{% endblocktranslate %}</title>
+        <defs><linearGradient id="obs-fill" x1="0" y1="0" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".24"/><stop offset="1" stop-color="currentColor" stop-opacity=".01"/></linearGradient></defs>
+        {% for value,y in curve.ticks %}<path d="M48 {{ y }}H496" stroke="var(--line)"/><text x="36" y="{{ y }}" dy=".35em" text-anchor="end">{{ value|unlocalize }}</text>{% endfor %}
+        <text x="48" y="159">#{{ change.since|unlocalize }}</text><text x="272" y="159" text-anchor="middle">{% translate 'Movimiento' %}</text>
+        <text x="496" y="159" text-anchor="end">#{{ activity.cut|unlocalize }}</text>
+        <path d="{{ curve.atomic }}V130H48Z" fill="url(#obs-fill)"/>
+        <path class="obs-atomic" d="{{ curve.atomic }}" stroke="currentColor"/>
+        <path class="obs-confirmed" d="{{ curve.confirmed }}" stroke="#92baff" stroke-dasharray="8 5"/>
+        <circle cx="496" cy="{{ curve.atomic_end }}" r="5" fill="currentColor"/>
+        <circle cx="496" cy="{{ curve.confirmed_end }}" r="4" fill="#92baff"/>
+      </svg>
+      <details class="obs-data">
+        <summary>{% translate 'Ver cifras por movimiento' %}</summary>
+        <table><thead><tr><th scope="col">{% translate 'Movimiento' %}</th><th scope="col">{% translate 'Atómicas' %}</th><th scope="col">{% translate 'Confirmadas' %}</th></tr></thead>
+          <tbody>{% for n,a,c in activity.evolution %}<tr><th scope="row">#{{ n|unlocalize }}</th><td>{{ a }}</td><td>{{ c }}</td></tr>{% endfor %}</tbody>
+        </table>
+      </details>
+      <p class="obs-fine">{% translate 'Los estados ilustrativos del árbol no cuentan como dictámenes.' %} {% translate 'Validar un insumo permite investigar. Cada pregunta necesita su propio dictamen.' %}</p>
+    </article>
+    <article class="obs-card" aria-labelledby="alcance-titulo">
+      <h2 id="alcance-titulo">{% translate 'Cambio de alcance' %}</h2>
+      <dl class="obs-totals">
+        {% for name,label,items in board.scope %}
+        <div id="scope-{{ name }}">
+          <dt>{{ label }}</dt>
+          <dd{% if name == 'added' %} class="obs-good"{% elif name == 'reopened' and items %} class="obs-wait"{% endif %}>{% if name == 'added' and items %}+{% endif %}{{ items|length }}</dd>
+        </div>
+        {% endfor %}
+      </dl>
+      <p class="obs-delta">{% translate 'Variación de preguntas atómicas únicas' %} <strong>{% if change.net > 0 %}+{% endif %}{{ change.net }}</strong></p>
+      {% for name,label,items in board.scope %}
+      {% if items %}
+      <div class="obs-changes" data-scope="{{ name }}">
+        <h3>{{ label }}</h3>
+        {% for item in items %}
+        {% if item.href %}<a href="{{ item.href }}"><span class="obs-ref">{{ item.code }}</span> {{ item.title }}</a>
+        {% else %}<p>{{ item.code }} · {% translate 'Fuera del árbol en este momento' %}</p>{% endif %}
+        {% endfor %}
+      </div>
+      {% endif %}
+      {% endfor %}
+      {% if not change.added and not change.removed and not change.closed and not change.reopened %}<p>{% translate 'El alcance y las confirmaciones coinciden al inicio y al final.' %}</p>{% endif %}
+      <p class="obs-fine">{% translate 'Una reapertura indica que una pregunta sigue en el alcance y perdió su confirmación. Incorporar o retirar preguntas cambia el alcance.' %}</p>
+    </article>
+  </div>
+
+  {% if board.progress %}
+  <section class="obs-card" id="avances" aria-labelledby="avances-titulo">
+    <h2 id="avances-titulo">{% translate 'Avances y relevos al final del periodo' %}</h2>
+    {% for item in board.progress %}
+    <div class="obs-changes">
+      <h3><a href="{{ item.href }}"><span class="obs-ref">{{ item.code }}</span> {{ item.title }}</a></h3>
+      <p>{% translate 'Último avance guardado' %} · <time datetime="{{ item.at|date:'c' }}">{{ item.at|date:"j M Y H:i:s" }} UTC</time>
+        {% if item.continued %} · {% translate 'Relevo con entrega' %}{% endif %}</p>
+    </div>
+    {% endfor %}
+  </section>
+  {% endif %}
+
+  <section class="obs-causes" aria-labelledby="causas-titulo">
+    <h2 id="causas-titulo">{% translate 'Bloqueos por causa y trabajo disponible' %}</h2>
+    {% for group in board.causes %}
+    <article class="obs-card obs-cause" id="causa-{{ group.origin }}">
+      <div class="obs-head">
+        <h3><a href="{{ group.source.href }}">{{ group.source.title }}</a> <span class="obs-ref">{{ group.origin }}</span></h3>
+        {% if group.pending %}<strong class="obs-alert">{% translate 'Se necesita ayuda humana' %}</strong>
+        {% elif not group.accepted %}<strong class="obs-wait">{% translate 'Dependencia sin solicitud' %}</strong>{% endif %}
+        {% for call in group.accepted %}
+        {% blocktranslate with allowed=call.authorized_count count total=group.branches|length asvar usage_count %}{{ allowed }} de {{ total }} uso autorizado{% plural %}{{ allowed }} de {{ total }} usos autorizados{% endblocktranslate %}
+        <strong class="obs-good">{% if group.pending or group.accepted|length > 1 %}{{ call.key }} · {% endif %}{% translate 'Respuesta validada' %}{% if group.branches %} · {{ usage_count }}{% endif %}</strong>
+        {% endfor %}
+      </div>
+      {% for call in group.pending %}
+      <p id="bloqueo-{{ call.key }}" class="obs-call">
+        {% if call.href %}<a href="{{ call.href }}">{% translate 'Ver solicitud' %} {{ call.key }}</a> · {% translate call.title context "solicitud" %}
+        {% else %}<a href="#ayuda-{{ call.key }}">{% translate 'Ver gestión actual' %} · {{ call.key }}</a>{% endif %}
+        {% if call.objection_href %} · <a href="{{ call.objection_href }}">{% translate 'Ver objeción citada' %} · {% translate 'N.º' %} {{ call.objection_sequence|unlocalize }}</a>{% endif %}
+      </p>
+      {% endfor %}
+      {% for call in group.accepted %}
+      <p class="obs-call"><strong>{{ call.key }}</strong> · {% if call.public %}{% translate call.title context "solicitud" %}{% else %}{% translate 'Solicitud privada' %}{% endif %} · <a href="#ayuda-{{ call.key }}">{% translate 'Ver gestión actual' %}</a>
+        {% if call.objection_href %} · <a href="{{ call.objection_href }}">{% translate 'Ver objeción citada' %} · {% translate 'N.º' %} {{ call.objection_sequence|unlocalize }}</a>{% endif %}
+      </p>
+      {% endfor %}
+      {% if group.pending and group.branches %}
+      <p class="hint">{% translate 'La previsión supone que La Horda valida el aporte y autoriza su uso en cada pregunta.' %}</p>
+      {% if group.pending|length > 1 %}<p class="obs-wait">{% translate 'Resolver una sola solicitud deja otras abiertas para este dato.' %}</p>{% endif %}
+      {% endif %}
+      {% if group.branches %}
+      <div class="obs-branches">
+        {% for branch in group.branches %}
+        <section class="obs-branch" data-question="{{ branch.question }}">
+          <p class="obs-status {% if branch.ready %}obs-good{% else %}obs-wait{% endif %}">{% if branch.ready %}{% translate 'Puede avanzar' %}{% else %}{% translate 'En espera' %}{% endif %}</p>
+          <h4><a href="{{ branch.ref.href }}" title="{{ branch.ref.title }}">{{ branch.ref.work }}</a> <span class="obs-ref">{{ branch.question }}</span></h4>
+          {% for call in group.accepted %}
+          <p>{{ call.key }} · {% if branch.question in call.authorized %}{% translate 'Uso autorizado' %}{% else %}{% translate 'Falta autorizar este uso para la versión vigente.' %}{% endif %}</p>
+          {% endfor %}
+          {% if branch.available %}
+          <p>{% translate 'Insumo disponible' %} · {{ group.origin }}</p>
+          {% elif group.accepted and group.pending %}
+          <p>{% translate 'Quedan solicitudes abiertas' %} · {{ group.origin }}</p>
+          {% elif not group.accepted and not branch.remaining and not branch.own %}
+          <p>{% blocktranslate with origin=group.origin %}Podría avanzar con el dato de {{ origin }}.{% endblocktranslate %}</p>
+          {% endif %}
+          {% if branch.remaining %}
+          <p>{% if branch.available %}{% translate 'Espera a' %}{% else %}{% translate 'Seguiría esperando a' %}{% endif %}
+            {% for dep in branch.remaining %}<a href="{{ dep.href }}">{{ dep.code }} · {{ dep.work }}</a>{% if not forloop.last %} · {% endif %}{% endfor %}
+          </p>
+          {% endif %}
+          {% if branch.own %}<p>{% translate 'Esta pregunta también tiene solicitudes abiertas.' %}</p>{% endif %}
+        </section>
+        {% endfor %}
+      </div>
+      {% else %}<p class="hint">{% translate 'Esta pregunta aún no tiene ramas que dependan de ella.' %}</p>{% endif %}
+    </article>
+    {% empty %}<p class="hint">{% translate 'No hay solicitudes ni dependencias registradas en este momento.' %}</p>{% endfor %}
+  </section>
+  {% partialdef availability inline %}
+  {% if board.inputs %}
+  <details class="obs-card" id="availability">
+    <summary>{% translate 'Disponibilidad de insumos por pregunta' %} · {% translate 'Antes y después' %}</summary>
+    <p class="hint">{% translate 'Tener los insumos permite trabajar cuando el proyecto está activo. Cada pregunta requiere su propio dictamen.' %}</p>
+    {% for branch in board.inputs %}
+      <div class="branch-inputs">
+        {% if branch.ref.href %}<a href="{{ branch.ref.href }}">{{ branch.ref.title }} <span class="obs-ref">{{ branch.question }}</span></a>{% else %}<strong>{{ branch.question }}</strong>{% endif %}
+        {% for state in branch.states %}
+          <div>
+            <p class="eyebrow">{% if forloop.first %}{% translate 'Antes' %} · #{{ change.since|unlocalize }}{% else %}{% translate 'Después' %} · #{{ activity.cut|unlocalize }}{% endif %}{% if state %} · v{{ state.version }}{% endif %}</p>
+            {% if not state %}<span class="hint">{% translate 'Fuera del árbol en este momento' %}</span>
+            {% elif state.ready %}<strong class="obs-good">{% translate 'Insumos disponibles' %}</strong>
+            {% elif state.missing %}{% translate 'Espera a' %} {{ state.missing|join:", " }}
+            {% else %}{% translate 'Quedan solicitudes abiertas' %}{% endif %}
+          </div>
+        {% endfor %}
+      </div>
+    {% endfor %}
+  </details>
+  {% endif %}
+  {% endpartialdef %}
+  {% endif %}
+</section>
+{% endwith %}
+{% partialdef resource-clock %}{{ instant|date:"H:i:s" }}{% if instant.microsecond %}.{% if instant.microsecond|divisibleby:1000 %}{{ instant|date:"u"|slice:":3" }}{% else %}{{ instant|date:"u" }}{% endif %}{% endif %}{% endpartialdef %}
+{% partialdef resource-period %}
+  <time datetime="{{ point.start|date:'c' }}">{{ point.start|date:"j M Y" }} {% with instant=point.start %}{% partial resource-clock %}{% endwith %}</time>
+  → <time datetime="{{ point.at|date:'c' }}">{% if point.at|date:"Y-m-d" != point.start|date:"Y-m-d" %}{{ point.at|date:"j M Y" }} {% endif %}{% with instant=point.at %}{% partial resource-clock %}{% endwith %}&nbsp;UTC</time>
+{% endpartialdef %}
+{% partialdef server-metrics %}
+  <div><dt>CPU</dt><dd>{% if point.cpu_percent != None %}{{ point.cpu_percent }} %{% else %}{% translate 'Pendiente de medición' %}{% endif %}</dd></div>
+  <div><dt>{% translate 'Memoria RAM' %}</dt><dd>{% if point.ram_mib != None %}{{ point.ram_mib|grouped }} MiB{% else %}{% translate 'Pendiente de medición' %}{% endif %}</dd></div>
+{% endpartialdef %}
+{% if activity %}
+{% timezone "UTC" %}
+{% with report=activity.resources space=activity.resources.space %}
+<div class="layout resources wrap" id="infraestructura">
+  <section class="box resource-card" aria-labelledby="space-title" id="espacio">
+    <h2 id="space-title">{% translate 'Espacio compartido' %}</h2>
+    {% if report %}
+      <div class="resource-figure">
+        <span class="eyebrow">{% translate 'Espacio usado' %}</span>
+        {% if space.used != None %}
+          <strong>{{ space.used|grouped }} MiB</strong>
+          {% if space.percent != None %}
+            <span>{{ space.percent }} % {% translate 'de' %} {{ space.quota|grouped }} MiB</span>
+            <progress aria-label="{% translate 'Espacio compartido' %}" value="{{ space.bar|unlocalize }}" max="{{ space.quota|unlocalize }}"></progress>
+          {% endif %}
+        {% else %}<strong class="pending">{% translate 'Ocupación pendiente de medición' %}</strong>{% endif %}
+      </div>
+      {% if space.quota == None %}
+        <div class="resource-note" id="unknown-quota">
+          <h3>{% translate 'Cuota desconocida' %}</h3>
+          <p>{% translate 'Falta la cuota para calcular el porcentaje de uso y el espacio disponible.' %}</p>
+          <p>{% translate 'Previsión de llenado pendiente' %}</p>
+        </div>
+      {% endif %}
+      {% if space.high or space.soon %}
+        <div class="resource-alert">
+          {% if space.high %}<p>{% translate 'La ocupación alcanzó el 80 % de la cuota.' %}</p>{% endif %}
+          {% if space.soon %}<p>{% translate 'Quedan menos de 30 días de capacidad al ritmo actual.' %}</p>{% endif %}
+        </div>
+      {% endif %}
+      {% if space.quota != None or space.own != None or space.growth != None %}
+        <dl class="resource-facts">
+          {% if space.quota != None and space.used == None %}<div><dt>{% translate 'Cuota compartida' %}</dt><dd>{{ space.quota|grouped }} MiB</dd></div>{% endif %}
+          {% if space.available != None %}<div><dt>{% translate 'Disponibles' %}</dt><dd>{{ space.available|grouped }} MiB</dd></div>{% endif %}
+          {% if space.own != None %}<div><dt>{% translate 'Uso de La Horda' %}</dt><dd>{{ space.own|grouped }} MiB</dd></div>{% endif %}
+          {% if space.growth != None %}<div><dt>{% translate 'Crecimiento diario' %}</dt><dd>{{ space.growth|grouped }} MiB</dd></div>{% endif %}
+          {% if space.quota != None %}
+            <div><dt>{% translate 'Fecha estimada de llenado' %}</dt>
+              <dd>{% if space.full_on %}<time datetime="{{ space.full_on|date:'c' }}">{{ space.full_on|date:"j M Y H:i:s" }}&nbsp;UTC</time>
+                {% elif space.growth == 0 and space.used != None %}{% translate 'Sin crecimiento' %}
+                {% else %}{% translate 'Previsión de llenado pendiente' %}{% endif %}</dd>
+            </div>
+          {% endif %}
+        </dl>
+      {% endif %}
+    {% else %}<p>{% translate 'Sin lectura de capacidad' %}</p>{% endif %}
+    <section id="server-usage" class="resource-group">
+      <h3>{% translate 'Uso medio del servidor' %}</h3>
+      <dl class="resource-facts">{% with point=report %}{% partial server-metrics %}{% endwith %}</dl>
+    </section>
+    {% if report.history|length > 1 %}
+      <details id="resource-history">
+        <summary>{% translate 'Historial de consumo' %}</summary>
+        <p class="hint">{% translate 'Últimas lecturas hasta el corte seleccionado, de la más reciente a la más antigua.' %}</p>
+        <ol>
+          {% for point in report.history %}
+            <li>
+              <a href="{% querystring position_query fecha_desde=None fecha_hasta=None desde=0 hasta=point.sequence %}#infraestructura">{% translate 'Ver corte' %} #{{ point.sequence|unlocalize }}</a>
+              <dl class="resource-facts">
+                <div><dt>{% translate 'Espacio usado' %}</dt><dd>{% if point.space.used != None %}{{ point.space.used|grouped }} MiB{% else %}{% translate 'Pendiente de medición' %}{% endif %}</dd></div>
+                <div><dt>{% translate 'Cuota compartida' %}</dt><dd>{% if point.space.quota != None %}{{ point.space.quota|grouped }} MiB{% else %}{% translate 'Cuota desconocida' %}{% endif %}</dd></div>
+                {% partial server-metrics %}
+              </dl>
+              <p class="hint">{% translate point.source context "fuente de infraestructura" %}<br>{% partial resource-period %}</p>
+            </li>
+          {% endfor %}
+        </ol>
+        {% if report.older %}<a href="{% querystring position_query fecha_desde=None fecha_hasta=None desde=0 hasta=report.older %}#infraestructura">{% translate 'Ver lecturas anteriores' %}</a>{% endif %}
+      </details>
+    {% endif %}
+    {% if report %}
+      <p class="resource-source">{% translate 'Simulación' %} · {% translate report.source context "fuente de infraestructura" %} · #{{ report.sequence|unlocalize }}<br>
+        {% with point=report %}{% partial resource-period %}{% endwith %}
+      </p>
+    {% endif %}
+  </section>
+  <section class="box resource-card" aria-labelledby="cost-title" id="gastos">
+    <h2 id="cost-title">{% translate 'Infraestructura atribuida al proyecto' %}</h2>
+    {% if report %}
+      <div class="resource-figure">
+        <span class="eyebrow">
+          {% if report.partial %}{% translate 'Total conocido' %}
+          {% elif board.window.mismatch and report.amount != None %}{% translate 'Gasto registrado' %} · #{{ report.sequence|unlocalize }}
+          {% else %}{% translate 'Gasto del periodo' %}{% endif %}
+        </span>
+        {% if report.amount != None %}
+          <strong>{{ report.amount|floatformat:"2g" }} €</strong>
+          {% if report.partial %}<span class="tag trial">{% translate 'Gasto parcial' %}</span>{% endif %}
+        {% else %}<strong class="pending">{% translate 'Gasto pendiente de medición' %}</strong>{% endif %}
+      </div>
+      {% if report.lines %}
+        <dl class="resource-facts" id="cost-lines" aria-label="{% translate 'Desglose del gasto' %}">
+          {% for line in report.lines %}
+            <div>
+              <dt>{% translate line.label %}<small>{% translate line.basis context "atribución de gasto" %} · {{ line.ref }}</small></dt>
+              <dd>{{ line.euros|floatformat:"2g" }} €</dd>
+            </div>
+          {% endfor %}
+        </dl>
+      {% endif %}
+    {% else %}
+      <p>{% translate 'Sin informe de gasto' %}</p>
+    {% endif %}
+    <section class="resource-group resource-note" id="cost-average">
+      {% if report and report.average != None %}
+        <h3>{% translate 'Coste por pregunta confirmada' %}</h3>
+        <strong>{{ report.average|floatformat:"2g" }} €</strong>
+      {% else %}
+        <h3>{% translate 'Promedio pendiente de cálculo' %}</h3>
+        <ul>
+          {% if 'confirmed' in report.missing or not report and not activity.confirmed %}<li>{% translate 'No hay preguntas confirmadas vigentes en este periodo' %}</li>{% endif %}
+          {% if not report or 'charges' in report.missing %}<li>{% translate 'Faltan gastos por registrar' %}</li>{% endif %}
+        </ul>
+      {% endif %}
+      {% if report %}
+        <p class="hint">{% translate 'Primeras confirmaciones del periodo vigentes al corte' %} · {{ report.confirmed|length }}{% if report.confirmed %} · {{ report.confirmed|join:", " }}{% endif %}</p>
+      {% endif %}
+    </section>
+    <dl class="resource-group" id="cost-periods">
+      <div>
+        <dt>{% translate 'Actividad seleccionada' %} · #{{ activity.comparison.since|unlocalize }} → #{{ activity.cut|unlocalize }}</dt>
+        <dd>{% with point=board.window %}{% partial resource-period %}{% endwith %}</dd>
+      </div>
+      {% if report %}
+        <div>
+          <dt>{% if report.amount == None %}{% translate 'Lectura sin importes' %}{% else %}{% translate 'Última medición de gastos' %}{% endif %} · #{{ report.sequence|unlocalize }}</dt>
+          <dd>{% with point=report %}{% partial resource-period %}{% endwith %}</dd>
+        </div>
+      {% endif %}
+    </dl>
+    {% if board.window.mismatch %}
+      <p class="resource-alert" id="cost-mismatch">{% translate 'Los periodos no coinciden.' %} {% translate 'El gasto y el promedio corresponden al periodo de la medición. La vigencia se comprueba al corte seleccionado.' %}</p>
+    {% endif %}
+    <p class="resource-source">
+      {% if report %}{% translate 'Simulación' %} · {% translate report.source context "fuente de infraestructura" %} · #{{ report.sequence|unlocalize }}<br>{% endif %}
+      {% translate 'El coste excluye la inferencia de fundadores y las contribuciones voluntarias.' %}
+    </p>
+  </section>
+</div>
+{% endwith %}
+{% endtimezone %}
+{% endif %}

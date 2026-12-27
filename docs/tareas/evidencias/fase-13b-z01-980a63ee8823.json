@@ -1,0 +1,19 @@
+{
+  "completa": true,
+  "disponibles": 1090,
+  "ejecutadas": 1090,
+  "estado": "ok",
+  "fallidas": [],
+  "ok": true,
+  "omitidas": [
+    "test_auditoria.ReviewTests.test_documentary_coverage_and_unknown_usage",
+    "test_openresearch.DocumentTests.test_documentary_only",
+    "test_openresearch.DocumentTests.test_reviewed_excerpt",
+    "test_trazabilidad.ExtractoTests.test_contraste_por_ruta",
+    "test_trazabilidad.ExtractoTests.test_exige_fecha_origen_y_valores_del_extracto",
+    "test_trazabilidad.ExtractoTests.test_solo_transcripcion_bpb"
+  ],
+  "segundos": 2046.95,
+  "tarea": "Z01",
+  "version": "980a63ee8823ba2c53536d29c85cdb5a7729ce1f342407f34ea6f7efe1d42b36"
+}

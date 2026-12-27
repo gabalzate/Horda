@@ -1,0 +1,13 @@
+/relevos-locales/
+/.venv/
+.env
+.env.*
+!.env.example
+__pycache__/
+
+/.postgresql-ensayo/
+/.kit-ensayo/
+agente.pem
+
+# Notas locales de coordinación
+/odd/tasks/

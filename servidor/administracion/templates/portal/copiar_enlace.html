@@ -1,0 +1,36 @@
+{% load i18n %}
+<div class="copy-link">
+  <input id="{{ field_id }}" type="url" value="{{ reading_url }}" readonly aria-describedby="{{ field_id }}-manual">
+  <button type="button" class="button" aria-controls="{{ field_id }}" hidden>{{ copy_label|default:_("Copiar enlace de seguimiento") }}</button>
+  <p class="hint copy-help" id="{{ field_id }}-manual">{% translate 'Selecciona el enlace y usa la opción Copiar de tu dispositivo.' %}</p>
+  <p role="status" class="hint" data-done="{% translate 'Enlace copiado.' %}" data-select="{% translate 'Enlace seleccionado. Usa la opción Copiar de tu dispositivo.' %}"></p>
+</div>
+<script>
+(() => {
+  const field = document.currentScript.previousElementSibling;
+  const input = field.querySelector('input');
+  const button = field.querySelector('button');
+  const status = field.querySelector('[role=status]');
+  input.addEventListener('focus', () => input.select());
+  input.addEventListener('click', () => input.select());
+  button.addEventListener('click', async () => {
+    // Mantener el foco en el botón durante la escritura y evitar intentos simultáneos.
+    if (button.hasAttribute('aria-disabled')) return;
+    button.setAttribute('aria-disabled', 'true');
+    status.textContent = '';
+    try {
+      await navigator.clipboard.writeText(input.value);
+      status.textContent = status.dataset.done;
+    } catch {
+      input.focus();
+      input.select();
+      status.textContent = status.dataset.select;
+    } finally {
+      button.removeAttribute('aria-disabled');
+    }
+  });
+  button.hidden = false;
+  field.querySelector('.copy-help').hidden = true;
+  input.removeAttribute('aria-describedby');
+})();
+</script>

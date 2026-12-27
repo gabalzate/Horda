@@ -1,0 +1,37 @@
+{% load i18n %}
+{% if comments %}
+  <ol class="round-comments">
+    {% for item in comments %}
+      <li id="comentario-{{ item.sequence }}"{% if mode == 'red' %} tabindex="-1"{% endif %}>
+        <div class="inline">
+          {% include "portal/marca.html" with mark=item.mark only %}
+          <span class="tag{% if item.action == 'refutar' %} trial{% endif %}">
+            {% include "portal/argumento.html" with action=item.action only %} · {{ item.sequence }}
+          </span>
+          <strong>{% include "portal/interaccion.html" with action=item.action author=item.label name=item.original.label only %}</strong>
+        </div>
+        <div class="reply">
+          <a href="#propuesta-{{ item.target }}">{% translate 'Ver propuesta original' %} · {{ item.target }} ↑</a>
+          <p class="muted" lang="und">{{ item.original.proposal.general_objective|truncatechars:160 }}</p>
+          {% if item.original.proposal.specific_objectives %}<p class="hint">{% translate 'Objetivos específicos' %} · <bdi lang="und">{{ item.original.proposal.specific_objectives|join:" · "|truncatechars:160 }}</bdi></p>{% endif %}
+        </div>
+        <p lang="{{ item.language|default:'und' }}">{{ item.reason }}</p>
+        {% if item.evidence %}<p class="hint">{% translate 'Evidencia citada' %} · <span lang="{{ item.language|default:'und' }}">{{ item.evidence }}</span>
+          {% include "portal/documento_debate.html" with document=item.document only %}</p>{% endif %}
+        {% if item.objection_status %}
+          {% include "portal/estado_objecion.html" with item=item summary=summary only %}
+        {% endif %}
+        {% if item.acceptance %}
+          <div class="acceptance" id="aceptacion-{{ item.acceptance.sequence }}">
+            <span class="tag">{% translate 'Corrección aceptada' %} · {{ item.acceptance.sequence }}</span>
+            {% include "portal/interaccion.html" with action="accepted" author=item.acceptance.label name=item.label only %}
+            <p>{% translate 'Motivo' %} · <bdi lang="{{ item.acceptance.language|default:'und' }}">{{ item.acceptance.reason }}</bdi></p>
+            <p class="hint">{% translate 'Aceptar la corrección no valida la evidencia citada ni implica consenso.' %}</p>
+          </div>
+        {% elif item.action == 'corregir' %}
+          <p class="hint">{% translate 'No consta la aceptación de esta corrección.' %}</p>
+        {% endif %}
+      </li>
+    {% endfor %}
+  </ol>
+{% endif %}

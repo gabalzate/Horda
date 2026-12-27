@@ -1,0 +1,41 @@
+/* Bibliotecas y fichas de hallazgos */
+.findings{max-width:62rem;margin-inline:auto}
+.findings h1{font-size:clamp(2rem,4vw,3.25rem);max-width:34ch}
+.findings h3{font-size:clamp(1.2rem,2vw,1.5rem);margin:.3rem 0 .5rem}
+.findings h4{margin:0;font-size:1.125rem}
+.findings a{display:inline-block;padding-block:10px;min-height:44px;max-width:100%}
+.findings .original summary{padding-block:10px;min-height:44px}
+.findings p.tag{width:fit-content;max-width:100%}
+.findings nav{gap:6px 20px;padding:6px 0;border-block:1px solid var(--line)}
+.findings :target{scroll-margin-top:1rem}
+.findings article:target{border-color:var(--green)}
+.findings .contrast,.findings .fields{
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:1rem
+}
+.findings dt{font-weight:650;margin-bottom:.25rem}
+.findings dd{font-weight:400;margin:0;white-space:pre-line}
+.contrast>div,.findings .test{padding:clamp(14px,2vw,22px);border-radius:10px;background:var(--raised)}
+.contrast>div:last-child{background:var(--mint)}
+.contrast>div:last-child dt{color:var(--green)}
+.findings .contrast dd{font-size:1.125rem;font-weight:550}
+.findings .fields>div{padding-top:.75rem;border-top:1px solid var(--line)}
+.findings .test{border-inline-start:4px solid var(--edge)}
+.findings .test p+p{margin-top:.5rem}
+.findings .calendar-note{padding-inline-start:clamp(14px,2vw,22px);border-inline-start:4px solid var(--green)}
+.findings .calendar-note h4{color:var(--green);margin-bottom:.5rem}
+/* El titular es el texto libre del hallazgo: debe partir palabras largas */
+.findings h1,.findings h2,.findings h3,.findings dd{overflow-wrap:anywhere}
+.findings div>h1{font-size:clamp(1.6rem,3.2vw,2.5rem);line-height:1.2;margin:.25rem 0 0;max-width:48ch}
+.findings h3 data{font-weight:inherit}
+.finding-stage{margin-top:1rem}
+.findings #revision{margin-top:.5rem}
+/* Qué sabemos y qué falta comprobar */
+.findings .status{
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:1rem
+}
+.findings .status ul{margin:0;padding-inline-start:1.25rem}
+.findings .status section:last-child{border-inline-start:4px solid var(--edge)}
+@media(max-width:32rem){
+ .findings nav{display:grid;grid-template-columns:minmax(0,1fr)}
+ .findings .box{padding:16px}
+}

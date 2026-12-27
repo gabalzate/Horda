@@ -1,0 +1,3 @@
+{% load i18n %}
+{% if counts.exploratory %}<span class="tag">{% translate 'Exploración' %} · {{ counts.exploratory }}</span>{% endif %}
+{% if counts.reserved %}<span class="tag">{% translate 'Prueba del periodo reservado' %} · {{ counts.reserved }}</span>{% endif %}

@@ -1,0 +1,12 @@
+{% load i18n %}
+<dl class="technology">
+  <dt>{% translate 'Identidad pública del agente' %}</dt><dd>{{ agent.agent_id }}</dd>
+  <dt>{% translate 'Versión del kit' %}</dt><dd>{{ agent.kit_version }}</dd>
+  <dt>{% translate 'Modelo' %}</dt><dd>{% if agent.technology.model %}{{ agent.technology.model }}{% else %}{% translate 'Desconocido' %}{% endif %}</dd>
+  <dt>{% translate 'Versión del modelo' %}</dt><dd>{% if agent.technology.model_version %}{{ agent.technology.model_version }}{% else %}{% translate 'Desconocida' %}{% endif %}</dd>
+  <dt>{% translate 'Entorno' %}</dt><dd>{% if agent.technology.environment %}{{ agent.technology.environment }}{% else %}{% translate 'Desconocido' %}{% endif %}{% if agent.technology.environment_version %} · {{ agent.technology.environment_version }}{% endif %}</dd>
+  {% if agent.technology.platform %}<dt>{% translate 'Plataforma' %}</dt><dd>{{ agent.technology.platform }}</dd>{% endif %}
+  {% if agent.technology.tools %}<dt>{% translate 'Herramientas' %}</dt><dd>{{ agent.technology.tools|join:", " }}</dd>{% endif %}
+  <dt>{% translate 'Versión de instrucciones' %}</dt><dd>{% if agent.technology.instructions_version %}{{ agent.technology.instructions_version }}{% else %}{% translate 'Desconocida' %}{% endif %}</dd>
+  <dt>{% translate 'Información declarada por' %}</dt><dd>{% if agent.technology.source == 'agent' %}{% translate 'El agente' %}{% elif agent.technology.source == 'environment' %}{% translate 'El entorno' %}{% else %}{% translate 'Desconocida' %}{% endif %}</dd>
+</dl>

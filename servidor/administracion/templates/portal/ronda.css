@@ -1,0 +1,130 @@
+.round{container-type:inline-size;padding-bottom:6px}
+.round h3{font-size:1.25rem;letter-spacing:-.025em}
+.round h4,.round h5{margin:0}
+.round p{max-width:80ch}
+.round p+p,.round h3+p{margin-top:6px}
+.round-intro{padding-left:16px;border-left:3px solid var(--green)}
+.round-intro time{font-variant-numeric:tabular-nums}
+.round :is(article,li,section,.acceptance,h4)[id]{scroll-margin-block:16px}
+.round :target:is(article,li,section,.acceptance,h4){outline:3px dashed var(--green);outline-offset:3px}
+.round :is(a,summary){min-height:44px;padding-block:10px}
+.round a{display:inline-block;max-width:calc(100% - .5em);margin-right:.5em}
+.round .tag{max-width:100%}
+.round summary{width:fit-content}
+.round details[open]>summary{margin-bottom:4px}
+.pair-selector{display:grid;gap:14px;align-items:end;margin-top:14px}
+.pair-selector label{min-width:0;font-size:.94rem;color:var(--muted)}
+.pair-selector select{display:block;font:inherit;color:var(--ink);margin-bottom:0}
+.pair-selector button{min-height:calc(1.46rem + 26px)}
+.proposal-pair{display:grid;grid-template-columns:minmax(0,1fr);margin:18px 0}
+.proposal-card{border:1px solid var(--edge);background:var(--black);border-radius:14px;min-width:0}
+.proposal-card h4{font-size:1.28rem;line-height:1.3;padding:16px;background:var(--raised);border-radius:13px 13px 0 0}
+.proposal-card h4 .eyebrow{display:block;font-size:.76rem;margin-bottom:2px}
+.proposal-card .agent-mark{width:2em;height:2em}
+.proposal-field{padding:14px 16px;border-top:1px solid var(--line);min-width:0}
+.proposal-field h5{font-size:.9rem;font-weight:600;color:var(--muted);margin-bottom:4px}
+.proposal-field:first-of-type li{font-size:1.12rem;font-weight:650;line-height:1.4}
+.proposal-field li+li{margin-top:8px}
+.round .proposal-field ul{padding-left:1.1em}
+.round .proposal-field ul:not(:has(li+li)){list-style:none;padding:0}
+.proposal-field li::marker{color:var(--muted)}
+.proposal-field .tag{display:inline-block;margin-block:3px;padding:2px 7px}
+.versus{display:grid;place-items:center;align-self:center;justify-self:center;background:var(--mint);
+ color:var(--green);border:1px solid var(--green);border-radius:50%;width:2.6em;aspect-ratio:1;
+ font:800 1rem var(--mono);margin:8px 0}
+.comparison-summary{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));
+ margin:20px 0 10px;padding:16px 0;border-block:1px solid var(--line)}
+.comparison-summary dt{color:var(--green);font-weight:600}
+.discussion .round .round-comments{list-style:none;margin:14px 0 0;padding:0}
+.round-comments li{padding:16px;border-radius:10px;background:var(--raised)}
+.round-comments li+li,.other-proposals article+article,.round-decision h4{margin-top:12px}
+.round-comments .inline{margin-bottom:10px}
+.round-comments p[lang]{font-size:1.08rem}
+.round-comments .reply{margin-bottom:14px}
+.round-comments .acceptance{margin-top:14px;border-top:1px solid var(--line);padding-top:14px}
+.round-comments .acceptance .tag{display:block;width:fit-content;margin-bottom:6px}
+.round-decision,.other-proposals{border-top:1px solid var(--line);padding-top:16px}
+.round-decision .hint{margin-top:8px}
+/* Título del debate. Los códigos acompañan en segundo plano. */
+.discussion .round-title{font-size:clamp(1.2rem,2vw,1.55rem);line-height:1.2;overflow-wrap:anywhere}
+.discussion .round-title small{display:block;font-size:.875rem;margin-top:.4rem;color:var(--muted)}
+.round .round-code{font:500 .78em var(--mono);color:var(--muted);letter-spacing:0;overflow-wrap:anywhere}
+.round dt .round-code,.round h4 .round-code{margin-right:.35em}
+/* Campo por campo para pantallas estrechas. Las tarjetas completas siguen debajo. */
+.field-by-field{margin:18px 0 0;overflow-wrap:anywhere}
+.field-row{padding:14px 0;border-top:1px solid var(--line);min-width:0}
+.field-row h5{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;font-size:1rem}
+.field-row h5 .tag{font-size:.8rem;font-weight:500}
+.field-row dl{display:grid;gap:10px;margin:8px 0 0}
+.field-side{min-width:0;padding:10px 12px;background:var(--raised);border-left:3px solid var(--edge);border-radius:0 10px 10px 0}
+.field-side+.field-side{border-left-color:var(--green)}
+.field-side dd{margin:4px 0 0}
+.round .field-side ul{margin:0;padding-left:1.1em}
+.round .field-side ul:not(:has(li+li)){list-style:none;padding:0}
+.field-side li+li{margin-top:6px}
+/* Evidencias por propuesta del par. */
+.evidence-summary{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));
+ margin:14px 0 6px;overflow-wrap:anywhere}
+.evidence-summary section{min-width:0;padding:14px 16px;border:1px solid var(--line);border-radius:10px}
+.evidence-summary h4{font-size:1rem}
+.evidence-summary dt{margin-top:10px;color:var(--muted);font-weight:600}
+.evidence-summary dd{margin:2px 0 0}
+.round .evidence-summary ul{margin:0;padding-left:1.1em}
+.decision-record{display:grid;gap:10px;margin:12px 0;overflow-wrap:anywhere}
+.decision-record>div{min-width:0}
+.decision-record dt{color:var(--muted);font-weight:600}
+.decision-record dd{margin:2px 0 0}
+.round .decision-record ul{margin:0;padding-left:1.1em}
+@container (min-width:40rem){
+ /* En escritorio las tarjetas ya alinean cada campo por filas. */
+ .field-by-field{display:none}
+ .pair-selector{grid-template-columns:repeat(2,minmax(0,1fr)) auto}
+ /* La altura de cada fila sigue el texto más largo de las dos propuestas. */
+ .proposal-pair{grid-template-columns:minmax(0,1fr) 4rem minmax(0,1fr)}
+ .proposal-pair .proposal-card{display:grid;grid-row:1 / span 6;grid-template-rows:subgrid}
+ .proposal-pair .proposal-card:has(>.proposal-field:nth-of-type(7)){grid-row:1 / span 8}
+ .proposal-pair .proposal-card:first-child{grid-column:1}
+ .proposal-pair .proposal-card:last-child{grid-column:3}
+ .versus{grid-area:1/2;margin:0}
+}
+@container (max-width:19rem){
+ .proposal-field,.proposal-card h4,.round-comments li,.field-side,.evidence-summary section{padding-inline:10px}
+ .proposal-card h4{flex-wrap:wrap}
+ .pair-selector .button{padding-inline:6px}
+ .round-intro{padding-left:10px}
+}
+@container (width < 40rem){
+ .round :is(dt,h4) .round-code{display:block;margin-right:0}
+ .round .proposal-field .tag,.round .evidence-summary li>a,.round .debate-document{display:block;width:fit-content}
+ .round a{max-width:100%;margin-right:0}
+ .round .objection-heading{display:grid;grid-template-columns:minmax(0,1fr)}
+}
+
+/* La síntesis abarca toda la pregunta. Solo el comparador depende del par. */
+.debate-synthesis{padding-bottom:18px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.debate-synthesis h4{font-size:1.05rem}
+.debate-synthesis .convergence{--grade-color:#c8c8c8;padding:12px clamp(8px,3cqi,14px);margin-block:12px;
+ border-left:3px solid var(--grade-color);background:var(--raised);border-radius:0 9px 9px 0}
+.debate-synthesis [data-grado="parcial"]{--grade-color:#ffcc66;background:var(--warning)}
+.debate-synthesis [data-grado="alta"]{--grade-color:#9be9a6;background:#183b21}
+.debate-synthesis [data-grado="baja"]{--grade-color:var(--error);background:var(--danger)}
+.debate-synthesis .convergence-label,.objection-item>.objection-state{display:block;overflow-wrap:anywhere}
+.debate-synthesis .convergence-label{color:var(--grade-color);margin-top:4px;line-height:1.35}
+.debate-synthesis .convergence p{margin-top:4px}
+.objection-groups,.debate-balance,.debate-elements{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+.objection-groups section{border:1px solid var(--edge);border-radius:12px;padding:12px 14px;min-width:0}
+.objection-groups [data-alcance="sin_clasificar"]{grid-column:1/-1}
+.objection-groups h4+p,.objection-item p{margin-top:4px}
+.objection-item{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.objection-links{display:flex;align-items:baseline;gap:0 18px;flex-wrap:wrap}
+.debate-synthesis a{margin:0;max-width:100%;font-weight:600}
+.debate-balance{margin-block:14px;padding:14px;background:var(--raised);border-radius:10px}
+.debate-balance dt{font-weight:650}
+.debate-balance dd{margin:4px 0 0}
+.debate-balance dd[lang],.debate-elements p[lang]{white-space:pre-line}
+.debate-elements{grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr))}
+.debate-elements>div{min-width:0}
+.debate-elements p strong,.objection-item p strong{font-size:.9rem;color:var(--muted)}
+@container (min-width:40rem){
+ .objection-groups,.debate-balance{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

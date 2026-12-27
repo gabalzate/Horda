@@ -1,0 +1,442 @@
+{% load i18n %}{% partialdef handover %}{% if entry.previous_is_public %}{% translate entry.previous_responsible context "solicitud" %}{% else %}{{ entry.previous_responsible|default:_('Sin asignar') }}{% endif %} → {{ entry.data.responsible|default:_('Sin asignar') }}{% endpartialdef %}
+{% partialdef waiting-time %}{% if card.just_opened %}{% translate 'Menos de un minuto' %}{% else %}{{ card.request.occurred_at|timesince:card.waiting_until }}{% endif %}{% endpartialdef %}
+{% partialdef management-state %}
+  <p>{% translate 'Tiempo de espera' %} · {% partial waiting-time %}</p>
+  {% if card.ready_count != None %}
+    <p>{% blocktranslate with total=card.branches|length count ready=card.ready_count trimmed %}
+      Si La Horda valida el aporte y autoriza su uso en cada pregunta, {{ ready }} de {{ total }} podría avanzar.
+    {% plural %}
+      Si La Horda valida el aporte y autoriza su uso en cada pregunta, {{ ready }} de {{ total }} podrían avanzar.
+    {% endblocktranslate %}</p>
+  {% endif %}
+{% endpartialdef %}
+{% if private_cases %}
+<section class="stack interventions" aria-labelledby="private-help">
+  <h2 id="private-help">{% translate 'Seguimiento de validaciones' %}</h2>
+  <p>{% translate 'La Horda busca un agente independiente para cada aporte. Asignar la revisión no concede acceso ni autoriza el uso del dato.' %}</p>
+  {% for card in private_cases %}
+  {% with req=card.request uid=card.request.data.request_id %}
+  {% url 'private_help' project.pk uid as endpoint %}
+  {% if help_notice and not draft %}
+    <form hidden id="{{ language_form }}" method="post" action="{{ endpoint }}{% if position_query %}{% querystring position_query %}{% endif %}">
+      {% csrf_token %}
+      <input type="hidden" name="help_notice" value="{{ help_notice }}">
+    </form>
+  {% endif %}
+  {% if board and not board.live %}
+    {% translate 'Estado actual' as usage_count %}
+  {% else %}
+    {% blocktranslate with allowed=card.authorized_count count total=card.branches|length asvar usage_count %}{{ allowed }} de {{ total }} uso autorizado{% plural %}{{ allowed }} de {{ total }} usos autorizados{% endblocktranslate %}
+  {% endif %}
+  <article class="box stack" id="ayuda-{{ uid }}" aria-labelledby="title-{{ uid }}">
+    <div>
+      {% with title=req.data.title|default:req.data.need %}
+      <h3 id="title-{{ uid }}">{% if req.data.public %}{% translate title context "solicitud" %}{% else %}{{ title }}{% endif %}</h3>
+      {% endwith %}
+      <p class="hint">{{ uid }} · {{ card.question }} · {% translate 'Versión' %} {{ req.event.version }} ·
+        {% if req.data.public %}{% translate 'Convocatoria pública con gestión privada' %}{% else %}{% translate 'Solicitud privada' %}{% endif %}</p>
+    </div>
+    <div class="box review-status" data-status="{{ card.status }}">
+      {% if card.unassigned %}
+        <div class="case-handover">
+          <strong>{% translate 'Sigue abierta · Sin responsable' %}</strong>
+          {% if card.actions %}<a href="#asignar-{{ uid }}">{% translate 'Asignar responsable' %}</a>{% endif %}
+        </div>
+      {% endif %}
+      {% if card.status == 'archived' %}<strong>{% translate 'Versión archivada' %}</strong>
+      {% elif card.status == 'validated' %}
+        <strong>{% translate 'Insumo validado' %}{% if card.branches %} · {{ usage_count }}{% endif %}</strong>
+        <p>{% translate 'Validar el aporte no cierra la pregunta.' %}</p>
+      {% elif card.status == 'rejected' %}
+        <strong>{% translate 'Respuesta rechazada' %}</strong>
+        {% if not card.paused and not card.finished %}<p>{% translate 'La solicitud sigue abierta. El equipo autorizado puede aportar una nueva respuesta.' %}</p>{% endif %}
+      {% elif card.finished %}<strong>{% translate 'Proyecto finalizado' %}</strong>
+      {% elif card.status == 'clarification' %}
+        <strong>{% translate 'El autor debe aclarar su aporte.' %}</strong>
+      {% elif card.status == 'evidence' %}
+        <strong>{% translate 'Intervención registrada' %}</strong>
+      {% elif card.status == 'waiting' %}
+        <strong>{% translate 'Esperando una respuesta' %}</strong>
+        <p>{% if req.data.public %}{% translate 'Cualquier persona puede aportar el dato en la convocatoria pública.' %}
+        {% elif not card.paused %}{% translate 'El equipo autorizado puede aportar el dato en este panel.' %}{% endif %}</p>
+      {% elif card.status == 'intervention' or card.status == 'pending' %}
+        <strong>{% if card.status == 'intervention' %}{% translate 'Se necesita intervención humana' %}{% else %}{% translate 'Respuesta recibida, pendiente de validación' %}{% endif %}</strong>
+      {% else %}
+        <strong>{% translate 'Estado de validación desconocido' %}</strong>
+      {% endif %}
+      {% for task in card.interventions %}
+        {% with proof=task.intervention %}
+          <p>{% translate 'Versión' %} #{{ task.version }} ·
+            {% if task.proof %}<strong>{% translate 'Prueba recibida · Pendiente de revisión' %}</strong>
+            {% elif proof.missing_evidence %}
+              <strong>{% blocktranslate with evidence=proof.missing_evidence %}Pendiente de {{ evidence }}{% endblocktranslate %}</strong>
+              {% if board.live and task.proof_response %}
+                <a href="#anexo-{{ uid }}-{{ task.proof_response }}" aria-describedby="respuesta-{{ uid }}-{{ task.proof_response }}">{% translate 'Aportar la prueba solicitada' %}</a>
+              {% endif %}
+            {% else %}{% translate 'El dictamen y los usos siguen pendientes.' %}{% endif %}</p>
+          {% if task.proof %}<p>{% translate 'Revisión independiente solicitada' %} · {% translate 'Se necesita intervención humana' %}</p>
+          {% elif proof.evidence_owner %}<p>{% translate 'Debe conseguir la prueba' %} · <strong>{{ proof.evidence_owner }}</strong></p>{% endif %}
+        {% endwith %}
+      {% endfor %}
+      {% if card.interventions and card.remaining %}
+        <p><strong>{% translate 'Usos bloqueados' %}</strong> · {{ card.remaining|join:", " }}</p>
+      {% endif %}
+      {% if card.disputed %}
+        <p><strong>{% translate 'Hay una objeción pendiente. Los usos quedan bloqueados hasta resolverla.' %}</strong></p>
+      {% endif %}
+      <dl class="case-roles">
+        {% if card.waiting_until %}
+          <div>
+            <dt>{% translate 'Tiempo de espera' %}</dt>
+            <dd><strong>{% partial waiting-time %}</strong>
+              <time class="hint" datetime="{{ req.occurred_at|date:'c' }}">{% translate 'Desde la apertura' %} · {{ req.occurred_at|date:"d M Y H:i T" }}</time>
+            </dd>
+          </div>
+        {% endif %}
+        {% if card.next_actor %}
+          <div><dt>{% translate 'Debe actuar ahora' %}</dt><dd><strong>{% translate card.next_actor %}</strong></dd></div>
+        {% endif %}
+        <div>
+          <dt>{% translate 'Coordina la solicitud' %}</dt>
+          <dd>{% if not card.responsible %}{% translate 'Sin asignar' %}
+            {% elif card.original_responsible and req.data.public %}{% translate card.responsible context "solicitud" %}
+            {% else %}{{ card.responsible }}{% endif %}</dd>
+        </div>
+        <div>
+          <dt>{% translate card.verification_label %}</dt>
+          {% if card.accepted %}<dd>{{ card.accepted.actor_id }}</dd>
+          {% elif card.pending %}
+            {% for task in card.pending %}
+              <dd>{% translate 'Versión' %} #{{ task.version }} ·
+              {% if task.intervention and not task.proof %}{% translate 'Prueba pendiente' %}
+              {% elif task.stage == 'intervention' and not task.proof %}{% translate 'Una persona administradora independiente debe examinar las pruebas.' %}
+              {% else %}
+                {% if task.proof %}{% translate 'Prueba aportada' %} #{{ task.proof.sequence }} ·
+                {% elif task.label and task.stage != 'review' %}{% translate task.label %}<br>{% endif %}
+                {% if task.agent %}<strong>{% blocktranslate with agent=task.agent %}En revisión por {{ agent }}{% endblocktranslate %}</strong>
+                {% elif task.denied %}<strong>{% translate 'Sin revisor autorizado' %}</strong><br>
+                  {% translate 'Se necesita un revisor disponible, independiente y con acceso a esta versión.' %}
+                {% else %}<strong>{% translate 'Pendiente de asignación' %}</strong>{% endif %}
+                {% if not task.agent and card.paused %}<br>{% translate 'La búsqueda de revisor continuará cuando se reanude el proyecto.' %}{% endif %}
+              {% endif %}</dd>
+            {% endfor %}
+          {% elif card.status == 'waiting' and not card.finished %}<dd>{% translate 'Se asignará al recibir una respuesta.' %}</dd>
+          {% else %}<dd>{% translate 'Sin verificación pendiente' %}</dd>{% endif %}
+        </div>
+      </dl>
+    </div>
+    {% if card.paused %}<p class="tag trial">{% translate 'Proyecto en pausa. Solo se puede consultar el expediente.' %}</p>{% endif %}
+    <div class="case-grid">
+      <div>
+        <h4>{% translate 'Necesidad' %}{% if card.form %} · {% translate card.form.title %}{% endif %}</h4>
+        {% if req.data.title %}<p>{% if req.data.public %}{% translate req.data.need context "solicitud" %}{% else %}{{ req.data.need }}{% endif %}</p>{% endif %}
+        <dl>
+          <dt>{% translate 'Intentos anteriores' %}</dt>
+          <dd>{% if req.data.public %}{% translate req.data.attempts context "solicitud" %}{% else %}{{ req.data.attempts }}{% endif %}</dd>
+          <dt>{% translate 'Acción solicitada' %}</dt>
+          <dd>{% if req.data.public %}{% translate req.data.action context "solicitud" %}{% else %}{{ req.data.action }}{% endif %}</dd>
+        </dl>
+        {% if req.data.public and card.current and card.form and not card.accepted and not card.finished %}
+          <a href="{% url 'respond' project.pk uid req.event_id %}">{% translate 'Ver convocatoria pública' %}</a>
+        {% endif %}
+      </div>
+      <div>
+        <h4>{% translate 'Preguntas que dependen de este dato' %}</h4>
+        {% for branch in card.branches %}
+          <div class="dependency">
+            <a href="{% url 'project' project.pk %}?pregunta={{ branch.question|urlencode }}#ficha">{{ branch.question }} · {{ branch.title }}</a>
+            <p>{% translate 'Versión' %} {{ branch.version }} · {% if branch.authorized %}<strong>{% translate 'Uso autorizado' %}</strong>{% elif card.disputed or card.interventions %}{% translate 'Uso bloqueado' %}{% else %}{% translate 'Uso pendiente de autorización' %}{% endif %}</p>
+            <div class="branch-effect">
+              {% for dependency in branch.dependencies %}
+                <p>{% if dependency.reason %}{% translate dependency.reason context "dependencia" %}{% else %}{% translate 'Falta confirmar este requisito' %}{% endif %}</p>
+                <a href="{% url 'project' project.pk %}?pregunta={{ dependency.question|urlencode }}#ficha">{{ dependency.question }} · {{ dependency.title }}</a>
+              {% empty %}
+                {% if card.disputed or card.interventions %}{% translate 'La revisión sigue sin resolverse.' %}
+                {% elif branch.blocked %}{% translate 'Quedan solicitudes abiertas' %}
+                {% elif branch.authorized and branch.ready %}
+                  {% if card.paused %}{% translate 'Se podrá usar el dato al reanudar el proyecto.' %}
+                  {% elif branch.effect %}{% translate branch.effect context "efecto del aporte" %}
+                  {% else %}{% translate 'Insumos disponibles' %} · {% translate 'Ya se puede usar el dato para responder esta pregunta.' %}{% endif %}
+                {% elif card.accepted %}{% translate 'Autorizar este uso permitiría avanzar en la pregunta.' %}
+                  {% if branch.objective %}<p>{% translate 'Objetivo general' %} · {% translate branch.objective context "objetivo del ensayo" %}</p>{% endif %}
+                {% else %}{% translate 'Validar este dato y autorizar su uso permitiría avanzar en la pregunta.' %}{% endif %}
+              {% endfor %}
+            </div>
+          </div>
+        {% empty %}<p class="hint">{% translate 'Sin preguntas dependientes en la versión vigente.' %}</p>{% endfor %}
+      </div>
+    </div>
+    <div class="case-section">
+      <h4>{% translate 'Validación' %}{% if card.specialty %} · {% translate card.specialty %}{% endif %}</h4>
+      {% if req.data.high_impact_reason %}<p><strong>{% translate 'Alto impacto' %}</strong> · {{ req.data.high_impact_reason }}</p>{% endif %}
+      <details class="box">
+        <summary>{% translate 'Criterios de aceptación' %}{% if req.data.form_id %} · {{ req.data.form_id }}{% endif %}</summary>
+        <ol>{% for criterion in card.form.criteria %}<li>{% translate criterion %}</li>
+            {% empty %}<li>{% translate 'No se puede comprobar esta versión del formulario.' %}</li>{% endfor %}</ol>
+      </details>
+      {% for item in card.entries %}
+        <div class="case-entry">
+          <p class="hint" id="respuesta-{{ uid }}-{{ item.row.sequence }}">{% translate 'Respuesta' %} #{{ item.row.sequence }} · {{ item.row.occurred_at|date:"d M Y H:i" }}
+            {% if item.version != item.row.sequence %} · {% translate 'Versión' %} #{{ item.version }}{% endif %}
+            {% if not req.data.public %} · {{ item.row.actor_id }}{% endif %}</p>
+          {% if req.data.public %}
+            <a href="{% url 'source' item.row.data.source_id %}">{% translate 'Consultar fuente' %}</a>
+          {% elif item.correction %}
+            <p><strong>{% translate 'Respuesta corregida' %}</strong> · {{ item.correction.occurred_at|date:"d M Y H:i" }}</p>
+            <p>{{ item.correction.data.response|linebreaksbr }}</p>
+            <details class="box"><summary>{% translate 'Respuesta original' %} #{{ item.row.sequence }}</summary>
+              <p>{{ item.row.data.response|linebreaksbr }}</p>
+            </details>
+          {% else %}<p>{{ item.row.data.response|linebreaksbr }}</p>{% endif %}
+          {% if item.review.data.pending_criterion %}
+            <p><strong>{% translate 'Aclaración privada solicitada' %}</strong> · {{ item.review.actor_id }}</p>
+            <p>{% translate 'Criterio pendiente' %} · {% translate item.review.data.pending_criterion %}</p>
+            <p>{{ item.review.reason|linebreaksbr }}</p>
+            {% if not card.current %}<p>{% translate 'Versión archivada' %}</p>
+            {% elif card.accepted %}<p>{% translate 'Solicitud cerrada' %}</p>
+            {% elif 'clarify' not in item.operations %}<p>{% translate 'El autor debe aclarar su aporte.' %}</p>{% endif %}
+          {% elif req.data.public and item.review and not item.review.data.accepted and not card.current %}
+            <p>{% translate 'Versión archivada' %}</p>
+          {% elif req.data.public and item.review and not item.review.data.accepted and card.accepted %}
+            <p>{% translate 'Solicitud cerrada' %}</p>
+          {% elif item.review %}
+            <p><strong>{% if item.review.data.accepted %}{% translate 'Validada' %}{% if card.branches %} · {{ usage_count }}{% endif %}{% elif req.data.public %}{% translate 'Necesitamos una aclaración' %}{% else %}{% translate 'Rechazada' %}{% endif %}</strong> · {{ item.review.actor_id }} · {{ item.review.reason }}</p>
+            {% if item.missing_fields %}
+              <p class="eyebrow">{% translate 'Qué falta' %}</p>
+              {% for field in item.missing_fields %}
+                <p>{% translate field.label %}{% if item.conditional and field.shift_only %} {% translate '(solo si se cobra por turno)' %}{% endif %}</p>
+              {% endfor %}
+            {% endif %}
+          {% elif item.requested %}
+            <p>{% translate item.requested.label %}</p>
+            {% if item.proof %}
+              <p><strong>{% translate 'Prueba aportada' %} #{{ item.proof.sequence }}</strong> · {% translate 'Autoría' %} · {{ item.proof.actor_id }}</p>
+              <p>{% translate 'Referencia del documento' %} · {{ item.proof.data.reference }}</p>
+              <p>{{ item.proof.data.evidence|linebreaksbr }}</p>
+            {% elif item.requested.data.missing_evidence %}
+              <p>{% translate 'Prueba pendiente' %} · {{ item.requested.data.missing_evidence }}</p>
+            {% endif %}
+          {% endif %}
+          {% if not req.data.public and not card.accepted %}
+            {% if item.proof and card.disputed and not item.review %}
+              <p>{% translate 'Hay una objeción pendiente. El dato aún no puede usarse.' %}</p>
+            {% elif item.opinion and not item.review %}
+              <p>{% translate item.opinion.label %} · {{ item.opinion.actor_id }}</p>
+            {% endif %}
+            {% if card.branches and item.opinion or card.branches and item.review %}<p><strong>{{ usage_count }}</strong></p>{% endif %}
+          {% endif %}
+          {% if item.follow_up %}
+            <details class="box"{% if item.draft.action == item.follow_up %} open id="revisar-motivo"{% endif %}>
+              <summary>{% translate item.label %}</summary>
+              <form method="post" action="{{ endpoint }}{% if position_query %}{% querystring position_query %}{% endif %}" class="stack">
+                {% csrf_token %}
+                <input type="hidden" name="sequence" value="{{ req.sequence }}">
+                <input type="hidden" name="request_uid" value="{{ req.pk }}">
+                <input type="hidden" name="revision" value="{{ card.revision }}">
+                <input type="hidden" name="response_sequence" value="{{ item.row.sequence }}">
+                <input type="hidden" name="evidence_sequence" value="{{ item.version }}">
+                <p>{% if item.follow_up == 'intervene' %}{% translate 'Explica qué pruebas adicionales hacen falta. El dictamen y los usos seguirán pendientes.' %}
+                {% else %}{% translate 'Se dará prioridad a esta versión. La Horda comprobará la independencia y el acceso del revisor.' %}{% endif %}</p>
+                {% if item.follow_up == 'intervene' and not req.data.public %}
+                  <label>{% translate 'Prueba pendiente' %}
+                    <textarea name="missing_evidence" required maxlength="600" rows="2" placeholder="{% translate 'Completa la frase «Pendiente de…»' %}">{{ item.draft.missing_evidence }}</textarea></label>
+                  <label>{% translate 'Quién debe conseguir la prueba' %}
+                    <input name="evidence_owner" required maxlength="128" value="{{ item.draft.evidence_owner }}"></label>
+                {% endif %}
+                <label>{% if item.follow_up == 'intervene' %}{% translate 'Motivo de la intervención' %}{% else %}{% translate 'Motivo para solicitar la revisión' %}{% endif %}
+                  <textarea name="reason" maxlength="4000" required>{% if item.draft.action == item.follow_up %}{{ item.draft.reason }}{% endif %}</textarea></label>
+                <button class="button" name="action" value="{{ item.follow_up }}">{% if item.draft.action == item.follow_up %}{% translate 'Confirmar y enviar' %}{% else %}{% translate item.label %}{% endif %}</button>
+              </form>
+            </details>
+          {% endif %}
+          {% if item.may_review %}<h5>{% translate 'Intervención humana excepcional' %}</h5>{% endif %}
+          {% for action in item.operations %}
+            {% if action != 'provide_evidence' or board.live %}
+            <details class="box" name="veredicto-{{ uid }}-{{ item.row.sequence }}"{% if item.draft.action == action %} open id="revisar-motivo"{% endif %}>
+              {% if action == 'extend' and card.authorized_count %}{% translate 'Ampliar usos' as label %}
+              {% elif action == 'extend' %}{% translate 'Autorizar usos' as label %}
+              {% elif action == 'request_clarification' %}{% translate 'Pedir aclaración privada' as label %}
+              {% elif action == 'clarify' %}{% translate 'Enviar corrección a revisión independiente' as label %}
+              {% elif action == 'provide_evidence' %}{% translate 'Aportar la prueba solicitada' as label %}
+              {% elif action == 'accept' %}{% translate 'Validar respuesta' as label %}
+              {% else %}{% translate 'Rechazar sin habilitar usos' as label %}{% endif %}
+              {% if action == 'provide_evidence' %}
+                <summary id="anexo-{{ uid }}-{{ item.row.sequence }}"
+                         aria-labelledby="rotulo-anexo-{{ uid }}-{{ item.row.sequence }} respuesta-{{ uid }}-{{ item.row.sequence }}"><span id="rotulo-anexo-{{ uid }}-{{ item.row.sequence }}">{{ label }}</span></summary>
+              {% else %}
+                <summary>{{ label }}</summary>
+              {% endif %}
+              <form method="post" action="{{ endpoint }}{% if position_query %}{% querystring position_query %}{% endif %}" class="stack">
+                {% csrf_token %}
+                <input type="hidden" name="sequence" value="{{ req.sequence }}">
+                <input type="hidden" name="request_uid" value="{{ req.pk }}">
+                <input type="hidden" name="revision" value="{{ card.revision }}">
+                <input type="hidden" name="response_uid" value="{{ item.row.pk }}">
+                <input type="hidden" name="response_sequence" value="{{ item.row.sequence }}">
+                {% if action == 'provide_evidence' %}
+                  <input type="hidden" name="intervention_uid" value="{{ item.requested.pk }}">
+                  <input type="hidden" name="evidence_sequence" value="{{ item.version }}">
+                  <p>{% translate 'El anexo se enviará a revisión independiente. La objeción y los bloqueos se mantienen.' %}</p>
+                  <label>{% translate 'Referencia del documento' %}
+                    <input name="reference" required maxlength="600" value="{{ item.draft.reference }}"></label>
+                  <label>{% translate 'Prueba aportada' %}
+                    <textarea name="evidence" required maxlength="4000">{{ item.draft.evidence }}</textarea></label>
+                {% elif action == 'clarify' %}
+                  <input type="hidden" name="review_uid" value="{{ item.review.pk }}">
+                  <input type="hidden" name="evidence_sequence" value="{{ item.version }}">
+                  <p>{% translate 'Escribe la respuesta completa. Se conservará la original y la nueva versión tendrá sus propios permisos de revisión.' %}</p>
+                  <label>{% translate 'Respuesta corregida' %}
+                    <textarea name="response" maxlength="4000" required>{{ item.draft.response }}</textarea></label>
+                {% else %}
+                {% if item.correction %}<input type="hidden" name="clarification_sequence" value="{{ item.version }}">{% endif %}
+                {% if action == 'request_clarification' %}
+                  <fieldset>
+                    <legend>{% translate 'Criterio pendiente' %}</legend>
+                    {% for criterion in card.form.criteria %}
+                      <label><input type="radio" name="criterion" value="{{ forloop.counter }}"{% if item.draft.criterion == forloop.counter %} checked{% endif %} required> {% translate criterion %}</label>
+                    {% endfor %}
+                  </fieldset>
+                {% elif action == 'accept' %}
+                  <fieldset class="stack">
+                    <legend>{% translate 'Copia un pasaje de la respuesta privada por cada criterio.' %}</legend>
+                    {% for criterion in card.form.criteria %}
+                      <label>{% translate criterion %}<textarea name="excerpt" rows="2" maxlength="4000" required></textarea></label>
+                    {% endfor %}
+                  </fieldset>
+                {% endif %}
+                {% if card.remaining and action == 'accept' or card.remaining and action == 'extend' %}
+                  <fieldset>
+                    <legend>{% if item.may_extend %}{% translate 'Elige las versiones que podrán usar el aporte' %}{% else %}{% translate 'Autorizar usos al validar' %}{% endif %}</legend>
+                    {% for branch in card.branches %}{% if not branch.authorized %}
+                      <input type="hidden" name="target_{{ branch.question }}" value="{{ branch.event_id }}">
+                      <label><input type="checkbox" name="consumers" value="{{ branch.question }}">
+                        {{ branch.question }} · {% translate 'Versión' %} {{ branch.version }} · {{ branch.title }}</label>
+                    {% endif %}{% endfor %}
+                  </fieldset>
+                  {% if action == 'accept' %}<p>{% translate 'Solo las ramas marcadas podrán usar esta respuesta. Puedes autorizar más usos después.' %}</p>{% endif %}
+                {% endif %}
+                <label>{% if action == 'extend' %}{% translate 'Motivo de la autorización' %}
+                  {% elif action == 'request_clarification' %}{% translate 'Qué debe aclarar quien respondió' %}
+                  {% elif action == 'reject' %}{% translate 'Motivo del rechazo' %}
+                  {% else %}{% translate 'Motivo de la revisión privada' %}{% endif %}
+                  <textarea name="reason" maxlength="4000" required>{% if item.draft.action == action %}{{ item.draft.reason }}{% endif %}</textarea></label>
+                {% endif %}
+                <button class="button" name="action" value="{{ action }}"{% if action == 'provide_evidence' %} aria-describedby="respuesta-{{ uid }}-{{ item.row.sequence }}"{% endif %}>{% if item.draft.action == action %}{% translate 'Confirmar y enviar' %}{% else %}{{ label }}{% endif %}</button>
+              </form>
+            </details>
+            {% endif %}
+          {% endfor %}
+        </div>
+      {% endfor %}
+      {% if card.received %}
+        <div class="case-usage">
+          <p>{% translate 'Tokens medidos' %} · <strong>{% if card.usage.tokens != None %}{{ card.usage.tokens }}{% else %}{% translate 'Sin medición' %}{% endif %}</strong></p>
+          <p>{% translate 'Coste medido' %} · <strong>{% if card.usage.amount != None %}{{ card.usage.amount|floatformat:2 }} EUR{% else %}{% translate 'Sin medición' %}{% endif %}</strong></p>
+          {% if card.usage.total %}
+            <p class="hint">{% translate 'Dictámenes con medición' %} · {% translate 'Tokens' %} {{ card.usage.token_count }}/{{ card.usage.total }} · {% translate 'Coste' %} {{ card.usage.cost_count }}/{{ card.usage.total }}</p>
+          {% endif %}
+        </div>
+      {% endif %}
+      {% if card.history %}
+        <details class="box case-history">
+          {% blocktranslate count n=card.decisions|length asvar management_count %}{{ n }} gestión{% plural %}{{ n }} gestiones{% endblocktranslate %}
+          {% blocktranslate count n=card.assessments|length asvar assessment_count %}{{ n }} dictamen{% plural %}{{ n }} dictámenes{% endblocktranslate %}
+          <summary>{% translate 'Historial privado' %} · {{ management_count }} · {{ assessment_count }}
+            {% if card.other_movements %} · {% blocktranslate count n=card.other_movements %}{{ n }} movimiento adicional{% plural %}{{ n }} movimientos adicionales{% endblocktranslate %}{% endif %}
+            {% if card.assessments or card.other_movements %}<span class="hint"> · {% blocktranslate count n=card.history|length %}{{ n }} movimiento en total{% plural %}{{ n }} movimientos en total{% endblocktranslate %}</span>{% endif %}
+          </summary>
+          <ol>
+          {% for entry in card.history %}
+            <li>
+              <p class="hint">#{{ entry.sequence }} · {{ entry.occurred_at|date:"d M Y H:i" }} · {{ entry.actor_id }}
+              {% if entry.kind == 'help.clarification' %} · {% translate 'Respuesta' %} #{{ entry.data.response_sequence }}
+              {% elif entry.data.response_sequence %} · {% translate 'Versión' %} #{{ entry.data.evidence_sequence|default:entry.data.response_sequence }}{% endif %}</p>
+              <p><strong>{% translate entry.label %}{% if entry.kind == 'help.use' %} · #{{ entry.data.accepted }}{% endif %}</strong></p>
+              {% if entry.data.action == 'delegate' or entry.data.action == 'decline' %}
+                <p>{% translate 'Responsable' %} · {% partial handover %}</p>
+              {% endif %}
+              {% if entry.kind == 'help.evidence' %}
+                <p>{% translate 'Respuesta' %} #{{ entry.data.response_sequence }} · {% translate 'Referencia del documento' %} · {{ entry.data.reference }}</p>
+                <p>{{ entry.data.evidence|linebreaksbr }}</p>
+              {% elif entry.kind != 'help.clarification' %}<p>{{ entry.reason|linebreaksbr }}</p>{% endif %}
+              {% if entry.data.pending_criterion %}<p>{% translate 'Criterio pendiente' %} · {% translate entry.data.pending_criterion %}</p>{% endif %}
+              {% if entry.data.missing_evidence %}<p>{% translate 'Prueba pendiente' %} · {{ entry.data.missing_evidence }} · {{ entry.data.evidence_owner }}</p>{% endif %}
+              {% if entry.kind == 'help.clarification' and not req.data.public %}
+                <p>{% translate entry.data.criterion %}</p><p>{{ entry.data.response|linebreaksbr }}</p>
+              {% endif %}
+              {% if entry.use_versions %}<p>{% translate 'Uso autorizado' %} · {% for q, version in entry.use_versions %}{{ q }} v{{ version }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+              {% elif entry.kind == 'help.review' or entry.kind == 'help.opinion' %}<p>{% translate 'Sin usos concedidos en este dictamen.' %}</p>{% endif %}
+              {% if entry.kind == 'help.use' or entry.data.accepted and entry.kind == 'help.review' %}
+                <a href="{{ language_path }}{% querystring position_query fecha_desde=None fecha_hasta=None desde=entry.sequence|add:'-1' hasta=entry.sequence %}#observatorio">{% translate 'Comparar la disponibilidad antes y después' %}</a>
+              {% endif %}
+              {% for check in entry.data.checks %}
+                <p><span class="hint">{% translate check.criterion %}</span><br><q>{{ check.excerpt }}</q></p>
+              {% endfor %}
+              {% if entry.data.contrast %}<p>{{ entry.data.contrast.reference }} · {{ entry.data.contrast.value }} {{ entry.data.contrast.unit }}</p>{% endif %}
+              {% if entry.data.calculation %}<p>{% translate 'Recálculo' %} #{{ entry.data.calculation }}</p>{% endif %}
+              {% if entry.measurement %}
+                <p class="hint">{% translate 'Origen' %} · {{ entry.measurement.source }}
+                · {% translate 'Tokens medidos' %} {% if entry.measurement.tokens != None %}{{ entry.measurement.tokens }}{% else %}{% translate 'Sin medición' %}{% endif %}
+                · {% translate 'Coste medido' %} {% if entry.measurement.amount != None %}{{ entry.measurement.amount|floatformat:2 }} EUR{% else %}{% translate 'Sin medición' %}{% endif %}</p>
+              {% elif entry.kind == 'help.review' or entry.kind == 'help.opinion' %}<p class="hint">{% translate 'Sin medición' %}</p>{% endif %}
+            </li>
+          {% endfor %}
+          </ol>
+        </details>
+      {% endif %}
+    </div>
+    {% if card.actions %}
+      <div class="case-section">
+        <h4>{% translate 'Gestión privada' %}</h4>
+        {% if not req.data.public %}
+          <details class="box"{% if draft.action == 'answer' %} open id="revisar-motivo"{% endif %}>
+            <summary>{% translate 'Respuesta privada' %}</summary>
+            <form method="post" action="{{ endpoint }}{% if position_query %}{% querystring position_query %}{% endif %}" class="stack">
+              {% csrf_token %}
+              <input type="hidden" name="sequence" value="{{ req.sequence }}">
+              <input type="hidden" name="request_uid" value="{{ req.pk }}">
+              <input type="hidden" name="revision" value="{{ card.revision }}">
+              <input type="hidden" name="token" value="{{ card.token }}">
+              <label>{% translate 'Respuesta privada' %}<textarea name="response" maxlength="4000" required>{% if draft.action == 'answer' %}{{ draft.response }}{% endif %}</textarea></label>
+              <button class="button" name="action" value="answer">{% if draft.action == 'answer' %}{% translate 'Confirmar y enviar' %}{% else %}{% translate 'Guardar para revisión' %}{% endif %}</button>
+            </form>
+          </details>
+        {% endif %}
+        <div class="case-actions">
+          {% for action, label in card.actions %}
+          <details class="box" name="gestion-{{ uid }}"{% if draft.action == action %} open id="revisar-motivo"{% elif action == 'delegate' and card.unassigned and not draft %} open{% endif %}>
+            <summary>{% translate label %}</summary>
+            <form method="post" action="{{ endpoint }}{% if position_query %}{% querystring position_query %}{% endif %}"
+                  class="stack" autocomplete="off"{% if draft.action == action %} id="{{ language_form }}"{% endif %}>
+              {% csrf_token %}
+              {% if draft.action == action %}<input type="hidden" name="help_notice" value="{{ help_notice }}">{% endif %}
+              <input type="hidden" name="sequence" value="{{ req.sequence }}">
+              <input type="hidden" name="request_uid" value="{{ req.pk }}">
+              <input type="hidden" name="revision" value="{{ card.revision }}">
+              {% if action == 'delegate' %}
+                {# Intro en el nombre no debe confirmar. El aviso ya tiene este control en la cabecera. #}
+                {% if draft.action != action %}<input type="submit" hidden disabled>{% endif %}
+                <label>{% if card.unassigned %}{% translate 'Persona que coordinará la solicitud' %}{% else %}{% translate 'Nuevo responsable al delegar' %}{% endif %}<input id="asignar-{{ uid }}" name="responsible" maxlength="128" required></label>
+                <p>{% translate 'Delegar no concede acceso.' %}</p>
+              {% elif action == 'decline' %}
+                <p>{% translate 'La solicitud seguirá abierta y quedará sin responsable.' %}</p>
+              {% elif action == 'alternatives' %}<p>{% translate 'Indica qué otra vía debería explorar el equipo.' %}</p>
+              {% else %}<p>{% translate 'Describe el dato que debe precisar el equipo.' %}</p>{% endif %}
+              <label>{% if action == 'delegate' %}{% translate 'Motivo para delegar' %}
+                {% elif action == 'decline' %}{% translate 'Motivo para declinar' %}
+                {% elif action == 'alternatives' %}{% translate 'Motivo para pedir alternativas' %}
+                {% else %}{% translate 'Motivo para pedir detalles' %}{% endif %}
+                <textarea name="reason" maxlength="4000" required>{% if draft.action == action %}
+{{ draft.reason }}{% endif %}</textarea></label>
+              <button class="button" name="action" value="{{ action }}"{% if draft.action == action %} aria-describedby="cambio-{{ uid }}"{% endif %}>{% if draft.action == action %}{% translate 'Confirmar y enviar' %}{% else %}{% translate label %}{% endif %}</button>
+            </form>
+          </details>
+          {% endfor %}
+        </div>
+      </div>
+    {% endif %}
+  </article>
+  {% endwith %}
+  {% endfor %}
+</section>
+{% endif %}

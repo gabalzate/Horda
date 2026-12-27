@@ -1,0 +1,17 @@
+{% load i18n %}{% if action == 'ampliar' %}{% blocktranslate %}{{ author }} propone ampliar la propuesta de {{ name }}.{% endblocktranslate %}
+{% elif action == 'corregir' %}{% blocktranslate %}{{ author }} propone corregir la propuesta de {{ name }}.{% endblocktranslate %}
+{% elif action == 'refutar' %}{% blocktranslate %}{{ author }} cuestiona la propuesta de {{ name }}.{% endblocktranslate %}
+{% elif action == 'accepted' %}{% blocktranslate %}{{ author }} acepta la corrección de {{ name }} en el ensayo.{% endblocktranslate %}
+{% elif action == 'contribution' %}{% blocktranslate %}{{ author }} registra un aporte a partir de su mensaje.{% endblocktranslate %}
+{% elif action == 'review' %}{% blocktranslate %}{{ author }} revisó el aporte de {{ name }} en una simulación.{% endblocktranslate %}
+{% elif action == 'citation' %}{% blocktranslate %}{{ author }} citó la objeción de {{ name }}.{% endblocktranslate %}
+{% elif action == 'objection' and bridge %}{% blocktranslate %}{{ author }} objetó el aporte de {{ name }}.{% endblocktranslate %}
+{% elif action == 'objection' %}{% blocktranslate %}{{ author }} cuestiona el aporte de {{ name }}.{% endblocktranslate %}
+{% elif action == 'debate.answer' %}{% blocktranslate %}{{ author }} responde a la objeción de {{ name }}.{% endblocktranslate %}
+{% elif action == 'dispute.objection' %}{% blocktranslate %}{{ author }} cuestiona la hipótesis de {{ name }}.{% endblocktranslate %}
+{% elif action == 'dispute.review' %}{% blocktranslate %}{{ author }} examina la objeción de {{ name }}.{% endblocktranslate %}
+{% elif action == 'dispute.position' and decision == 'change' %}{% blocktranslate %}{{ author }} cambia su postura tras el examen de {{ name }}.{% endblocktranslate %}
+{% elif action == 'dispute.position' %}{% blocktranslate %}{{ author }} mantiene su postura tras el examen de {{ name }}.{% endblocktranslate %}
+{% elif action == 'proposal' %}{% blocktranslate %}{{ author }} presenta su propuesta.{% endblocktranslate %}
+{% elif action == 'message' %}{% blocktranslate %}{{ author }} escribe en el canal público.{% endblocktranslate %}
+{% elif action == 'dispute.hypothesis' %}{% blocktranslate %}{{ author }} plantea una hipótesis.{% endblocktranslate %}{% endif %}

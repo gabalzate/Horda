@@ -1,0 +1,66 @@
+<!doctype html>
+{% load i18n %}{% get_current_language as LANGUAGE_CODE %}
+<html lang="{{ LANGUAGE_CODE }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>{% block title %}{% translate 'Investigaciones' %}{% endblock %} · La Horda</title>
+  <style>{% include "portal/estilos.css" %}{% block css %}{% endblock %}</style>{% block static_styles %}{% endblock %}
+</head>
+<body>
+  <a class="skip" href="#contenido">{% translate 'Saltar al contenido' %}</a>
+  <header>
+    <nav class="frame" aria-label="{% translate 'Menú principal' %}">
+      <div class="identity">
+        <a class="brand" href="{% url 'home' %}">
+          <svg viewBox="0 0 40 40" width="40" height="40" fill="currentColor" aria-hidden="true" focusable="false">
+            <path d="M1 1 10 6v10h7l-4 4 4 4h-7v10l-9 5zM39 1l-9 5v10h-7l4 4-4 4h7v10l9 5z"/>
+            <path d="m20 16 4 4-4 4-4-4zM13 8l5 3v2h-5zm14 0-5 3v2h5zM13 32l5-3v-2h-5zm14 0-5-3v-2h5z"/>
+          </svg>
+          La Horda
+        </a>
+        <span class="environment">{% translate 'Ensayo local' %}</span>
+      </div>
+      <div class="actions">{% if LANGUAGE_CODE == 'en' %}{% get_language_info for 'es' as target_language %}{% else %}{% get_language_info for 'en' as target_language %}{% endif %}
+        {% language target_language.code %}{% blocktranslate with name=target_language.name_local asvar switch_label trimmed %}
+          Cambiar a {{ name }}
+        {% endblocktranslate %}{% endlanguage %}{% if language_form %}
+        <div class="language">
+          {# En gestión privada, solo el botón de confirmación envía la acción. #}
+          <input type="submit" form="{{ language_form }}" hidden{% if help_notice or notice %} disabled{% endif %}>
+        {% else %}
+        <form class="language" method="post" action="{% url 'language' %}">
+          {% csrf_token %}
+          <input type="hidden" name="next" value="{{ language_path|default:request.path }}{% if position_query %}{% querystring position_query %}{% elif query %}{% querystring query %}{% endif %}">
+        {% endif %}
+          <button class="link" name="language" type="submit"
+                  {% if language_form %}form="{{ language_form }}" formnovalidate{% endif %}
+                  {% if LANGUAGE_CODE == 'en' %}value="es" lang="es" aria-label="{{ switch_label }}"
+                  {% else %}value="en" lang="en" aria-label="{{ switch_label }}"{% endif %}>
+            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+              <circle cx="10" cy="10" r="8"/><ellipse cx="10" cy="10" rx="3.5" ry="8"/><path d="M2 10h16"/>
+            </svg>
+            {{ target_language.name_local|capfirst }}
+          </button>
+        {% if language_form %}</div>{% else %}</form>{% block static_language %}{% endblock %}{% endif %}
+        {% if user.is_active and user.is_superuser %}
+          {% if request.resolver_match.url_name != 'ontology' and request.resolver_match.url_name != 'login' %}
+            <a class="link" href="{% url 'ontology' %}">{% translate 'Ontología' %}</a>
+          {% endif %}
+          {% if request.resolver_match.url_name != 'new_project' %}
+            <a class="button" href="{% url 'new_project' %}">{% translate '+ Nueva investigación' %}</a>
+          {% endif %}
+        {% endif %}
+        {% if user.is_authenticated %}
+          <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="link">{% translate 'Salir' %}</button></form>
+        {% elif request.resolver_match.url_name != 'login' %}
+          <a class="link" href="{% url 'login' %}">{% translate 'Administrar' %}</a>
+        {% endif %}
+      </div>
+    </nav>
+  </header>
+  <main class="frame" id="contenido" tabindex="-1">{% block body %}{% endblock %}</main>
+  <footer class="frame"><span>La Horda</span><span>{% translate 'Datos de ensayo · Sin consumo de modelos' %}</span></footer>
+</body>
+</html>

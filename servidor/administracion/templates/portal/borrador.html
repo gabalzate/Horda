@@ -1,0 +1,119 @@
+{% extends "portal/base.html" %}
+{% load i18n %}
+{% block title %}{% translate 'Borrador actual' %}{% endblock %}
+{% block css %}
+{% include "portal/edicion.css" %}
+@container (max-width:34rem){
+  .draft-question #pregunta-principal,.draft-question .original{
+    min-width:0;hyphens:auto;overflow-wrap:anywhere
+  }
+  .draft-question #pregunta-principal{line-height:1.25;text-wrap:wrap}
+}
+{% endblock %}
+{% block body %}
+{% url 'project' project.pk as tree %}
+<div class="edition draft">
+  <div class="edition-intro">
+    <div class="inline edition-links">
+      <a href="{{ tree }}">← {% translate 'Volver a la investigación' %}</a>
+      {% if latest %}
+        {% url 'edition' project.pk latest as result %}
+        <a href="{{ result }}">{% translate 'Edición' %} {{ version }} →</a>
+      {% endif %}
+    </div>
+    <p class="eyebrow">{% if not latest %}{% translate 'Sin edición publicada' %}{% else %}{% translate 'Datos ficticios' %}{% if not preview %} · {% translate 'Fecha del estudio' %} · {{ study }}{% endif %}{% endif %}</p>
+    <h1>{% translate 'Borrador actual' %}</h1>
+  </div>
+
+  <section class="box draft-question" aria-labelledby="pregunta-principal">
+    <p class="eyebrow">{% translate 'Pregunta principal' %} · {{ root.question_id }}</p>
+    <h2 id="pregunta-principal"{% if not root.translation %} lang="{{ root.original_language|default:'es' }}"{% endif %}>{{ root.translation|default:root.text }}</h2>
+    {% include "portal/original.html" with node=root only %}
+    {% if preview %}<p id="estado-borrador"><strong>{% translate 'Estado' %}</strong> · {% if not root.total and root.state == "pending" %}{% translate 'En planificación' %}{% else %}{% translate root.label %}{% endif %}</p>{% endif %}
+  </section>
+  {% if preview %}
+  <section class="box draft-question" id="pendientes" aria-labelledby="pendientes-titulo">
+    <h2 id="pendientes-titulo">{% translate 'Preguntas pendientes' %}</h2>
+    {% if preview.pending %}
+    <ul class="draft-pending">
+      {% for item in preview.pending %}
+      <li>
+        <a href="{{ tree }}?pregunta={{ item.question_id }}#ficha">{{ item.question_id }} v{{ item.version }} · <span{% if not item.translation %} lang="{{ item.original_language|default:'es' }}"{% endif %}>{{ item.translation|default:item.text }}</span></a>
+        <span class="hint">{% translate item.label %}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% elif root.state != "confirmed" %}
+      <a href="{{ tree }}?pregunta={{ root.question_id }}#ficha">{{ root.question_id }} · {% translate 'Solo queda pendiente la pregunta principal.' %}</a>
+    {% else %}
+      <p>{% translate 'No quedan preguntas pendientes.' %}</p>
+    {% endif %}
+  </section>
+  {% else %}
+    {% if revised %}
+      {% if not same_verdict %}<p class="draft-alert">{% translate 'Las cifras corresponden al dictamen citado en la edición 1.1.' %}</p>{% endif %}
+    {% elif phase == "review" %}
+      <p class="error">{% translate 'Una objeción cuestiona el importe de B.' %} {% translate 'Se muestran las cifras de la edición 1.0.' %}</p>
+    {% elif phase == "reopen" %}
+      <p class="draft-alert">{% translate 'Nueva síntesis pendiente de revisión.' %} {% if prices %}{% translate 'Cambia el precio de B y se mantiene el cobro por turno.' %}{% endif %}</p>
+    {% elif phase == "keep" %}
+      <p class="hint">{% translate 'La nueva tarifa corresponde a otro periodo. La conclusión histórica se mantiene.' %}</p>
+    {% endif %}
+    <div class="draft-cards" id="estado-actual" role="group" aria-label="{% translate 'Estado actual' %}">
+      <article class="box draft-card" id="estado-P30" aria-labelledby="titulo-P30">
+        <h2 id="titulo-P30">{% if same_verdict %}P30 · {% translate 'El precio por hora ya tiene dictamen para un turno' %}{% elif not revised and phase == "review" %}P30 · {% translate 'El precio del turno está en revisión' %}{% else %}{{ status }}{% endif %}</h2>
+        <p class="hint">{% translate 'Coste efectivo de B por hora utilizada' %}</p>
+        {% if prices %}
+        <dl class="draft-figures">
+          <dt>{% translate 'Turno completo' %}</dt><dd>{{ prices.b }} EUR</dd>
+          <dt>4 h</dt><dd>{{ prices.four_hours }} EUR/h</dd>
+          <dt>2 h</dt><dd>{{ prices.two_hours }} EUR/h</dd>
+        </dl>
+        {% else %}<p>{% translate 'Cálculo no disponible.' %}</p>{% endif %}
+        <div class="inline edition-links draft-refs">
+          <a href="{{ tree }}?pregunta=P30#ficha">{% translate 'Ficha' %} · P30</a>
+          <a href="{{ result }}#resultado-P30">{% translate 'Edición' %} {{ version }} · P30 v{{ versions.P30 }}</a>
+          {% if revised %}<a href="{{ result }}#dictamen-P30">{% translate 'Dictamen citado' %} #{{ revised.verdict }}</a>{% endif %}
+        </div>
+      </article>
+      <article class="box draft-card" id="estado-P31" aria-labelledby="titulo-P31">
+        <h2 id="titulo-P31">P31 · {% if not revised and phase == "review" %}{% translate 'La comparación depende del precio en revisión' %}{% else %}{% translate 'La comparación de ofertas sigue pendiente de revisión independiente' %}{% endif %}</h2>
+        <p class="hint">{% translate 'Una reserva de cuatro horas.' %} {% translate 'Resultado provisional' %}</p>
+        {% if prices %}
+        <dl class="draft-figures">
+          <dt>{% translate 'Oferta' %} A</dt><dd>{{ prices.a }} EUR</dd>
+          <dt>{% translate 'Oferta' %} B</dt><dd>{{ prices.b }} EUR</dd>
+          <dt>{% translate 'Menor coste' %}</dt><dd>{{ prices.choice }}</dd>
+        </dl>
+        {% else %}<p>{% translate 'Cálculo no disponible.' %}</p>{% endif %}
+        <div class="inline edition-links draft-refs">
+          <a href="{{ tree }}?pregunta=P31#ficha">{% translate 'Ficha' %} · P31</a>
+          <a href="{{ result }}#resultado-P31">{% translate 'Edición' %} {{ version }} · [P] P31 v{{ versions.P31 }}</a>
+        </div>
+      </article>
+    </div>
+
+    {% if revised or phase == "reopen" and prices %}
+    <p class="draft-sources">
+      {% if revised %}<a href="{{ result }}#movimiento-{{ publication.sequence }}">{% translate 'Publicación' %} #{{ publication.sequence }}</a>{% endif %}
+      <a href="{{ result }}{% if revised and revised.credits %}#evidencia-E125{% else %}#comparacion{% endif %}">{% if revised and revised.credits %}{% translate 'Ver evidencias' %}{% else %}{% translate 'Ver el cálculo' %}{% endif %} · E125 v1</a>
+      <span>{{ valid_from }} – {{ valid_until }} · TAB v5 · OUT v2</span>
+    </p>
+    {% endif %}
+    {% if historical %}
+    <section class="box draft-history" id="{% if revised %}antecedente{% else %}historial{% endif %}" aria-labelledby="titulo-corte">
+      <h2 id="titulo-corte">{% if revised %}{% translate 'Antecedente' context 'borrador' %} · {% endif %}{% translate 'Corte histórico' %} #{{ historical }}</h2>
+      {% if revised %}
+        <p>{% translate 'Se reabrieron P30 y P31 para revisar el precio de B y su efecto en la comparación.' %}</p>
+      {% endif %}
+      <div class="inline edition-links">
+        {% if revised %}<a href="{% url 'edition' project.pk edition %}">{% translate 'Edición 1.0' %}</a>{% endif %}
+        <a href="{{ tree }}?pregunta=P30&amp;corte={{ historical }}#ficha">P30 · {% translate 'Precio por hora' %}</a>
+        <a href="{{ tree }}?pregunta=P31&amp;corte={{ historical }}#ficha">P31 · {% translate 'Comparación' %}</a>
+      </div>
+    </section>
+    {% endif %}
+  {% endif %}
+</div>
+{% include "portal/idioma_cita.html" with draft_sections=True only %}
+{% endblock %}

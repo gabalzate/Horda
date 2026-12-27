@@ -1,0 +1,61 @@
+{
+  "origen": "simulacion",
+  "fecha_utc": "2024-02-29",
+  "basic_activo": true,
+  "adicional_centimos_eur": 0,
+  "limite": {
+    "cpu_m": 1500,
+    "ram_mib": 3500,
+    "disco_mib": 9000,
+    "pods": 5,
+    "pvc": 4
+  },
+  "uso": {
+    "cpu_m": 100,
+    "ram_mib": 500,
+    "disco_mib": 1000,
+    "pods": 1,
+    "pvc": 2
+  },
+  "demanda": {
+    "web": {
+      "replicas": 2,
+      "cpu_m": 300,
+      "ram_mib": 500
+    },
+    "tareas": {
+      "replicas": 1,
+      "cpu_m": 200,
+      "ram_mib": 500
+    },
+    "postgresql": {
+      "replicas": 1,
+      "cpu_m": 600,
+      "ram_mib": 1500
+    },
+    "disco_mib": 8000,
+    "pvc": 2
+  },
+  "lecturas": {
+    "web": {
+      "base_privada": true,
+      "archivo_privado": true,
+      "evento": "E1",
+      "version_evento": 1,
+      "archivo": "F1",
+      "version_archivo": 1,
+      "bytes": 47,
+      "sha256": "1711ed1cdedebb1077f3562d2a9ddfb01c539d60511225d66151ca0e49d4b95e"
+    },
+    "tareas": {
+      "base_privada": true,
+      "archivo_privado": true,
+      "evento": "E1",
+      "version_evento": 1,
+      "archivo": "F1",
+      "version_archivo": 1,
+      "bytes": 47,
+      "sha256": "1711ed1cdedebb1077f3562d2a9ddfb01c539d60511225d66151ca0e49d4b95e"
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{% load i18n %}
+{% if node.translation %}
+<details class="wrap original">
+  <summary>
+    {% if node.original_language == "es" %}{% translate 'Consultar original en español' %}
+    {% else %}{% include "portal/idioma.html" with language=node.original_language %}{% endif %}
+  </summary>
+  <p lang="{{ node.original_language }}">{{ node.text }}</p>
+</details>
+{% endif %}

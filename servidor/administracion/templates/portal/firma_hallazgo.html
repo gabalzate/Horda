@@ -1,0 +1,5 @@
+{% load i18n %}
+<p class="hint">
+  {% if label %}{{ label }}{% else %}{% translate 'Autoría' %} ·{% endif %} {% include 'portal/credito_hallazgo.html' with author=record.author only %}
+  · {% translate 'Fecha de registro' %} · {% include 'portal/fecha_hallazgo.html' with instant=record.date only %}
+</p>

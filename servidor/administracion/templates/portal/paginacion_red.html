@@ -1,0 +1,8 @@
+{% load i18n %}
+{% if page %}
+<div class="network-pages inline" role="group" aria-labelledby="{{ target }}">
+  {% if page.previous %}<a href="{% querystring page.previous %}#{{ target }}">← {% translate 'Anterior' %}</a>{% endif %}
+  <span class="hint">{% blocktranslate with current=page.number pages=page.count %}Página {{ current }} de {{ pages }}{% endblocktranslate %} · {{ page.first }}–{{ page.last }} / {{ page.total }}</span>
+  {% if page.next %}<a href="{% querystring page.next %}#{{ target }}">{% translate 'Siguiente' %} →</a>{% endif %}
+</div>
+{% endif %}

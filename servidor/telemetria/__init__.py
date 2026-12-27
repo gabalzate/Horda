@@ -1,0 +1,1 @@
+"""Eventos, mediciones e indicadores."""

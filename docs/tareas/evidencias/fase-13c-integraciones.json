@@ -1,0 +1,220 @@
+{
+  "jornada": "13C",
+  "naturaleza": "Corte de integraciones locales con pruebas dirigidas, previo al dictamen final",
+  "algoritmo": "SHA-256",
+  "base": "980a63ee8823ba2c53536d29c85cdb5a7729ce1f342407f34ea6f7efe1d42b36",
+  "version_congelada": "560d7bd7eaec4a916b4add3704faaf339e9b6889c4a64d08423f0f6fe6b3841b",
+  "firma_coordinador": "fd18ebc68a2445e7bf06b7ac50e25f6a8cf6270b08353387cb67e8ecc44ffd72",
+  "cantidad_archivos_version": 709,
+  "integraciones": [
+    {
+      "encargo": "P06",
+      "validacion_local": "2026-12-22T07:33:28-05:00",
+      "anterior": "980a63ee8823ba2c53536d29c85cdb5a7729ce1f342407f34ea6f7efe1d42b36",
+      "version": "3d35946b42d198f536b74359b837af30ad667bdcf7fd2664e3891eded8a5dd4c",
+      "propuesta": "1b627afde4359e8e8f2f15f1e14a65c5f2193c09989dc3f00bb22405dcdf2f42",
+      "ultima_correccion": "opus-panel",
+      "integracion": "astra-3",
+      "revision": "astra-4",
+      "dictamen": "32d8637174e9b84bbf3c7b73f6c523c714c291e630973ec9db8c10a9df551807",
+      "series": [
+        {
+          "paso": "probar",
+          "ejecutor": "astra-3",
+          "evidencia": "563f4cdebd5a2227ad0fe94dfad27a5bd4bdc764491ca7335ad233e2aa6a6641",
+          "casos": 36,
+          "fallos": 0,
+          "omisiones": 0
+        },
+        {
+          "paso": "repetir",
+          "ejecutor": "astra-3",
+          "evidencia": "626ee27e6ec43a66951024aa563543b47139da52cc98dadd5fdb66130c882211",
+          "casos": 36,
+          "fallos": 0,
+          "omisiones": 0
+        }
+      ],
+      "archivos": [
+        {
+          "ruta": "pruebas/test_relevo_investigacion.py",
+          "antes": null,
+          "despues": "990950e7f4b4b02768a7c4174a2f6cacee4a50d31579de6a3e6ca0fbc99dd2fc"
+        },
+        {
+          "ruta": "servidor/agentes/hoja_local.py",
+          "antes": "8fedabedb4a5540f5ab87e1c84c3e3415611f10ad6f41c2993e49b711b995dd5",
+          "despues": "a84edb7f96f7149086ea41a6960df47b6844d7b8fb7e4e2e8ea41502c0cb43bd"
+        },
+        {
+          "ruta": "servidor/agentes/mercado.py",
+          "antes": "14ba4641ea49ade3111bf693694c3eda445f0ed56ec42cac5d5d625e9aa93256",
+          "despues": "46170760067118f5e60aaf6e822e8ca61b4372ee582a223cde24d4a64916eedb"
+        },
+        {
+          "ruta": "servidor/agentes/relevo.py",
+          "antes": "cbbb0efe5ad6a049fec18c90241d83b7eac8024113cdf39f0ce4f26cfc0e3280",
+          "despues": "0f466fb3e2c15692d21824f016dae38b1a6da08fa98c9d2e577e71e14fb04246"
+        }
+      ]
+    },
+    {
+      "encargo": "P03",
+      "validacion_local": "2026-12-22T07:40:28-05:00",
+      "anterior": "3d35946b42d198f536b74359b837af30ad667bdcf7fd2664e3891eded8a5dd4c",
+      "version": "b0ddb98f44cc3adb5b893361acc82c03ab0ca81d61c266e7a8885ebdf7f093aa",
+      "propuesta": "e98678de6cf8ebc182b9486c82d560461e8fde10331c408546525ce32e1c7071",
+      "ultima_correccion": "astra-2",
+      "integracion": "astra-3",
+      "revision": "astra-4",
+      "dictamen": "4dc8add11e39c61e24134e4f152158cc3f07354e6b4b7e34d8a0592ae1a4324b",
+      "series": [
+        {
+          "paso": "probar",
+          "ejecutor": "astra-2",
+          "evidencia": "80bf574c5d274ece49f49097ff9bc34a7b831934291e0fb4dd4b81b5ea451e15",
+          "casos": 66,
+          "fallos": 0,
+          "omisiones": 0
+        },
+        {
+          "paso": "repetir",
+          "ejecutor": "astra-2",
+          "evidencia": "49297d08aec7d7836007acbc98e775157ce1edd7f1f1db0c252dfb48367d1bca",
+          "casos": 66,
+          "fallos": 0,
+          "omisiones": 0
+        }
+      ],
+      "archivos": [
+        {
+          "ruta": "pruebas/test_presupuesto_real.py",
+          "antes": null,
+          "despues": "649e82933144ba8c91c6362d24fe1b33dca470da6e14c4561b6c0e26c763332d"
+        },
+        {
+          "ruta": "servidor/agentes/catalogo.py",
+          "antes": "7d7d0416dfe09369854d31593c2648f435937c3071f8be7c2549c202253bc224",
+          "despues": "cf75bccaa1fdeeec7b884f82370736cb9b918f239c703a4edff5a1c81bda9728"
+        },
+        {
+          "ruta": "servidor/agentes/consumo.py",
+          "antes": "b8db0a02e84697e02ec03d56d2696de6428bf1f34ad1b432ab790027eec90bd6",
+          "despues": "f1216bb62d47d6d87be89f8c7f8998f1b042f721db3f82f6d9465a3c0a65ae5b"
+        },
+        {
+          "ruta": "servidor/agentes/fundadores.py",
+          "antes": "a8f86d90a5c41cd0aea06786c08d5bf35c728cd948c607200d9637aaebac6769",
+          "despues": "60675e17d79bfae433ea0227f24080526009f3dca54e784b1ae2f4e85ebbd76a"
+        },
+        {
+          "ruta": "servidor/agentes/intentos.py",
+          "antes": "990dff7a906fd3cf06ad927063521359c97ecb1b3d06fc40318a6d4422672efa",
+          "despues": "29046ff6b32d4655f911f61fac7883f03290e2c9eeb3fa4ecafd7bf8a5b6c7a6"
+        },
+        {
+          "ruta": "servidor/agentes/presupuesto_real.py",
+          "antes": null,
+          "despues": "975c46d79d37f729947e73f376ad006caee0847268217a6a762a7079d2691eed"
+        }
+      ]
+    },
+    {
+      "encargo": "P04",
+      "validacion_local": "2026-12-22T07:58:50-05:00",
+      "anterior": "b0ddb98f44cc3adb5b893361acc82c03ab0ca81d61c266e7a8885ebdf7f093aa",
+      "version": "c5aee1ecf740f333bef797f87292acb52cc87d88886c2805570cf95782079476",
+      "propuesta": "558094f4fe762383f7d13592495b0ce68c6870fa749c820ea9b67946c8f6dd66",
+      "ultima_correccion": "astra-1",
+      "integracion": "astra-3",
+      "revision": "astra-4",
+      "dictamen": "d21bc4efbacfe776ff08dc327fd90508ada696db5e32a1f8837ea8e5936978bd",
+      "series": [
+        {
+          "paso": "probar",
+          "ejecutor": "astra-3",
+          "evidencia": "255296e37f9993cd0ece6f25b51e126b119970754fb8aa6da520e039314e8dfc",
+          "casos": 31,
+          "fallos": 0,
+          "omisiones": 0
+        },
+        {
+          "paso": "repetir",
+          "ejecutor": "astra-3",
+          "evidencia": "37a1abb6f18c80f767650922edbb5a056e91ecda355682a7da82a0608126926f",
+          "casos": 31,
+          "fallos": 0,
+          "omisiones": 0
+        }
+      ],
+      "archivos": [
+        {
+          "ruta": "pruebas/test_activacion_real.py",
+          "antes": null,
+          "despues": "396bd99c4c9a20fba6ff4d86339503eaa81124235308146a35481ca075ce53ce"
+        },
+        {
+          "ruta": "servidor/administracion/activacion_real.py",
+          "antes": null,
+          "despues": "adb1c7e4516594193fc83146f0bb130903971fa8e4e8aef26f753a69bfba17f8"
+        },
+        {
+          "ruta": "servidor/administracion/configuracion.py",
+          "antes": "3b174c43568c3fcd568a2f23506436f72238898256ee17e82b54569ac8c90d7f",
+          "despues": "70fccdda037777d076b70188e07b4d4282ce4ec375c0710c1a9a4f7356a989eb"
+        },
+        {
+          "ruta": "servidor/administracion/proyectos.py",
+          "antes": "fb3ad2e97498f4ea3dab13a534cb4303590d6a6f196eb1bd3d11c2f8ce6bcf3a",
+          "despues": "2a557576ef6e77d40442ae32156d20e0f98d729382d0c6c010223d1d3c4b6090"
+        }
+      ]
+    },
+    {
+      "encargo": "P11",
+      "validacion_local": "2026-12-22T08:24:21-05:00",
+      "anterior": "c5aee1ecf740f333bef797f87292acb52cc87d88886c2805570cf95782079476",
+      "version": "560d7bd7eaec4a916b4add3704faaf339e9b6889c4a64d08423f0f6fe6b3841b",
+      "propuesta": "1fbc77b51a5d5999ada30f09ff35c5358f400d15d8bc762e8238d8c5b906daa7",
+      "ultima_correccion": "opus-panel",
+      "integracion": "astra-2",
+      "revision": "astra-4",
+      "dictamen": "328db64d011adc3738e26f968df6d67b168cd8c95073e13460e4622c1cb16dd4",
+      "series": [
+        {
+          "paso": "probar",
+          "ejecutor": "astra-2",
+          "evidencia": "36958fecb62feb9e5b09f64e9781d1b518420dbb88534f8e846ea47a64a62583",
+          "casos": 66,
+          "fallos": 0,
+          "omisiones": 0
+        },
+        {
+          "paso": "repetir",
+          "ejecutor": "astra-2",
+          "evidencia": "634b6575824016048025f5571510fe293aae341eaa8f9b0e019b05fc4b680358",
+          "casos": 66,
+          "fallos": 0,
+          "omisiones": 0
+        }
+      ],
+      "archivos": [
+        {
+          "ruta": "pruebas/test_conciliacion_real.py",
+          "antes": null,
+          "despues": "24a293faf0f0e834626b779b04bf5ed4a248a6b5f8ad19161b541978bdf1ceba"
+        },
+        {
+          "ruta": "servidor/agentes/consumo.py",
+          "antes": "f1216bb62d47d6d87be89f8c7f8998f1b042f721db3f82f6d9465a3c0a65ae5b",
+          "despues": "9d94f29aecc18ef32dbf82df09475739bd2a8c0fc7327804c9623ebb2eea7e61"
+        },
+        {
+          "ruta": "servidor/agentes/presupuesto_real.py",
+          "antes": "975c46d79d37f729947e73f376ad006caee0847268217a6a762a7079d2691eed",
+          "despues": "8ae31216fb28947af2be0a20f5cba788402bcf9b26ea68d3793452673c994230"
+        }
+      ]
+    }
+  ]
+}

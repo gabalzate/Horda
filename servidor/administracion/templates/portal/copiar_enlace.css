@@ -1,0 +1,10 @@
+.copy-link{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:6px}
+.copy-link input{flex:1 1 15rem;width:100%;min-width:0}
+.copy-link .button{flex:1 1 auto;width:auto;max-width:100%;margin:0;white-space:normal;min-height:44px}
+.copy-link .button[hidden]{display:none}
+.copy-link .hint{flex-basis:100%}
+/* Mantener el estado accesible desde el inicio sin añadir una fila vacía. */
+.copy-link [role=status]:empty{position:absolute}
+.full-reference{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.full-reference summary{width:fit-content;min-height:44px;padding-block:10px}
+.full-reference bdi{white-space:pre-wrap}

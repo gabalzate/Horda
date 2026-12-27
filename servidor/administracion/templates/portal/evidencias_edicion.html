@@ -1,0 +1,32 @@
+{% load i18n %}
+{% for item in evidence %}
+  <div id="evidencia-{{ item.code }}">
+    <p><strong>{{ item.code }} v{{ item.version }}</strong>{% if item.title %} · <span class="evidence-name">{{ item.title }}</span>{% endif %}<br>
+      {% if original_language %}
+        {% translate item.excerpt context "extracto de la edición 1.0" as translation %}
+      {% else %}
+        {% translate item.excerpt context "extracto de la edición 1.1" as translation %}
+      {% endif %}
+      {% if translation != item.excerpt %}{{ translation }}<br><span class="hint">{% translate 'Extracto en español' %} · </span>{% endif %}
+      <span lang="es">{{ item.excerpt }}</span>
+    </p>
+    <small>{% if item.file %}
+      {% translate "Original disponible en el ZIP" %} · <code>{{ item.file }}</code>
+    {% elif item.document %}
+      {% translate "Extracto publicado" %}
+    {% else %}{% translate "Solo extracto público" %}{% endif %}</small>
+    {% if item.source or item.document %}
+    <div class="inline edition-links evidence-sources">
+      {% if item.source %}<a href="{% url 'source' item.source.pk %}">{% translate "Fuente" %} · {{ item.code }}</a>{% endif %}
+      {% if item.document %}<a href="{{ item.document }}" target="_blank" rel="noopener noreferrer nofollow ugc">{% translate "Abrir documento" %} · {% translate "Nueva pestaña" %} ↗</a>{% endif %}
+    </div>
+    {% endif %}
+    <div class="inline edition-links">
+      {% for claim in item.results.values %}
+        <a href="#resultado-{{ claim.code }}">{% if claim.confirmed %}{% translate 'Resultado' %}{% else %}{% translate 'Resultado provisional' %}{% endif %} · {{ claim.code }}{% if claim.answer %} · {{ claim.answer }}{% endif %}</a>
+      {% endfor %}
+      {% if edition %}<a href="{% url 'edition' project.pk edition %}#evidencia-{{ item.code }}">{% translate 'Enlace permanente' %} · {{ item.code }}</a>{% endif %}
+    </div>
+  </div>
+{% endfor %}
+{% include "portal/idioma_cita.html" %}

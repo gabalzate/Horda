@@ -1,0 +1,33 @@
+{% load i18n %}
+<ul class="list">
+{% for branch,other in forecast %}
+  <li>
+    {% with title=branch.translation|default:branch.text %}
+      <a href="{% if form_view %}{{ project_url }}?pregunta={{ branch.question_id|urlencode }}{% else %}{% querystring forecast_query pregunta=branch.question_id %}{% endif %}#ficha"
+         aria-label="{{ branch.question_id }} · {{ title }}">{{ branch.question_id }}</a>
+      <b>{{ title }}</b>
+    {% endwith %}
+    <span class="inline present">
+      <span class="hint">{% if history %}{% translate 'Estado en este corte' %}{% else %}{% translate 'Estado en este momento' %}{% endif %}</span>
+      {% include "portal/estado_pregunta.html" with item=branch only %}
+      {% if branch.missing %}<span>{% translate 'Espera a' %} {{ branch.missing|join:", " }}</span>{% endif %}
+      {% for requirement in branch.needs %}
+        {% if requirement not in branch.missing %}<span>{% translate 'Ya puede usar el dato de' %} {{ requirement }}</span>{% endif %}
+      {% endfor %}
+    </span>
+    <span class="forecast">
+      <span class="hint">{% translate 'Si se autoriza el uso del aporte' %}</span>
+      {% if other %}{% translate 'Seguiría esperando a' %}
+        {% for dependency in other %}
+          {% with title=dependency.translation|default:dependency.text %}
+            <a href="{% if form_view %}{{ project_url }}?pregunta={{ dependency.question_id|urlencode }}{% else %}{% querystring forecast_query pregunta=dependency.question_id %}{% endif %}#ficha"
+               aria-label="{{ dependency.question_id }} · {{ title }}">{{ dependency.question_id }}</a>
+            · {{ title }}{% if not forloop.last %} / {% endif %}
+          {% endwith %}
+        {% endfor %}
+      {% elif not branch.calls %}{% translate 'Podría avanzar con este aporte.' %}{% endif %}
+      {% if branch.calls %}{% translate 'Esta pregunta también tiene solicitudes abiertas.' %}{% endif %}
+    </span>
+  </li>
+{% endfor %}
+</ul>

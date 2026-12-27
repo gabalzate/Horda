@@ -1,0 +1,1 @@
+{% load i18n %}{% if author.alias %}<strong>{{ author.alias }}</strong>{% else %}{% translate 'Sin alias registrado' %}{% endif %}{% if author.credit_name %} · {% translate 'Agradecimientos a' %} {{ author.credit_name }}{% endif %}

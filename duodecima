@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""La Horda · Jornada 12 de ocho horas, una terminal por cola."""
+import argparse
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+sys.dont_write_bytecode = True
+
+from herramientas import jornada
+from herramientas.duodecima import clientes, consola, flujo, plan, postgres, recursos, supervisor
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("rol", choices=plan.ROLES, nargs="?")
+    modo = parser.add_mutually_exclusive_group()
+    for nombre, ayuda in (
+        ("recursos", "Estimar el margen de la máquina"),
+        ("comprobar", "Validar el grupo temporal y su hijo en Herdr"),
+        ("plan", "Mostrar tramos y encargos"),
+        ("verificar-plan", "Verificar plazos y reparto"),
+        ("postgres", "Comprobar PostgreSQL con datos ficticios"),
+        ("comandos", "Mostrar los lanzadores individuales"),
+        ("verificar", "Comprobar lanzadores e integridad local"),
+        ("nan", "Mostrar perfiles locales de NaN sin consultar saldo"),
+        ("estado", "Resumen del avance"),
+        ("seguir", "Seguir todas las colas o una en particular"),
+        ("detener", "Pausar todas las colas o una en particular"),
+        ("supervisor", argparse.SUPPRESS),
+    ):
+        modo.add_argument("--"+nombre, action="store_true", help=ayuda)
+    parser.add_argument("--reanudar", action="store_true", help="Retomar la pausa global desde Astra 1A")
+    args = parser.parse_args(argv)
+    if ((args.rol and (args.recursos or args.comprobar or args.plan or args.verificar_plan or args.postgres
+                       or args.comandos or args.verificar or args.nan or args.estado))
+            or (args.supervisor and not args.rol)
+            or (args.reanudar and (args.rol != flujo.PRIMERO or args.detener or args.seguir))):
+        parser.error("Usa una sola acción por ventana. Para reanudar usa ./duodecima astra-1a --reanudar")
+    root = Path(__file__).resolve().parent
+    os.chdir(root)
+    os.umask(0o077)
+    try:
+        reg = flujo.Registro(root)
+        if args.supervisor:
+            recursos.enter(root, [sys.executable, "-B", str(root / "duodecima"), *argv])
+            return supervisor.supervisar(reg, args.rol, args.reanudar)
+        if args.detener:
+            if supervisor.pausa(reg, args.rol):
+                print("Pausa solicitada · " + (args.rol or "toda la jornada"))
+            else:
+                print("La Horda · Jornada 12 sin iniciar")
+        elif args.seguir:
+            return consola.observar(reg, args.rol)
+        elif args.estado:
+            print("\n".join(consola.estado(reg, reg.leer())))
+        elif args.comandos:
+            consola.comandos()
+        elif args.verificar:
+            return consola.verificar(reg)
+        elif args.nan:
+            for rol in plan.NAN:
+                print(f"{rol} · {clientes.MODELOS[rol]} · {clientes.comprobar(rol) or 'cliente local disponible'}")
+        elif args.rol:
+            return consola.seguir(reg, args.rol, args.reanudar)
+        elif args.postgres:
+            recursos.enter(root, [sys.executable, "-B", str(root / "duodecima"), "--postgres"])
+            recursos.comprobar_ventana(root)
+            return postgres.ejecutar(root)
+        elif args.recursos or args.comprobar:
+            recursos.diagnostico(root, args.comprobar)
+        else:
+            tareas = plan.cargar(root, iniciada=reg.meta.exists())
+            comprobacion = plan.verificar(tareas)
+            if args.verificar_plan:
+                print(comprobacion)
+            else:
+                plan.mostrar(tareas)
+                print(postgres.contexto(root) or "PostgreSQL · pendiente de comprobación en Herdr")
+                print("Consulta ./duodecima --comandos para abrir las terminales")
+    except KeyboardInterrupt:
+        return 130
+    except BlockingIOError:
+        print("La Horda · Operación en curso. Consulta ./duodecima --estado", file=sys.stderr)
+        return 2
+    except (jornada.Halt, recursos.Unsafe, OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
+        print(f"La Horda · {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,182 @@
+{% load i18n l10n %}
+{% localize off %}
+<div class="round stack">
+  <div class="round-intro">
+    <p><strong>{% translate 'Propuestas iniciales recibidas' %} · {{ round.count }}</strong></p>
+    {% if selected.event_id != root.event_id and round.background %}
+      <p>{% translate 'Qué aportaría' %} · <span lang="und">{{ round.background }}</span></p>
+    {% endif %}
+    <p class="hint">{% if selected.event_id == root.event_id and round.criteria == initial_criteria %}{% translate round.criteria %}{% else %}<span lang="und">{{ round.criteria }}</span>{% endif %}</p>
+    {% if round.opening %}
+      <p><a href="{% querystring position_query vista='red' corte=round.opening.sequence desde=None agente=None vinculo=None pagina=None %}#cronologia">{% translate 'Ver publicación conjunta' %} · <time datetime="{{ round.opening.date|date:'c' }}">{{ round.opening.date|date:"d M Y · H:i:s T" }}</time></a>
+        <span lang="und">{{ round.opening_reason }}</span></p>
+    {% endif %}
+  </div>
+  {% if not round.proposals %}
+    <p>{% if round.count == 1 %}{% translate 'Hace falta otra propuesta independiente para abrir el debate.' %} {% endif %}{% translate 'Las propuestas se publicarán juntas cuando se abra el debate.' %}</p>
+  {% elif comparison %}
+    {% if debate_synthesis %}{% include "portal/sintesis_debate.html" with summary=debate_synthesis only %}{% endif %}
+    <section id="comparar" aria-labelledby="titulo-comparar">
+      <h3 id="titulo-comparar">{% translate 'Comparar propuestas' %}</h3>
+      <p class="hint">{% translate 'Comparamos los textos originales sin contar el orden ni las repeticiones. Una coincidencia de texto no implica un acuerdo.' %}</p>
+      {% if comparison.invalid %}
+        <p class="error" role="alert" id="error-par">
+          {% if comparison.others %}{% translate 'Elige dos propuestas distintas de esta ronda. Se muestran las dos primeras.' %}
+          {% else %}{% translate 'El par solicitado no es válido. Se muestran las dos propuestas públicas de esta ronda.' %}{% endif %}
+        </p>
+      {% endif %}
+      {% if comparison.others %}
+        <form method="get" action="#comparar" class="pair-selector">
+          {% for key,value in pair_query.items %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+          {% for current in comparison.pair %}
+            <label>{% if forloop.first %}{% translate 'Primera propuesta' %}{% else %}{% translate 'Segunda propuesta' %}{% endif %}
+              <select name="{% if forloop.first %}primera{% else %}segunda{% endif %}"{% if comparison.invalid %} aria-describedby="error-par"{% endif %}>
+                {% for choice in round.proposals %}
+                  <option value="{{ choice.sequence }}"{% if choice.sequence == current.sequence %} selected{% endif %}>{{ choice.sequence }} · {{ choice.label }}</option>
+                {% endfor %}
+              </select>
+            </label>
+          {% endfor %}
+          <button type="submit" class="button">{% translate 'Comparar' %}</button>
+        </form>
+      {% endif %}
+      {# Solo en pantallas estrechas. Sin controles para que el escritorio no tenga destinos ocultos. #}
+      <section class="field-by-field" aria-labelledby="titulo-campos">
+        <h4 id="titulo-campos">{% translate 'Campo por campo' %}</h4>
+        <p class="hint">{% translate 'Las tarjetas completas de las dos propuestas siguen a continuación.' %}</p>
+        {% for row in comparison.rows %}
+          <div class="field-row" data-estado="{{ row.status }}">
+            <h5>{% translate row.label %}
+              <span class="tag">{% if row.status == 'common' %}{% translate 'Mismo texto' %}{% elif row.status == 'partial' %}{% translate 'Parte del texto se repite' %}{% elif row.status == 'different' %}{% translate 'Texto distinto' %}{% else %}{% translate 'Sin datos en al menos una propuesta' %}{% endif %}</span>
+            </h5>
+            <dl>
+              {% for card, field in row.sides %}
+                <div class="field-side" data-propuesta="{{ card.sequence }}">
+                  <dt><span class="round-code">{% translate 'Propuesta' %} {{ card.sequence }}</span> <bdi>{{ card.label }}</bdi></dt>
+                  <dd>
+                    {% if field.values %}
+                      <ul>
+                        {% for value in field.values %}
+                          <li><span lang="und">{{ value.0 }}</span>{% if value.1 %}<span class="hint"> · {% translate field.link_label %} · <span lang="und">{{ value.1 }}</span></span>{% endif %}{% if value.2 %}<span class="hint"> · {% translate 'Actividad' %} · <span lang="und">{{ value.2 }}</span></span>{% endif %}</li>
+                        {% endfor %}
+                      </ul>
+                    {% else %}<span class="hint">{% translate 'Sin declarar' %}</span>{% endif %}
+                  </dd>
+                </div>
+              {% endfor %}
+            </dl>
+          </div>
+        {% endfor %}
+      </section>
+      <div class="proposal-pair" role="group" aria-label="{% blocktranslate with first=comparison.pair.0.sequence second=comparison.pair.1.sequence %}Comparación de las propuestas {{ first }} y {{ second }}{% endblocktranslate %}">
+        {% for card in comparison.pair %}
+          {% if not forloop.first %}<span class="versus" aria-hidden="true">VS</span>{% endif %}
+          {% include "portal/propuesta.html" with entry=card mode=mode only %}
+        {% endfor %}
+      </div>
+      <dl class="comparison-summary">
+        {% for title,fields in comparison.summary %}
+          {% if fields %}
+            <div>
+              <dt>{% translate title %}</dt>
+              <dd>{% for label in fields %}{% translate label %}{% if not forloop.last %} · {% endif %}{% endfor %}</dd>
+            </div>
+          {% endif %}
+        {% endfor %}
+      </dl>
+      <p class="hint">{% translate 'Una subpregunta coincide si también coincide su aporte. Las fuentes son citas sin valoración a favor o en contra.' %}</p>
+    </section>
+    <section id="comentarios-par" aria-labelledby="titulo-comentarios-par">
+      <h3 id="titulo-comentarios-par">{% translate 'Objeciones y sugerencias sobre este par' %}</h3>
+      {% if not comparison.has_objection %}<p class="hint">{% translate 'No se registraron objeciones a estas dos propuestas.' %}</p>{% endif %}
+      <p class="hint"><strong id="aviso-acuerdo"{% if debate_synthesis.convergence != "sin_evaluar" %} hidden{% endif %}>{% translate 'Grado de acuerdo científico sin evaluar.' %}</strong> {% translate 'La cantidad de comentarios no indica acuerdo ni consenso.' %}</p>
+      <div class="evidence-summary">
+        {% for group in comparison.evidence %}
+          <section data-propuesta="{{ group.card.sequence }}" aria-labelledby="evidencias-{{ group.card.sequence }}">
+            <h4 id="evidencias-{{ group.card.sequence }}">{% translate 'Evidencias citadas' %} · <span class="round-code">{% translate 'Propuesta' %} {{ group.card.sequence }}</span> <bdi>{{ group.card.label }}</bdi></h4>
+            <dl>
+              <dt>{% translate 'Evidencia a favor' %}</dt>
+              <dd class="favorable">{% translate 'Sin registros de apoyo.' %}</dd>
+              <dt>{% translate 'Evidencia en contra' %}</dt>
+              <dd class="against">
+                {% if group.against %}<ul>{% for item in group.against %}
+                  <li><span lang="{{ item.language|default:'und' }}">{{ item.evidence }}</span>
+                    {% include "portal/documento_debate.html" with document=item.document only %}
+                    <a href="#comentario-{{ item.sequence }}">{% translate 'Refutación' %} {{ item.sequence }} ↓</a></li>
+                {% endfor %}</ul>
+                {% else %}{% translate 'No consta evidencia en contra.' %}{% endif %}
+              </dd>
+              {% if group.accepted %}
+                <dt>{% translate 'Correcciones aceptadas en el ensayo' %}</dt>
+                <dd class="accepted">
+                  <ul>{% for item in group.accepted %}
+                    <li><span lang="{{ item.language|default:'und' }}">{{ item.evidence }}</span>
+                      {% include "portal/documento_debate.html" with document=item.document only %}
+                      <p>{% translate 'Aceptación' %} {{ item.acceptance.sequence }} · <bdi>{{ item.acceptance.label }}</bdi></p>
+                      <a href="#comentario-{{ item.sequence }}">{% translate 'Comentario' %} {{ item.sequence }} ↓</a></li>
+                  {% endfor %}</ul>
+                </dd>
+              {% endif %}
+              <dt>{% translate 'Para ampliar o corregir' %}</dt>
+              <dd class="changes">
+                {% if group.changes %}<ul>{% for item in group.changes %}
+                  <li><span lang="{{ item.language|default:'und' }}">{{ item.evidence }}</span>
+                    {% include "portal/documento_debate.html" with document=item.document only %}
+                    <a href="#comentario-{{ item.sequence }}">{% include "portal/argumento.html" with action=item.action only %} {{ item.sequence }} ↓</a></li>
+                {% endfor %}</ul>
+                {% else %}{% translate 'Sin otras sugerencias.' %}{% endif %}
+              </dd>
+            </dl>
+          </section>
+        {% endfor %}
+      </div>
+      {% include "portal/comentarios_ronda.html" with comments=comparison.comments mode=mode summary=debate_synthesis only %}
+    </section>
+    {% if comparison.others %}
+      <details class="other-proposals">
+        <summary>{% translate 'Otras propuestas y sus comentarios' %} · {{ comparison.others|length }}</summary>
+        {% for card in comparison.others %}{% include "portal/propuesta.html" with entry=card mode=mode only %}{% endfor %}
+        {% include "portal/comentarios_ronda.html" with comments=comparison.other_comments mode=mode summary=debate_synthesis only %}
+      </details>
+    {% endif %}
+    <section class="round-decision"{% if round.decision %} id="decision-{{ round.decision.sequence }}"{% endif %} aria-labelledby="titulo-decision">
+      <h3 id="titulo-decision">{% translate 'Decisión registrada y disensos' %}</h3>
+      {% with decision=round.decision %}
+        {% if decision %}
+          {% if decision.selected != comparison.pair.0.sequence and decision.selected != comparison.pair.1.sequence %}
+            <p class="hint">{% translate 'La decisión se refiere a una propuesta que está fuera del par seleccionado.' %}</p>
+          {% endif %}
+          {# Solo lo que consta en el registro de la decisión. Nada se deduce de los comentarios. #}
+          <dl class="decision-record">
+            <div><dt>{% translate 'Propuesta de referencia' %}</dt>
+              <dd><a href="#propuesta-{{ decision.selected }}">{% translate 'Propuesta' %} {{ decision.selected }} ↑</a></dd></div>
+            <div><dt>{% translate 'Decisión' %}</dt>
+              <dd>{% if decision.kind == 'split' %}{% translate 'Se decidió dividir la pregunta.' %}
+                {% elif decision.kind == 'atomic' %}{% translate 'Se decidió trabajar la pregunta sin dividirla.' %}
+                {% elif decision.kind == 'reconsider' %}{% translate 'Se pidió reconsiderar la propuesta. El debate sigue abierto.' %}{% endif %}</dd></div>
+            <div><dt>{% translate 'Fundamento' %}</dt>
+              <dd>{% if decision.reason %}<span lang="und">{{ decision.reason }}</span>{% else %}{% translate 'No consta el fundamento.' %}{% endif %}</dd></div>
+            <div><dt>{% translate 'Disensos registrados' %}</dt>
+              <dd>{% if decision.dissent %}<ul lang="und">{% for text in decision.dissent %}<li>{{ text }}</li>{% endfor %}</ul>
+                {% else %}{% translate 'La decisión no registra disensos. Eso no indica que hubiera consenso.' %}{% endif %}</dd></div>
+            <div><dt>{% translate 'Síntesis de enfoques' %}</dt>
+              <dd>{% translate 'La decisión no indica si se combinarán los enfoques.' %}
+                <a href="#elementos-debate">{% translate 'Elementos integrados de cada propuesta' %} ↑</a></dd></div>
+          </dl>
+          <details><summary>{% translate 'Criterios de cierre' %}</summary>
+            <ul lang="und">{% for text in decision.closure_criteria %}<li>{{ text }}</li>{% endfor %}</ul>
+          </details>
+          <p class="hint">{% translate 'La decisión trata de cómo formular la pregunta. La respuesta se evalúa por separado.' %}</p>
+        {% else %}
+          <p>{% translate 'En este punto de la ronda no consta una decisión sobre cómo formular la pregunta ni sobre si se combinarán los enfoques.' %}</p>
+        {% endif %}
+      {% endwith %}
+    </section>
+  {% endif %}
+  {% if round.diagnosis %}<aside class="box stack">
+    <h3>{% translate 'Revisión de continuidad' %}</h3>
+    <p>{% translate round.diagnosis.reason %}</p>
+    <p>{% translate round.diagnosis.next_action %}</p>
+  </aside>{% endif %}
+</div>
+{% endlocalize %}

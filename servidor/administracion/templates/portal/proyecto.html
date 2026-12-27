@@ -1,0 +1,500 @@
+{% extends "portal/base.html" %}
+{% load i18n l10n %}
+{% block css %}
+{% include "portal/preguntas.css" %}
+{% include "portal/navegacion.css" %}
+{% if mode == "red" %}{% include "portal/red.css" %}{% endif %}
+{% include "portal/canal.css" %}
+{% if round %}{% include "portal/ronda.css" %}{% endif %}
+{% if research_start and not history %}
+{% include "portal/fundadores.html#fund-grid" %}
+#inicio-estado{margin-block:1rem}
+#inicio-estado a{display:inline-flex;align-items:center;min-height:44px}
+{% endif %}
+{% endblock %}
+{% block title %}{{ root.translation|default:root.text|truncatechars:70 }}{% endblock %}
+{% block static_styles %}
+{% if language_targets %}
+<noscript><style>
+  .post-language,.post-language button{display:none}
+  body:has(#mensajes > .post:target{% if debate_synthesis %}, .round-comments > li:target > .objection-status, #sintesis-debate:target{% endif %}) form.language{display:none}
+  body:has(#mensajes > .post:target{% if debate_synthesis %}, .round-comments > li:target > .objection-status, #sintesis-debate:target{% endif %}) .post-language{display:block}
+  {% for key,fragment in language_targets.items %}
+  body:has(#{{ fragment }}:target) #idioma-{{ key|unlocalize }}{display:flex}
+  {% endfor %}
+</style></noscript>
+{% endif %}
+{% endblock %}
+{% block static_language %}
+{% if language_targets %}
+  {# El fragmento no llega al servidor. Solo se ofrece el destino que coincide con :target en este corte. #}
+  <noscript class="post-language">
+    <form method="post" action="{% url 'language' %}">
+      {% csrf_token %}
+      <input type="hidden" name="language" value="{{ target_language.code }}">
+      {% querystring position_query as position %}
+      {% for key,fragment in language_targets.items %}
+        <button type="submit" class="link" id="idioma-{{ key|unlocalize }}" name="next"
+                value="{{ request.path }}{{ position }}#{{ fragment }}"
+                lang="{{ target_language.code }}" aria-label="{{ switch_label }}">{{ target_language.name_local|capfirst }}</button>
+      {% endfor %}
+    </form>
+  </noscript>
+{% endif %}
+{% endblock %}
+{% block body %}
+{% if mode == "ficha" %}{% translate 'Ficha' as mode_title %}
+{% elif mode == "red" %}{% translate 'Red de agentes' as mode_title %}
+{% elif mode == "lista" %}{% translate 'Lista de preguntas' as mode_title %}
+{% elif mode == "mapa" %}{% translate 'Mapa de dependencias' as mode_title %}
+{% else %}{% translate 'Árbol de investigación' as mode_title %}{% endif %}
+{% if panel_url %}<a class="button" href="{{ panel_url }}">← {% translate 'Volver al periodo del panel' %}</a>{% endif %}
+<div class="project" data-mode="{{ mode }}">
+<div class="inline tools">
+  <nav class="project-path" aria-label="{% translate 'Ruta de investigación' %}">
+    <span>
+      <a href="{% url 'home' %}">{% translate 'Inicio' %}</a>
+      <span aria-hidden="true">›</span>
+      {% if topic %}
+        <a lang="{{ topic.language }}" href="{% url 'home' %}?tema={{ topic.code|urlencode }}#investigaciones">{{ topic.title }}</a>
+      {% else %}
+        <a href="{% url 'home' %}#investigaciones">{% translate 'Investigaciones' %}</a>
+      {% endif %}
+      <span aria-hidden="true">›</span>
+    </span>
+    <span>
+      <a href="{% url 'project' project.pk %}{% if history %}?corte={{ cut }}{% endif %}#explorar">
+        <span class="path-title"{% if not root.translation %} lang="{{ root.original_language|default:'es' }}"{% endif %}>{{ root.translation|default:root.text|truncatechars:56 }}</span>
+        <span class="path-short">{% translate 'Proyecto' %}</span>
+      </a>
+      <span aria-hidden="true">›</span>
+      <a href="#ficha" aria-current="location">{{ selected.question_id }}</a>
+    </span>
+  </nav>
+  {% if not history and not root.result.comparison %}<a href="{% url 'draft' project.pk %}">{% translate 'Ver borrador' %}</a>{% endif %}
+  <a href="{% url 'library' project.pk %}{% if history %}?corte={{ cut }}{% endif %}">{% translate 'Biblioteca de hallazgos' %}</a>
+  <details class="project-reference">
+    <summary>{% translate 'Datos del proyecto' %}</summary>
+    <span class="eyebrow wrap">{% translate 'Lectura pública' %} · {% translate 'Proyecto' %} #{{ project.pk }} · {{ root.question_id }} · v{{ root.version }}</span>
+  </details>
+</div>
+<h1{% if not root.translation %} lang="{{ root.original_language|default:'es' }}"{% endif %}>{{ root.translation|default:root.text }}</h1>
+{% include 'portal/original.html' with node=root %}
+{% partialdef progress-panel inline %}
+{% if research_start and not history %}
+{% with grant=research_start.grant missing=research_start.missing en=research_start.en progress=research_start.progress %}
+<div id="inicio-estado" class="stack">
+  {% if progress.steps.0.reached %}
+    <p class="tag" role="status">{% if en %}Local permission recorded{% else %}Permiso local registrado{% endif %} · P1 · {{ grant.target_version }} · {% if en %}Task{% else %}Tarea{% endif %} {{ grant.task_id }} · {{ grant.task_version }}</p>
+  {% elif missing == "unavailable" %}
+    <p role="status" data-lectura="fallida">{% if en %}Could not read the fund ledger. Unread data is shown as unchecked, and starting is blocked. Reload P1 to check again.{% else %}No se pudo leer el libro del fondo. Los datos sin leer figuran sin comprobar y el inicio está bloqueado. Vuelve a cargar P1 para comprobarlo de nuevo.{% endif %}</p>
+  {% elif missing == "unverified" %}
+    <p role="status" data-fondo="sin-comprobar">{% if en %}The local start is blocked until the fund summary can be checked against the ledger. Reload P1 to check again.{% else %}El inicio local está bloqueado hasta poder contrastar el resumen del fondo con el libro. Vuelve a cargar P1 para comprobarlo de nuevo.{% endif %}</p>
+  {% elif grant.status == "authorization_required" %}
+    {% if missing == "fund" or missing == "profiles" %}
+      <div class="stack">
+        <p>{% if en %}For a local simulation, run this in a separate terminal and reload P1. Only the project owner can connect. This uses no external models.{% else %}Para el ensayo local, ejecuta este comando en otra terminal y vuelve a cargar P1. Solo puede conectarse el titular del proyecto. El ensayo usa propuestas simuladas sin llamar a modelos externos.{% endif %}</p>
+        <code dir="ltr" style="overflow-wrap:anywhere">./piloto fundadores --proyecto {{ project.pk }}</code>
+      </div>
+    {% endif %}
+    {% if missing == "fund" %}
+      <p>{% if en %}To start research on P1, connect the fund and set daily limits.{% else %}Para iniciar la investigación en P1, conecta el fondo y fija los límites diarios.{% endif %}</p>
+    {% elif missing == "profiles" %}
+      <p>{% if en %}Connect at least two founders in the local runner. Then check availability.{% else %}Conecta al menos dos fundadores en el ejecutor local. Después comprueba su disponibilidad.{% endif %}</p>
+    {% elif missing == "limit" %}
+      <p>{% if en %}The fund is unavailable. Check the period and token limits.{% else %}El fondo no está disponible. Revisa el periodo y los límites de tokens.{% endif %}</p>
+    {% else %}
+      {% include "portal/fundadores.html#start-form" %}
+    {% endif %}
+  {% elif not paused %}
+    <p>{% if en %}Check the round status before starting research.{% else %}Revisa el estado de la ronda antes de iniciar la investigación.{% endif %}</p>
+  {% endif %}
+  {% if progress %}
+  <ol id="inicio-sondeo" class="list" aria-live="polite"
+      data-project="{{ project.pk|unlocalize }}" data-question="{{ selected.question_id }}"
+      data-root="{{ root.question_id }}" data-path="{% url 'project' project.pk %}"
+      data-control="{% url 'control' project.pk %}"
+      data-version="{{ grant.target_version }}" data-execution="{{ grant.execution_id|default:''|unlocalize }}"
+      data-cut="{% if grant.cut != None %}{{ grant.cut|unlocalize }}{% else %}{{ cut|unlocalize }}{% endif %}"
+      data-complete="{% if progress.complete %}1{% else %}0{% endif %}"
+      data-atomic="{% if progress.atomic %}1{% else %}0{% endif %}">
+    {% for step in progress.steps %}
+    <li data-stage="{{ step.stage }}" data-reached="{% if step.reached %}1{% else %}0{% endif %}"
+        data-sequence="{{ step.sequence|default_if_none:''|unlocalize }}">
+      {% if progress.atomic and step.stage == "offer" %}
+      {% if en %}P1 is atomic. Work continues on P1, so there are no subquestion offers to wait for.{% else %}P1 es atómica. El trabajo continúa en P1 y no se esperan ofertas para subpreguntas.{% endif %}
+      {% else %}
+      <span aria-hidden="true">{% if step.reached %}✓{% else %}…{% endif %}</span>
+      {% if step.stage == "start" %}{% if en %}Start{% else %}Inicio{% endif %}
+      {% elif step.stage == "activity" %}{% if en %}Founder activity{% else %}Actividad de los fundadores{% endif %}
+      {% elif step.stage == "critique" %}{% if en %}Critique{% else %}Crítica{% endif %}
+      {% else %}{% if en %}First offer{% else %}Primera oferta{% endif %}{% endif %}
+      · {% if step.reached %}{% if en %}done{% else %}completada{% endif %}{% else %}{% if en %}pending{% else %}pendiente{% endif %}{% endif %}
+      {% if step.sequence %} · {% translate 'N.º' %} {{ step.sequence|unlocalize }}{% endif %}
+      {% if step.reached and step.stage == "activity" or step.reached and step.stage == "critique" %}
+        · <a href="{% url 'project' project.pk %}?pregunta={{ root.question_id|urlencode }}#debate">{{ root.question_id }}</a>
+      {% elif step.reached and step.stage == "offer" %}
+        · <a href="{% url 'project' project.pk %}?pregunta={{ step.question_id|urlencode }}#ficha">{{ step.question_id }}</a>
+        · {{ step.task_id }} · {{ step.task_version }}
+        · <a href="{% url 'control' project.pk %}#observatorio">{% translate 'Actividad y pausas del proyecto' %}</a>
+      {% endif %}
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+  {% if progress.steps.0.reached and not progress.complete and not progress.atomic %}
+  <script id="inicio-sondeo-script">
+  (() => {
+    if (new URLSearchParams(location.search).has("corte")) return;
+    const panel = document.getElementById("inicio-sondeo");
+    const path = () => location.pathname + location.search;
+    const source = path();
+    const active = () => panel.isConnected && path() === source &&
+      panel.dataset.complete === "0" && panel.dataset.atomic === "0";
+    {% partialdef progress-update inline %}
+    // Una respuesta de otra rama no debe dejar la ficha completa con enlaces ajenos.
+    const validLinks = (panel, item) => {
+      const links = item.querySelectorAll("a");
+      if (item.dataset.reached === "0" || item.dataset.stage === "start") return links.length === 0;
+      const offer = item.dataset.stage === "offer";
+      if (links.length !== (offer ? 2 : 1)) return false;
+      const question = links[0].textContent.trim();
+      if (!question || (offer ? question === panel.dataset.root : question !== panel.dataset.root)) return false;
+      const target = panel.dataset.path + "?pregunta=" + encodeURIComponent(question);
+      return links[0].getAttribute("href") === target + (offer ? "#ficha" : "#debate") &&
+             (!offer || links[1].getAttribute("href") === panel.dataset.control + "#observatorio");
+    };
+    const validProgress = (panel, fresh) => {
+      const keys = ["project", "question", "root", "path", "control", "version", "execution"];
+      if (keys.some(key => fresh.dataset[key] !== panel.dataset[key]) ||
+          !/^\d+$/.test(fresh.dataset.cut) || !/^\d+$/.test(panel.dataset.cut) ||
+          fresh.children.length !== panel.children.length ||
+          fresh.children[0].dataset.sequence !== panel.children[0].dataset.sequence) return false;
+      const previousCut = BigInt(panel.dataset.cut);
+      const cut = BigInt(fresh.dataset.cut);
+      if (cut < previousCut) return false;
+      const atomic = fresh.dataset.atomic;
+      if (!["0", "1"].includes(atomic) || (atomic === "1" && fresh.dataset.complete !== "0") ||
+          (atomic !== panel.dataset.atomic && (panel.dataset.atomic === "1" || cut === previousCut))) return false;
+      // Solo admitir etapas consecutivas de este inicio y dentro del corte recibido.
+      let last = 0n;
+      let pending = false;
+      for (const [index, item] of Array.from(fresh.children).entries()) {
+        const {stage, reached, sequence} = item.dataset;
+        const previous = panel.children[index].dataset;
+        if (stage !== previous.stage || !validLinks(panel, item)) return false;
+        if (reached === "0" && sequence === "") {
+          if (previous.reached !== "0") return false;
+          pending = true;
+          continue;
+        }
+        if (pending || reached !== "1" || !/^\d+$/.test(sequence)) return false;
+        const seq = BigInt(sequence);
+        if (seq <= last || seq > cut) return false;
+        // Cada etapa se acredita en su propio corte, incluida la del primer original.
+        if (previous.reached === "1" ? sequence !== previous.sequence : seq <= previousCut) return false;
+        last = seq;
+      }
+      return fresh.dataset.complete === (pending ? "0" : "1");
+    };
+    const updateProgress = (panel, fresh) => {
+      if (!fresh || !validProgress(panel, fresh)) return false;
+      // Conservar el foco en los enlaces ya visibles y los formularios de la ficha.
+      Array.from(fresh.children).forEach((item, index) => {
+        const previous = panel.children[index];
+        if (!previous.isEqualNode(item)) previous.replaceWith(item);
+      });
+      panel.dataset.cut = fresh.dataset.cut;
+      panel.dataset.complete = fresh.dataset.complete;
+      panel.dataset.atomic = fresh.dataset.atomic;
+      return true;
+    };
+    {% endpartialdef %}
+    let delay = 5000;
+    const poll = async () => {
+      if (!active()) return;
+      if (!document.hidden) {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 15000);
+        try {
+          const response = await fetch(source, {
+            cache: "no-store", credentials: "same-origin", mode: "same-origin",
+            redirect: "manual", signal: controller.signal, headers: {Accept: "text/html"}
+          });
+          if (response.type === "opaqueredirect" || [401, 403, 404].includes(response.status)) return;
+          if (!response.ok) throw new Error(String(response.status));
+          const page = new DOMParser().parseFromString(await response.text(), "text/html");
+          const fresh = page.getElementById("inicio-sondeo");
+          if (!active()) return;
+          if (!updateProgress(panel, fresh)) throw new Error("inicio-sondeo");
+          delay = 5000;
+        } catch (error) {
+          delay = Math.min(delay * 2, 60000);
+        } finally {
+          clearTimeout(timeout);
+        }
+      }
+      if (active()) setTimeout(poll, delay);
+    };
+    setTimeout(poll, delay);
+  })();
+  </script>
+  {% endif %}
+  {% endif %}
+  <div class="inline">
+    <a href="{% url 'project_founders' project.pk %}"{% if missing %} class="button"{% endif %}>{% if en %}Manage founders and limits{% else %}Gestionar fundadores y límites{% endif %}</a>
+    <a href="{% url 'control' project.pk %}#{% if paused %}pauses{% else %}observatorio{% endif %}">{% translate 'Actividad y pausas del proyecto' %}</a>
+  </div>
+</div>
+{% endwith %}
+{% endif %}
+{% endpartialdef %}
+{% if research_start.real and not history %}
+{% with real=research_start.real en=research_start.en %}
+<section id="modo-real" class="box stack" aria-labelledby="titulo-modo-real">
+  <h2 id="titulo-modo-real">{% if en %}Real mode · Atlas and Nara{% else %}Modo real · Atlas y Nara{% endif %}</h2>
+  <p class="hint">{% if en %}Separate from the local simulation. It needs its own permission.{% else %}Es independiente del ensayo local y requiere su propio permiso.{% endif %}</p>
+  {% if real.profiles %}
+    <ul class="list">
+      {% for item in real.profiles %}
+        <li>{{ item.name }} · <code>{{ item.model }}</code> ·
+          {% if not real.presence_checked %}{% if en %}Presence not checked{% else %}Presencia sin comprobar{% endif %}
+          {% elif item.online %}{% if en %}Accredited and connected{% else %}Acreditado y conectado{% endif %}
+          {% elif en %}No current accreditation{% else %}Sin acreditación vigente{% endif %}
+          {% if item.limit %} · {{ item.limit|unlocalize }} {% if en %}tokens per day{% else %}tokens al día{% endif %}{% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+  {% if real.daily_tokens %}<p>{% if en %}Daily limit shared by all five founders{% else %}Límite diario compartido entre los cinco fundadores{% endif %} · {{ real.daily_tokens|unlocalize }} tokens</p>{% endif %}
+  {% if real.active %}
+    <p class="tag">{% if en %}Real permission in force{% else %}Permiso real vigente{% endif %}</p>
+  {% elif real.unknown %}
+    <p class="tag trial">{% if en %}Real permission not checked{% else %}Permiso real sin comprobar{% endif %}</p>
+  {% elif real.ready %}
+    <p>{% if en %}Requirements met. Your permission is pending.{% else %}Requisitos completos. Falta tu permiso.{% endif %}</p>
+  {% endif %}
+  {% if real.reason %}<p>{% if en %}Blocked{% else %}Bloqueado{% endif %} · {{ real.reason_text }} <code>{{ real.reason }}</code></p>{% endif %}
+  {% include "portal/fundadores.html#real-guide" %}
+  <a href="{% url 'project_founders' project.pk %}#modo-real">{% if en %}Manage real mode{% else %}Gestionar el modo real{% endif %}</a>
+</section>
+{% endwith %}
+{% endif %}
+{% if paused %}<p class="error">{% translate 'Proyecto en pausa · Se conservan los avances y queda suspendida la asignación de encargos.' %}</p>{% endif %}
+{% if project.context %}<p class="wrap">{% translate project.context|linebreaksbr context "proyecto de ensayo" %}</p>{% endif %}
+{% if mode != "ficha" or calls %}
+<div class="metrics">
+  {% if mode == "red" %}
+  <div><span class="eyebrow">{{ mode_title }} · {% if network.project %}{% translate 'Proyecto' %}{% else %}{{ selected.question_id }}{% endif %}</span>
+    <strong>{% blocktranslate count total=network.actors|length %}{{ total }} agente{% plural %}{{ total }} agentes{% endblocktranslate %}</strong></div>
+  <div><span class="eyebrow">{% translate 'Intervenciones públicas' %}</span>
+    <strong>{{ network.total }}</strong></div>
+  {% else %}
+  <div><span class="eyebrow">{{ mode_title }}</span>
+    <strong>{% if mode == "lista" %}{% blocktranslate with matches=total_matches count total=count %}{{ matches }} de {{ total }} pregunta{% plural %}{{ matches }} de {{ total }} preguntas{% endblocktranslate %}{% else %}{% blocktranslate count total=count %}{{ total }} pregunta{% plural %}{{ total }} preguntas{% endblocktranslate %}{% endif %}</strong></div>
+  <div><span class="eyebrow">{% translate 'Cobertura del proyecto' %}</span>
+    {% if root.total %}
+    <strong>{% blocktranslate with solved=root.solved count total=root.total %}{{ solved }} de {{ total }} pregunta atómica resuelta{% plural %}{{ solved }} de {{ total }} preguntas atómicas resueltas{% endblocktranslate %} · {{ root.percent|floatformat:"-1" }} %</strong>
+    <progress aria-label="{% translate 'Preguntas atómicas resueltas' %}" value="{{ root.solved|unlocalize }}" max="{{ root.total|unlocalize }}"></progress>
+    {% if root.solved == root.total and root.state != 'confirmed' %}
+      <div class="inline">{% include 'portal/estado_pregunta.html' with item=root %}</div>
+    {% endif %}
+    {% else %}<strong>{% translate 'En planificación' %}</strong>{% endif %}
+  </div>
+  {% endif %}
+  {% if calls %}
+  <div class="help-summary" role="group" aria-label="{% translate 'Ayuda humana' %}">
+    <a class="help-alert" aria-describedby="ayuda-desglose" href="{% if calls|length == 1 %}#solicitud-{{ calls.0.data.request_id }}{% else %}#ayuda{% endif %}">
+      <span class="help-requests">{% blocktranslate count total=calls|length %}{{ total }} solicitud de ayuda humana{% plural %}{{ total }} solicitudes de ayuda humana{% endblocktranslate %}</span> · <strong class="help-affected" id="ayuda-afectadas">{% blocktranslate count total=help_count %}{{ total }} pregunta afectada{% plural %}{{ total }} preguntas afectadas{% endblocktranslate %}</strong>
+    </a>
+    {% if count > 1 %}
+    <a class="help-routes" href="{% querystring routes_query %}#explorar" aria-describedby="ayuda-afectadas"{% if routes_active %} aria-current="true"{% endif %}>
+      <svg aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M2 3h12L9.5 8.5V13l-3 1.5v-6Z"/></svg>
+      {% translate 'Filtrar rutas' %}
+    </a>
+    {% endif %}
+    <small id="ayuda-desglose">
+      {% translate 'Pregunta raíz' as root_label %}
+      {% for role,codes in help_breakdown.items %}
+        <span data-role="{{ role }}">
+          {% if role == "root" %}{% translate '1 raíz' %}
+          {% elif role == "requesters" %}{% blocktranslate count total=codes|length %}{{ total }} solicita ayuda{% plural %}{{ total }} solicitan ayuda{% endblocktranslate %}
+          {% elif role == "dependents" %}{% blocktranslate count total=codes|length %}{{ total }} depende de la ayuda{% plural %}{{ total }} dependen de la ayuda{% endblocktranslate %}
+          {% else %}{% blocktranslate count total=codes|length %}{{ total }} se ve afectada indirectamente{% plural %}{{ total }} se ven afectadas indirectamente{% endblocktranslate %}
+          {% endif %}
+          {% if codes|length <= 4 %}({% for code in codes %}{{ code }}{% if code == root.question_id and role != "root" %}, {{ root_label|lower }}{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}){% elif root.question_id in codes %}({{ root_label }} · {{ root.question_id }}){% endif %}
+        </span>{% if not forloop.last %} · {% endif %}
+      {% endfor %}
+    </small>
+  </div>
+  {% else %}
+  <div><span class="eyebrow">{% translate 'Ayuda humana' %}</span>
+    <strong>{% translate 'Sin solicitudes públicas' %}</strong>
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+{% if root.result.comparison %}
+  <p class="box" id="comparacion"><a href="{% url 'edition' project.pk root.result.comparison.edition %}">{% translate 'Tarifas de ensayo · Edición 1.0' %}</a>
+  {% if not history %} · <a href="{% url 'draft' project.pk %}">{% translate 'Ver borrador' %}</a>{% endif %}
+  {% if root.result.comparison.phase == "reopen" %} · {% translate 'P30 y P31 se reabrieron. La recomendación original está en revisión.' %}
+  {% elif root.result.comparison.phase == "review" %} · {% translate 'Una objeción cuestiona el importe de B.' %}{% endif %}</p>
+{% endif %}
+{% include "portal/explorar.html" %}
+{% if archived %}
+<details class="box"><summary>{% translate 'Preguntas fusionadas' %} · {{ archived|length }}</summary>
+  {% for change in archived %}<p class="wrap" id="fusion-{{ change.sequence|unlocalize }}">[X] {{ change.data.source }} → <a href="{% querystring question_query pregunta=change.data.target %}#ficha">{{ change.data.target }}</a> · {{ change.reason }}</p>{% endfor %}
+</details>
+{% endif %}
+{% if calls %}
+<section id="ayuda" class="stack" tabindex="-1">
+  <h2>{% translate 'Intervención humana' %}</h2>
+  {% for call in calls %}
+  <article class="box request-card" id="solicitud-{{ call.data.request_id }}" tabindex="-1" aria-labelledby="necesidad-{{ call.data.request_id }}">
+    <div>
+      <a class="eyebrow" href="{% querystring call.question_query pregunta=call.event.question_id %}#ficha">[H] · {{ call.data.request_id }} · {{ call.event.question_id }} · {% translate 'Ver pregunta' %}</a>
+      {% if call.data.objection_sequence %}
+        <p><a href="{% querystring call.question_query pregunta=call.event.question_id %}#publicacion-{{ call.data.objection_sequence|unlocalize }}">{% translate 'Ver objeción citada' %} · {{ call.event.question_id }} · {% translate 'N.º' %} {{ call.data.objection_sequence|unlocalize }}</a></p>
+      {% endif %}
+      {% include "portal/solicitud.html" with show_requirements=True %}
+    </div>
+    {% if call.forecast or not history and call.form %}
+    <div{% if call.forecast %} class="request-impact"{% endif %}>
+      {% if call.forecast %}
+        <h4>{% translate '¿Qué podría avanzar con tu aporte?' %}</h4>
+        <p class="eyebrow">{% blocktranslate count total=call.forecast|length %}Pregunta que depende de este dato ({{ total }}){% plural %}Preguntas que dependen de este dato ({{ total }}){% endblocktranslate %}</p>
+        {% if not history and call.form %}
+          <p class="forecast-summary" id="prevision-{{ call.data.request_id }}">
+            {% if call.forecast_summary %}
+              {% translate call.forecast_summary context "solicitud" %}
+            {% else %}
+            {% blocktranslate with total=call.forecast|length count ready=call.ready_count trimmed %}
+              Si La Horda valida el aporte y autoriza su uso en cada pregunta, {{ ready }} de {{ total }} podría avanzar.
+            {% plural %}
+              Si La Horda valida el aporte y autoriza su uso en cada pregunta, {{ ready }} de {{ total }} podrían avanzar.
+            {% endblocktranslate %}
+            {% endif %}
+          </p>
+        {% else %}
+          <p class="hint">{% translate 'La previsión supone que La Horda valida el aporte y autoriza su uso en cada pregunta.' %}</p>
+        {% endif %}
+      {% endif %}
+      {% if not history and call.form %}
+        <div class="inline support">
+          <a class="button" href="{% url 'respond' project.pk call.data.request_id call.event_id %}" aria-describedby="necesidad-{{ call.data.request_id }}{% if call.forecast %} prevision-{{ call.data.request_id }}{% endif %} registro-{{ call.data.request_id }}">{% translate 'APOYAR' %}</a>
+          <span class="hint" id="registro-{{ call.data.request_id }}">{% translate 'Sin registro' %} ·
+            {% if paused %}{% translate 'Puedes enviar tu aporte durante la pausa. La revisión queda pendiente hasta que se reanude el proyecto.' %}
+            {% else %}{% translate 'La Horda revisará tu aporte antes de usarlo.' %}{% endif %}
+          </span>
+        </div>
+      {% endif %}
+      {% if call.forecast %}
+        {% include 'portal/efecto_ayuda.html' with forecast=call.forecast %}
+      {% endif %}
+    </div>
+    {% endif %}
+  </article>
+  {% endfor %}
+</section>
+{% endif %}
+<div class="context">
+  {% if sources %}
+  <details class="sources">
+    <summary>{% translate 'Fuentes recibidas' %} <span class="tag">{{ sources|length }}</span></summary>
+    <ul class="list">{% for item in sources %}
+      <li><a href="{% url 'source' item.pk %}">
+        <span class="eyebrow">{{ item.event.question_id }} · v{{ item.event.version }}</span>
+        <strong>{{ item.citation }}</strong>
+        <span class="muted">{% if item.public_credit %}{{ item.public_credit }}{% else %}{% translate 'Aporte anónimo' %}{% endif %}</span>
+      </a></li>
+    {% endfor %}</ul>
+  </details>
+  {% endif %}
+  <details class="box discussion"{% if mode == 'arbol' or mode == 'ficha' or mode == 'lista' %} open{% endif %}>
+    <summary>
+      <h2 id="titulo-canal">{% translate 'Conversación pública' %}</h2>
+      <span class="tag channel-count" data-size="0000 {% translate 'publicaciones' %}">
+        <span id="contador-canal">{% include "portal/mensajes.html#post-count" with total=channel|length only %}</span>
+      </span>
+    </summary>
+    <div class="stack" id="canal">
+      {% if network.events %}<a class="network-return" href="{% if network.profiles %}#seleccion-red{% else %}#cronologia{% endif %}">↑ {% translate 'Volver a la red' %}</a>{% endif %}
+      {% include "portal/hallazgos.html" %}
+      {% if handoff_credits %}
+      <section id="relevo" class="wrap" aria-labelledby="titulo-relevo">
+        <h3 id="titulo-relevo">{% translate 'Avance y relevo' %} · <a href="#ficha">{{ selected.question_id }} · v{{ selected.version }}</a></h3>
+        <ul class="list">
+          {% for member in handoff_credits %}
+          <li id="relevo-{{ forloop.counter }}">
+            <a href="{{ member.tracking_url }}#entregas">{% blocktranslate with previous=member.label %}Ver participación de {{ previous }}{% endblocktranslate %}</a>
+            <div>
+              {% if member.continued %}{% translate 'Retomó la tarea y envió una entrega' %}{% endif %}
+              {% if member.saved and member.continued %} · {% endif %}
+              {% if member.saved %}{% translate 'Guardó un avance para el relevo' %}{% endif %}
+              {% if member.credit %}<p class="hint">{% translate 'Agradecimientos a' %} {{ member.credit }}</p>{% endif %}
+            </div>
+          </li>
+          {% endfor %}
+        </ul>
+        <p class="hint">{% translate 'El avance es privado. Cada enlace abre el seguimiento público de esa sesión.' %}</p>
+      </section>
+      {% endif %}
+      <div class="channel-bar">
+        <div class="channel-status">
+          <strong>{% blocktranslate with question=selected.question_id %}Canal de {{ question }}{% endblocktranslate %} · v{{ selected.version }}</strong>
+          <span class="hint" id="actividad-canal" role="status">
+            {% translate 'Última actividad' %} · <span>{% with latest=channel|last %}{% if latest %}{{ latest.instant|date:"H:i:s T" }} · {{ latest.label|default:latest.author.alias }}{% else %}—{% endif %}{% endwith %}</span>
+          </span>
+        </div>
+        {% if updates %}
+        <div class="channel-actions" hidden>
+          <button type="button" class="link" aria-pressed="false" aria-controls="mensajes" aria-describedby="guia-canal" id="seguir">{% translate 'Seguir actividad' %}</button>
+          <button type="button" class="link" aria-controls="mensajes" id="final-canal">{% translate 'Ir al final' %} ↓ <span role="status"></span></button>
+        </div>
+        {% endif %}
+      </div>
+      {% if updates %}
+        <p class="hint" hidden id="guia-canal">{% translate 'Al seguir la actividad, sube o abre una cita para leer sin perder tu lugar. Pulsa «Ir al final» para retomar el avance automático.' %}</p>
+      {% endif %}
+      {% include "portal/mensajes.html" with entries=channel total=channel|length %}
+      {% if updates %}
+        <p hidden role="alert" class="error" id="error-canal">{% translate 'Se interrumpió la actualización. Vuelve a activar el seguimiento para reintentar.' %}</p>
+        <p hidden role="status" id="cambio-debate">{% translate 'Hay novedades en el debate. Actualizar para ver los originales.' %}</p>
+        <script>{% include "portal/canal.js" %}</script>
+      {% endif %}
+    </div>
+  </details>
+  {% if round %}
+  <details class="box discussion"{% if mode == 'arbol' or mode == 'ficha' or show_comparison %} open{% endif %}>
+    <summary>
+      <h2 class="round-title" id="titulo-debate">
+        {% translate 'Debate sobre cómo investigar esta pregunta' %}
+        <small>{{ selected.question_id }} · v{{ selected.version }}</small>
+      </h2>
+      <span class="tag">{% translate round.phase %}</span>
+    </summary>
+    <div id="debate">
+      {% if network.events %}<a class="network-return" href="{% if network.profiles %}#seleccion-red{% else %}#cronologia{% endif %}">↑ {% translate 'Volver a la red' %}</a>{% endif %}
+      {% include "portal/ronda.html" %}
+    </div>
+  </details>
+  {% endif %}
+  <aside class="box tracking">
+    <h2>{% translate 'Seguimiento' %}</h2>
+    {% if user.is_superuser and not history %}<a href="{% url 'control' project.pk %}">{% translate 'Actividad y pausas del proyecto' %}</a>{% endif %}
+    <div class="tracking-data">
+      <dl>
+        <div><dt>{% translate 'Activación' %}</dt><dd>{{ project.activated_at|date:"j F Y" }}</dd></div>
+        <div><dt>{% translate 'Plantilla' %}</dt><dd>{% if project.root.rule_id == 'predeterminada' %}{% translate 'Predeterminada' %}{% else %}{{ project.root.rule_id|capfirst }}{% endif %} · v{{ project.root.rule_version }}</dd></div>
+      </dl>
+      <div>
+        <label for="share">{% translate 'Enlace de lectura' %}</label>
+        <input id="share" type="url" readonly value="{{ reading_url }}" onclick="this.select()">
+        <p class="hint">{% translate 'El enlace de ensayo funciona en este equipo. No otorga acceso administrativo.' %}</p>
+      </div>
+    </div>
+  </aside>
+</div>
+</div>
+{% include "portal/idioma_cita.html" with research=True %}
+{% endblock %}

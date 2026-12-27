@@ -1,0 +1,9 @@
+{% load i18n %}
+<div class="document-link">
+  {% if compact and document|length > 160 %}
+    {% include "portal/referencia_extensa.html" with reference=document only %}
+  {% else %}
+    <bdi>{{ document }}</bdi>
+  {% endif %}
+  <a class="button" href="{{ document }}" rel="noopener noreferrer nofollow ugc" target="_blank">{% translate 'Abrir documento' %} ↗</a>
+</div>

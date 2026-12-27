@@ -1,0 +1,869 @@
+{% extends "portal/base.html" %}
+{% load i18n l10n contadores %}
+{% block title %}{% if conflict %}{% translate 'Solicitud actualizada' %} · {{ conflict }}{% else %}{% translate 'Actividad del proyecto' %}{% endif %}{% endblock %}
+{% block css %}
+{% include 'portal/consumo.css' %}
+{% include 'portal/actividad.css' %}
+#fundadores [data-ronda]{overflow-wrap:anywhere}
+{% if board.live %}#conexion-fundadores{overflow-wrap:anywhere}{% endif %}
+#fundadores [data-tipo]+[data-tipo]{margin-top:.6rem}
+.interventions{margin-top:2rem;overflow-wrap:anywhere}
+.interventions h3{font-size:clamp(1.35rem,2vw,1.7rem);margin-bottom:6px}
+.interventions h4,.interventions h5{margin:0 0 .7rem;font-size:1.1rem}
+.interventions h5{color:var(--warm);margin-top:1rem;font-size:1rem}
+.interventions a,.interventions summary{min-height:44px;padding-block:10px}
+.interventions a{display:block;width:fit-content}
+.interventions label{display:block}
+.interventions fieldset label{min-height:44px;padding:10px}
+.interventions details.box{padding:6px 16px;background:var(--raised);margin-block:10px}
+.interventions details.box[open]{padding-bottom:16px}
+.interventions .review-status{background:var(--mint);border-left:4px solid var(--green);padding:16px}
+.interventions .review-status>p{margin-top:.5rem}
+.case-change,.case-handover{background:var(--warning);border-left:4px solid var(--warm);padding:16px;overflow-wrap:anywhere}
+.case-handover{display:flex;align-items:center;flex-wrap:wrap;gap:0 1rem;margin-bottom:12px}
+.case-handover strong,.case-change strong{color:var(--warm)}
+.case-change a,.case-handover a{display:inline-flex;align-items:center;min-height:44px}
+.case-change ol{padding-inline-start:1.5rem}
+.case-roles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.75rem;margin-top:1rem;border-top:1px solid var(--edge);padding-top:.75rem}
+.case-roles dd{margin:0}
+.case-roles dt{font-size:.9rem}
+.case-roles time{display:block;font-weight:400}
+.dependency .branch-effect{margin-top:.25rem}
+.dependency .branch-effect a{padding-block:8px}
+.interventions details:target,.interventions #revisar-motivo{outline:2px solid var(--focus);outline-offset:2px;scroll-margin-top:1rem}
+.interventions .review-status:is([data-status="rejected"],[data-status="intervention"],[data-status="evidence"],[data-status="clarification"]){background:var(--warning);border-color:var(--warm)}
+.case-grid,.case-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem 2rem;align-items:start}
+.case-grid dl{margin-top:10px}
+.dependency+.dependency{margin-top:12px}
+.dependency a{padding-top:0}
+.dependency strong,.case-usage strong{color:var(--green)}
+.case-section,.case-history li+li{border-top:1px solid var(--line);padding-top:1rem}
+.case-entry,.case-history li{margin-block:1rem}
+.case-entry>p+p,.case-history p+p{margin-top:.4rem}
+.case-history ol{padding:0;list-style:none}
+.case-usage{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:baseline;font-variant-numeric:tabular-nums}
+.case-actions{gap:10px}
+.interventions .case-actions details{margin:0}
+#pauses{font-variant-numeric:tabular-nums;scroll-margin-top:1rem}
+#pauses summary,#pauses a{min-height:44px;padding-block:10px}
+#pauses a{display:block;width:fit-content;max-width:100%}
+#pauses dl{display:grid;gap:8px 16px;grid-template-columns:minmax(0,1fr) minmax(0,max-content);align-items:baseline}
+#pauses dd{margin:0;color:var(--green);font-weight:700;text-align:right}
+#pauses dt{min-width:0}
+.pause-effects,.pause-totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:1rem}
+.pause-effects section,.pause-context{padding:16px;border-radius:8px;border-left:4px solid var(--green);background:var(--mint)}
+.pause-effects .stop,.pause-context{border-color:var(--warm);background:var(--warning)}
+.pause-effects h3{color:var(--green)}
+.pause-effects .stop h3{color:var(--warm)}
+.pause-effects p,.pause-context p+p,.pause-notice p{margin-top:.5rem}
+.pause-notice ul{padding-inline-start:1.25rem;margin-top:.5rem}
+.pause-totals>div{display:flex;align-items:center;gap:12px;padding:12px;background:var(--raised);border-radius:8px}
+.pause-totals strong{font-size:1.65rem;color:var(--green);line-height:1.2}
+.pause-control details,.pause-history details{border-top:1px solid var(--line)}
+.pause-control label{display:block}
+.pause-control .tag{display:inline-block;max-width:100%}
+.pause-control details p{margin-top:.45rem}
+.pause-control .inline{gap:8px 16px}
+.pause-history{list-style:none;padding:0 0 0 16px}
+.pause-history li{position:relative;border-left:2px solid var(--edge);padding:0 0 24px 20px;scroll-margin-top:2rem}
+.pause-history li:target{outline:2px solid var(--focus);outline-offset:6px}
+.pause-history li::before{content:"";position:absolute;left:-7px;top:.3rem;width:12px;height:12px;background:var(--green);border-radius:50%}
+.pause-history li[data-action=pause]::before{background:var(--warm)}
+.pause-history p{margin-top:.45rem}
+.pause-history dl,.pause-history details{margin-top:.75rem}
+.pause-history a{font-weight:650}
+@media(min-width:960px){#pauses{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr)}}
+@media(max-width:959px){#pauses{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:28rem){#pauses dl{column-gap:8px}.pause-history{padding-left:6px}.pause-history li{padding-left:14px}}
+@media(max-width:760px){.case-grid,.case-actions{grid-template-columns:minmax(0,1fr)}}
+{% endblock %}
+{% block body %}
+{% if conflict %}
+  <a href="{{ language_path }}{% if position_query %}{% querystring position_query %}{% endif %}#ayuda-{{ conflict }}">← {% translate 'Volver a la actividad del proyecto' %}</a>
+  <h1>{% translate 'Solicitud actualizada' %} · {{ conflict }}</h1>
+  <div class="box case-change" role="alert" id="cambio-{{ conflict }}">
+    <strong>{% translate 'La solicitud cambió mientras completabas el formulario.' %}</strong>
+    <p>{% translate 'Tu envío no se registró. Revisa los cambios en la ficha actualizada.' %}</p>
+    {% if not private_cases.0.current %}<p>{% translate 'La pregunta cambió de versión. Esta ficha quedó archivada.' %}</p>{% endif %}
+    {% if changes %}<ol>{% for entry in changes %}
+      <li>#{{ entry.sequence }} · {{ entry.occurred_at|date:"d M Y H:i T" }} · {% translate entry.label %}
+        {% if entry.data.action == 'delegate' or entry.data.action == 'decline' %}
+          · {% include 'portal/ayuda_privada.html#handover' with entry=entry only %}
+        {% endif %}
+      </li>
+    {% endfor %}</ol>{% endif %}
+    {% if draft %}
+      {% if help_notice and private_cases.0.waiting_until %}{% include 'portal/ayuda_privada.html#management-state' with card=private_cases.0 only %}{% endif %}
+      {% if draft.action == 'provide_evidence' %}<p>{% translate 'Revisa la referencia y la prueba antes de confirmar el envío de nuevo.' %}</p>
+      {% elif draft.response %}<p>{% translate 'Revisa la respuesta privada y confirma si quieres enviarla de nuevo.' %}</p>
+      {% else %}<p>{% translate 'La misma acción sigue disponible. Revisa el motivo conservado y confirma si quieres enviarlo de nuevo.' %}</p>{% endif %}
+      <a href="#revisar-motivo">{% translate 'Revisar el formulario' %}</a>
+    {% else %}
+      <p>{% translate 'Esta acción ya no está disponible para esa versión. No se conservó el texto.' %}</p>
+    {% endif %}
+  </div>
+{% else %}
+<div class="obs-links">
+  <a href="{{ board.project_url }}">← {% translate 'Volver a la investigación' %}</a>
+  {% if private_cases %}<a href="#private-help">{% translate 'Seguimiento de validaciones' %} ({{ private_cases|length }})</a>{% endif %}
+</div>
+{% if delegated %}
+<section id="observatorio" class="obs wrap">
+  <h1>{{ project.root.translation|default:project.root.text }}</h1>
+  {% include 'portal/observatorio.html#availability' %}
+</section>
+{% else %}
+{% include 'portal/observatorio.html' %}
+{% if board.live %}
+{% get_current_language as connection_language %}
+{% with lang=connection_language|slice:":2" connection=board.research.connection %}
+{{ board.project_key|json_script:"actividad-proyecto" }}
+{{ activity.cut|json_script:"actividad-corte" }}
+{{ board.pregunta|json_script:"actividad-pregunta" }}
+{{ board.display_action|json_script:"actividad-accion" }}
+{{ board.live_pending|json_script:"actividad-pendientes" }}
+{{ board.feed|json_script:"actividad-feed" }}
+<section class="box stack" id="actividad-viva" data-proyecto="{{ board.project_key }}" data-pregunta="{{ board.pregunta|default:'' }}" aria-labelledby="actividad-viva-titulo">
+  <h2 id="actividad-viva-titulo">{% translate 'Actividad en vivo' %}</h2>
+  <p role="status" aria-live="polite"><span data-actividad="estado"></span></p>
+  <dl>
+    <dt>{% translate 'Última actividad' %}</dt><dd data-actividad="ultimaActividad"></dd>
+    <dt>
+      <details>
+        <summary>{% translate 'Pregunta' %}</summary>
+        <span class="inline" data-ramas>
+          {% include 'portal/nodo.html#actividad' with project=project query=position_query selected=board.pregunta code=None only %}
+          {% for code in activity.nodes %}
+            {% include 'portal/nodo.html#actividad' with project=project query=position_query selected=board.pregunta code=code only %}
+          {% endfor %}
+        </span>
+      </details>
+    </dt><dd data-actividad="pregunta"></dd>
+    <dt>{% translate 'Fase' %}</dt><dd data-actividad="fase"></dd>
+    <dt>{% translate 'Bloqueo' %}</dt><dd data-actividad="bloqueo"></dd>
+    <dt>{% translate 'Próxima acción' %}</dt><dd data-actividad="proximaAccion"></dd>
+    <dt>{% translate 'Actor' %}</dt><dd data-actividad="actor"></dd>
+    <dt>{% translate 'Momento' %}</dt><dd data-actividad="momento"></dd>
+    <dt>{% translate 'Reservas' %}</dt><dd data-actividad="reservas"></dd>
+    <dt>{% translate 'Estimaciones' %}</dt><dd data-actividad="estimaciones"></dd>
+    <dt>{% if lang == "en" %}Confirmed measurements{% else %}Mediciones confirmadas{% endif %}</dt><dd data-actividad="medidas"></dd>
+    <dt>{% if lang == "en" %}Incomplete measurements{% else %}Mediciones incompletas{% endif %}</dt><dd data-actividad="incompletas"></dd>
+  </dl>
+</section>
+<section class="box stack" aria-labelledby="conexion-titulo">
+  <h2 id="conexion-titulo">{% if lang == "en" %}Founder connection{% else %}Conexión de los fundadores{% endif %}</h2>
+  <p hidden role="status" id="conexion-pendiente">{% if lang == "en" %}Waiting for an updated connection status.{% else %}Esperando información actualizada de la conexión.{% endif %}</p>
+  {% if connection and connection.profiles|length == 2 %}
+  <div id="conexion-fundadores" aria-live="polite" data-proyecto="{{ board.project_key }}"
+       data-idioma="{{ lang }}" data-corte="{{ activity.cut|unlocalize }}"
+       data-perfiles="{{ connection.profiles|length|unlocalize }}"
+       data-disponible="1"
+       data-configured="{{ connection.configured|yesno:'1,0' }}"
+       data-ready="{{ connection.ready|yesno:'1,0' }}"
+       data-active="{{ connection.active|yesno:'1,0' }}">
+    <dl>
+      {% for item in connection.profiles %}
+      {% if item.name == "Atlas" or item.name == "Nara" %}
+      <dt>{{ item.name }}{% if item.online %} · {{ item.model|force_escape }}{% endif %}</dt>
+      <dd data-perfil="{{ item.name }}" data-conectado="{{ item.online|yesno:'1,0' }}">{% if item.online %}{% if lang == "en" %}Connected{% else %}Conectado{% endif %}{% elif lang == "en" %}Offline{% else %}Desconectado{% endif %}</dd>
+      {% endif %}
+      {% endfor %}
+      {% if lang == "en" %}
+      <dt>Project connection</dt><dd>{{ connection.configured|yesno:"Configured,Not configured" }}</dd>
+      <dt>Real mode</dt><dd>{{ connection.ready|yesno:"Ready,Not ready" }}</dd>
+      <dt>Permission</dt><dd>{{ connection.active|yesno:"Real-mode permission is active.,No active permission" }}</dd>
+      {% else %}
+      <dt>Conexión del proyecto</dt><dd>{{ connection.configured|yesno:"Configurada,Sin configurar" }}</dd>
+      <dt>Modo real</dt><dd>{{ connection.ready|yesno:"Listo,No está listo" }}</dd>
+      <dt>Permiso</dt><dd>{{ connection.active|yesno:"El permiso del modo real está vigente.,Sin permiso vigente" }}</dd>
+      {% endif %}
+      {% if connection.reason_text %}
+      <dt>{% if lang == "en" %}Reason{% else %}Motivo{% endif %}</dt>
+      <dd class="hint">{{ connection.reason_text|force_escape }}</dd>
+      {% endif %}
+    </dl>
+    {% if connection.manage %}
+    <a class="button" href="{% url 'project_founders' project.pk %}#modo-real">{% if lang == "en" %}Manage connection and permission{% else %}Gestionar conexión y permiso{% endif %}</a>
+    {% endif %}
+  </div>
+  {% else %}
+  <div id="conexion-fundadores" aria-live="polite" data-proyecto="{{ board.project_key }}"
+       data-idioma="{{ lang }}" data-corte="{{ activity.cut|unlocalize }}"
+       data-perfiles="0" data-disponible="0">
+    <dl>
+      <dt>{% if lang == "en" %}Connection diagnosis{% else %}Diagnóstico de conexión{% endif %}</dt>
+      <dd class="hint">{% if lang == "en" %}Incomplete diagnosis · Unavailable{% else %}Diagnóstico incompleto · No disponible{% endif %}</dd>
+    </dl>
+    {% if connection and connection.manage %}
+    <a class="button" href="{% url 'project_founders' project.pk %}#modo-real">{% if lang == "en" %}Manage connection and permission{% else %}Gestionar conexión y permiso{% endif %}</a>
+    {% endif %}
+  </div>
+  {% endif %}
+  <p class="hint">{% if lang == "en" %}A connection, permission or reservation does not confirm usage. Only a complete measurement can confirm zero usage.{% else %}La conexión, el permiso y las reservas no confirman gasto. Solo una medición completa puede confirmar un consumo de cero.{% endif %}</p>
+</section>
+{% endwith %}
+{% endif %}
+{% if activity %}
+{% get_current_language as founders_language %}
+{% with lang=founders_language|slice:":2" founders=board.founders %}
+<section class="box usage" id="fundadores" aria-labelledby="founders-title"
+         data-proyecto="{{ board.project_key }}" data-corte="{{ activity.cut|unlocalize }}"
+         {% if board.live %}data-retorno="{{ board.panel_key }}"{% endif %}
+         data-idioma="{{ lang }}" data-hitos="{{ founders.milestones|length|unlocalize }}"
+         data-rama="{{ board.pregunta|default:'' }}" data-desde="{{ activity.comparison.since|unlocalize }}"
+         data-consumo="{{ usage_period }}" data-total-rondas="{{ board.research.rounds|length|unlocalize }}"
+         {% if not founders.authors and not founders.milestones and not founders.branches and not board.research.rounds and not board.research.live_url %}hidden{% endif %}>
+  <p class="eyebrow">{% translate 'Solo este proyecto' %} · {% if lang == "en" %}Through checkpoint{% else %}Hasta el corte{% endif %} #{{ activity.cut }}</p>
+  <h2 id="founders-title">{% if lang == "en" %}Founders · Milestones and usage{% else %}Fundadores · Hitos y consumo{% endif %}</h2>
+  {% if founders.authors %}
+  <div class="usage-grid">
+    {% for row in founders.authors %}
+    <div class="usage-card">
+      <h3>{% if row.actor %}{{ row.actor }}{% elif lang == "en" %}Proposals awaiting disclosure{% else %}Propuestas pendientes de apertura{% endif %}</h3>
+      <dl>
+        <dt>{% if lang == "en" %}Measured tokens{% else %}Tokens medidos{% endif %}</dt>
+        <dd>{% if row.measured_runs and row.measured != None %}{{ row.measured|grouped }}{% elif lang == "en" %}Unknown{% else %}Desconocido{% endif %}</dd>
+        <dt>{% if lang == "en" %}Reserved tokens{% else %}Tokens reservados{% endif %}</dt>
+        <dd>{% if row.runs and row.reserved != None %}{{ row.reserved|grouped }}{% elif lang == "en" %}Unknown{% else %}Desconocido{% endif %}</dd>
+        <dt>{% translate 'Ejecuciones' %}</dt><dd>{{ row.runs|grouped }}</dd>
+        <dt>{% if lang == "en" %}Calls with a measurement{% else %}Llamadas con medición{% endif %}</dt><dd>{{ row.measured_runs|grouped }}</dd>
+        <dt>{% translate 'Por conciliar' %}</dt><dd>{{ row.pending_runs|grouped }}</dd>
+        {% if row.unreported %}
+        <dt>{% if lang == "en" %}Reservations without a report{% else %}Reservas sin informe{% endif %}</dt><dd>{{ row.unreported|grouped }}</dd>
+        {% endif %}
+      </dl>
+      {% if row.unknown_runs %}<p class="hint">{% if lang == "en" %}Usage is unknown for pending calls and unreported reservations.{% else %}Se desconoce el consumo de las llamadas pendientes y las reservas sin informe.{% endif %}</p>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% if founders.branches %}
+  <h3>{% if lang == "en" %}Branch status{% else %}Estado de las ramas{% endif %}</h3>
+  <dl>
+    {% for row in founders.branches %}
+    <dt>{{ row.question }}</dt><dd>{{ row.state_label }}{% if row.number %} · #{{ row.number }}{% endif %}</dd>
+    {% endfor %}
+  </dl>
+  {% endif %}
+  {% if founders.blocks %}
+  <h3>{% if lang == "en" %}Blockers and causes{% else %}Bloqueos y su causa{% endif %}</h3>
+  <ul>
+    {% for row in founders.blocks %}
+    <li>{{ row.question }} → {{ row.target }} · {{ row.cause }}{% if row.number %} · #{{ row.number }}{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% partialdef research_rounds inline %}
+  {% with research=board.research %}
+  {% if research.live_url %}
+  <a href="{{ research.live_url }}" data-volver-en-vivo>{% if lang == "en" %}Return to live activity{% else %}Volver a la actividad en vivo{% endif %}</a>
+  {% endif %}
+  {% if research.rounds %}
+  <div data-rondas aria-live="polite">
+  <h3>{% if lang == "en" %}Proposals, critique and offers{% else %}Propuestas, crítica y ofertas{% endif %}</h3>
+  {% for round in research.rounds %}
+  <div class="usage-card" data-ronda="{{ round.question }}" data-abierta="{{ round.opened|yesno:'1,0' }}"
+       data-entradas="{{ round.entries|length|unlocalize }}">
+    <h4>{{ round.question }}</h4>
+    {% if round.opened %}
+    <p data-apertura="{{ round.opened_at|unlocalize }}">{% if lang == "en" %}Proposals opened together at{% else %}Apertura conjunta en{% endif %} #{{ round.opened_at|unlocalize }}</p>
+    {% endif %}
+    {% if round.sealed_url %}
+    <a href="{{ round.sealed_url }}" data-antes-apertura="{{ round.sealed_cut|unlocalize }}">{% if lang == "en" %}View before opening{% else %}Ver antes de la apertura{% endif %}</a>
+    {% endif %}
+    <ul>
+      {% for entry in round.entries %}
+      <li data-tipo="{{ entry.type }}">#{{ entry.number|unlocalize }} · {% if entry.href %}<a href="{{ entry.href }}">{{ entry.label }}</a>{% else %}{{ entry.label }}{% endif %}
+        {% if entry.target %} → #{{ entry.target|unlocalize }}{% endif %}
+        {% if entry.actor %} · {{ entry.actor }}{% endif %}
+        {% if entry.detail %} · {{ entry.detail }}{% endif %}
+        {% if entry.evidence %}<p class="hint">{% if lang == "en" %}Evidence{% else %}Evidencia{% endif %} · {{ entry.evidence }}</p>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endfor %}
+  </div>
+  {% endif %}
+  {% endwith %}
+  {% endpartialdef %}
+  {% if founders.milestones %}
+  <h3>{% if lang == "en" %}Founder milestones{% else %}Hitos de los fundadores{% endif %}</h3>
+  <ol>
+    {% for row in founders.milestones %}
+    <li data-hito="{{ row.number|unlocalize }}">#{{ row.number }} · {{ row.at|date:"j M Y H:i:s T" }}{% if row.question %} · {{ row.question }}{% endif %} · {{ row.actor }} · {{ row.label }}{% if row.opener %} · {% if lang == "en" %}Opened by{% else %}Apertura a cargo de{% endif %} {{ row.opener }}{% endif %}</li>
+    {% endfor %}
+  </ol>
+  {% endif %}
+  <span hidden data-fin-fundadores="{{ activity.cut|unlocalize }}"></span>
+</section>
+{% endwith %}
+{% endif %}
+{% if board.live %}
+<script>{% include 'portal/actividad.js' %}</script>
+<script>
+(function () {
+    "use strict";
+    const region = document.getElementById("actividad-viva");
+    if (!region || region.dataset.iniciada) return;
+    region.dataset.iniciada = "1";
+    const api = globalThis.LaHordaActividad;
+    const proyecto = region.dataset.proyecto;
+    const fundadores = document.getElementById("fundadores");
+    const conexion = document.getElementById("conexion-fundadores");
+    const esperaConexion = document.getElementById("conexion-pendiente");
+    const selector = region.querySelector("[data-ramas]");
+    const ramaActual = () => new URL(location.href).searchParams.get("pregunta") || null;
+    let rama = ramaActual();
+    let confirmado = null;
+    let candidato = null;
+    let corteMinimo = 0;
+
+    function leerPanel(doc, clave, solicitada) {
+        function leer(id) {
+            const nodo = doc.getElementById(id);
+            if (!nodo) throw new api.CorteInvalido("Panel incompleto");
+            try {
+                return JSON.parse(nodo.textContent);
+            } catch {
+                throw new api.CorteInvalido("Dato de actividad inválido");
+            }
+        }
+        const panel = doc.getElementById("actividad-viva");
+        const ramaRespuesta = leer("actividad-pregunta");
+        if (leer("actividad-proyecto") !== clave || panel?.dataset.proyecto !== clave ||
+            ramaRespuesta !== solicitada || panel.dataset.pregunta !== (solicitada ?? "")) {
+            throw new api.CorteInvalido("Otro proyecto o rama");
+        }
+        const corte = leer("actividad-corte");
+        const detalle = doc.getElementById("fundadores");
+        if (fundadores) {
+            api.comprobarHitos(fundadores, detalle, clave, corte);
+            api.comprobarSeleccion(fundadores, detalle, solicitada);
+            api.comprobarAperturas(detalle);
+        }
+        const accion = leer("actividad-accion");
+        const pendientes = leer("actividad-pendientes");
+        if (pendientes !== null && (!Array.isArray(pendientes) ||
+            !pendientes.every(codigo => typeof codigo === "string" && codigo.trim())))
+            throw new api.CorteInvalido("Dependencias inválidas");
+        if (corte < corteMinimo || (accion !== null && typeof accion !== "string"))
+            throw new api.CorteInvalido("Corte anterior o acción inválida");
+        // El HTML contiene el historial entero. Conservarlo permite comprobar
+        // también el prefijo ya confirmado, incluso al volver de una desconexión.
+        const tramo = api.instantanea(clave, corte, leer("actividad-feed"), solicitada);
+        const enlaces = [...panel.querySelectorAll("[data-ramas] a[data-question]")];
+        const ramas = enlaces.map(enlace => enlace.dataset.question);
+        // Incluso un corte con solo movimientos generales debe corresponder
+        // a la selección que renderizó el servidor en nodo.html.
+        const activos = enlaces.filter(enlace => enlace.getAttribute("aria-current") === "true");
+        if (!ramas.includes("") || new Set(ramas).size !== ramas.length || activos.length !== 1 ||
+            activos[0].dataset.question !== (solicitada ?? ""))
+            throw new api.CorteInvalido("Selección de rama incoherente");
+        const presencia = doc.getElementById("conexion-fundadores");
+        api.comprobarConexion(conexion, presencia, clave, corte, detalle?.dataset.idioma);
+        return {tramo, accion, ramas, pendientes, detalle, presencia};
+    }
+
+    function actualizarRamas() {
+        // Una división puede incorporar preguntas sin recargar el documento.
+        // Mantener el foco de los enlaces vigentes y crear solo los nuevos.
+        const pendientes = new Set(confirmado?.ramas);
+        for (const enlace of selector.querySelectorAll("a[data-question]")) {
+            const codigo = enlace.dataset.question;
+            if (confirmado && !pendientes.delete(codigo)) enlace.remove();
+            else if (codigo === (rama ?? "")) enlace.setAttribute("aria-current", "true");
+            else enlace.removeAttribute("aria-current");
+        }
+        for (const codigo of pendientes) {
+            const enlace = document.createElement("a");
+            const url = new URL(location.href);
+            url.searchParams.set("pregunta", codigo);
+            url.hash = region.id;
+            enlace.href = url.href;
+            enlace.dataset.question = codigo;
+            enlace.setAttribute("aria-controls", region.id);
+            if (codigo === rama) enlace.setAttribute("aria-current", "true");
+            enlace.textContent = codigo;
+            selector.appendChild(enlace);
+        }
+    }
+
+    const nodos = {};
+    for (const celda of region.querySelectorAll("[data-actividad]")) {
+        const texto = document.createTextNode("");
+        celda.appendChild(texto);
+        nodos[celda.dataset.actividad] = texto;
+    }
+    const esActual = clave => region.isConnected && region.dataset.proyecto === clave &&
+        region.dataset.pregunta === (rama ?? "") && ramaActual() === rama;
+    const vista = api.crearVista({
+        nodos, esActual,
+        idioma: () => document.documentElement.lang || "es"
+    });
+
+    function confirmar(tramo) {
+        if (candidato?.tramo !== tramo || !esActual(tramo.proyecto)) return;
+        const {detalle, presencia, ...panel} = candidato;
+        confirmado = panel;
+        candidato = null;
+        actualizarRamas();
+        // La presencia puede caducar sin mover el corte. Esperar también en
+        // ese caso a que el sondeo haya cotejado el historial completo.
+        if (conexion && presencia) api.actualizarConexion(conexion, presencia);
+        // El enlace de vuelta de cada ficha guarda la selección en la sesión.
+        // Al cambiar de rama también cambia ese enlace con el mismo corte.
+        if (fundadores && (fundadores.dataset.corte !== detalle.dataset.corte ||
+                fundadores.dataset.rama !== detalle.dataset.rama ||
+                fundadores.dataset.retorno !== detalle.dataset.retorno)) {
+            api.actualizarRetornos(document.querySelectorAll(".obs-links a[href], #observatorio a[href], #pauses a[href]"),
+                location.origin, fundadores.dataset.retorno, detalle.dataset.retorno);
+            fundadores.replaceChildren(...detalle.childNodes);
+            fundadores.hidden = detalle.hidden;
+            fundadores.dataset.retorno = detalle.dataset.retorno;
+            fundadores.dataset.corte = detalle.dataset.corte;
+            fundadores.dataset.hitos = detalle.dataset.hitos;
+            fundadores.dataset.totalRondas = detalle.dataset.totalRondas;
+            fundadores.dataset.rama = detalle.dataset.rama;
+        }
+    }
+
+    function publicar(datos) {
+        if (!esActual(datos.proyecto)) return;
+        const {resumen} = datos;
+        // Una presencia vencida no es un dato histórico del último corte.
+        // Al recuperar el sondeo se vuelve a mostrar solo tras confirmar.
+        if (conexion && esperaConexion) {
+            if (datos.estado !== "cargando" || !confirmado) conexion.hidden = datos.estado !== "vivo";
+            esperaConexion.hidden = !conexion.hidden;
+        }
+        if (resumen) corteMinimo = resumen.corte;
+        // Una lista vacía confirma que la hoja ya no espera dependencias.
+        // Sin una pregunta vigente se conserva la lectura de los eventos.
+        const pendientes = confirmado?.pendientes;
+        vista({...datos, resumen: {
+            ...resumen, pregunta: rama ?? resumen?.pregunta,
+            bloqueo: pendientes == null ? resumen?.bloqueo : pendientes.join(" · ") || null,
+            proximaAccion: confirmado?.accion ?? null
+        }});
+    }
+
+    async function transporte({proyecto: clave, signal}) {
+        const solicitada = rama;
+        const url = new URL(location.href);
+        const respuesta = await fetch(url.pathname + url.search, {
+            signal, credentials: "same-origin", cache: "no-store"
+        });
+        if (signal.aborted) throw new DOMException("Lectura cancelada", "AbortError");
+        if (respuesta.redirected || respuesta.status === 401 || respuesta.status === 403) {
+            // La sesión dejó de acreditar al titular. Descartar también los
+            // controles que estaban fuera del fragmento actualizado.
+            if (esActual(clave)) {
+                sondeo.detener();
+                const enlace = document.createElement("a");
+                enlace.href = "{% url 'home' %}";
+                enlace.textContent = document.documentElement.lang.startsWith("en")
+                    ? "Access denied. Return to La Horda" : "Acceso denegado. Volver a La Horda";
+                document.body.replaceChildren(enlace);
+            }
+            throw new Error("Acceso al panel");
+        }
+        if (!respuesta.ok) throw new Error("Lectura del panel");
+        const html = await respuesta.text();
+        if (signal.aborted) throw new DOMException("Lectura cancelada", "AbortError");
+        const doc = new DOMParser().parseFromString(html, "text/html");
+        candidato = leerPanel(doc, clave, solicitada);
+        return candidato.tramo;
+    }
+
+    const sondeo = api.crearSondeo({transporte, publicar, confirmar});
+    function reanudar() {
+        sondeo.detener();
+        candidato = null;
+        const elegida = ramaActual();
+        if (elegida !== rama) confirmado = null;
+        rama = elegida;
+        region.dataset.pregunta = rama ?? "";
+        // Si se pierde la red al cambiar de rama, no dejar visibles las
+        // fichas anteriores. Volver atrás puede recuperar la misma lectura.
+        const fichas = fundadores?.querySelector("[data-rondas]");
+        if (fichas) fichas.hidden = fundadores.dataset.rama !== (rama ?? "");
+        // Conservar el periodo validado al cambiar el idioma o el consumo.
+        api.conservarRama(document.getElementById("observatorio"), rama, location.href);
+        const idioma = document.querySelector('form[action="{% url "language" %}"]');
+        const destino = idioma?.elements.namedItem("next");
+        if (destino) destino.value = api.destinoIdioma(destino.value, location.origin, rama);
+        for (const enlace of document.querySelectorAll("#participacion .usage-period a")) {
+            enlace.href = api.destinoIdioma(enlace.href, location.origin, rama);
+        }
+        actualizarRamas();
+        sondeo.seleccionar(proyecto, null, confirmado?.tramo ?? null);
+    }
+    try {
+        confirmado = leerPanel(document, proyecto, rama);
+    } catch (error) {
+        if (!(error instanceof api.CorteInvalido)) throw error;
+    }
+    reanudar();
+
+    // Solo los enlaces del panel cambian de rama. Las fichas públicas y
+    // los clics que abren otra pestaña conservan su navegación ordinaria.
+    region.addEventListener("click", evento => {
+        if (evento.defaultPrevented || evento.button !== 0 ||
+            evento.metaKey || evento.ctrlKey || evento.shiftKey || evento.altKey) return;
+        const enlace = evento.target.closest?.("a[data-question]");
+        if (!enlace || !region.isConnected) return;
+        const valor = enlace.dataset.question || null;
+        evento.preventDefault();
+        if (valor === rama) return;
+        const url = new URL(location.href);
+        if (valor) url.searchParams.set("pregunta", valor);
+        else url.searchParams.delete("pregunta");
+        history.pushState({rama: valor}, "", url.pathname + url.search + url.hash);
+        reanudar();
+    });
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) sondeo.actualizar(); });
+    globalThis.addEventListener("offline", sondeo.desconectar);
+    globalThis.addEventListener("online", sondeo.actualizar);
+    globalThis.addEventListener("pagehide", () => {
+        sondeo.detener();
+        // Al restaurar desde la caché del navegador hay que renovar el diagnóstico.
+        if (conexion) conexion.hidden = true;
+    });
+    globalThis.addEventListener("popstate", () => { if (ramaActual() !== rama) reanudar(); });
+    globalThis.addEventListener("pageshow", evento => { if (evento.persisted) reanudar(); });
+})();
+</script>
+{% elif board.pregunta or position_query.consumo %}
+<script>
+(function () {
+    {% include 'portal/actividad.js#seleccion_observatorio' %}
+    conservarRama(document.getElementById("observatorio"),
+        document.getElementById("fundadores")?.dataset.rama || null, location.href);
+})();
+</script>
+{% endif %}
+{% if activity %}
+<div class="usage-panels">
+  {% partialdef fund inline %}
+  <section class="box usage" aria-labelledby="fund-title" id="fondo">
+    <p class="eyebrow">{% translate 'Todos los proyectos · Ensayo' %} · {{ usage_end }}</p>
+    <div class="usage-heading">
+      <h2 id="fund-title">{% translate 'Fondo de los fundadores' %}</h2>
+      <strong class="tag{% if fund.status != 'active' %} trial{% endif %}" data-status="{{ fund.status }}">
+        {% if fund.status == 'unconfigured' %}{% translate 'Sin conectar' %}
+        {% elif fund.status == 'expired' %}{% translate 'Vencido' %}
+        {% elif fund.status == 'suspended' %}{% translate 'En pausa' %}
+        {% elif fund.status == 'exhausted' %}{% translate 'Agotado' %}
+        {% elif fund.status == 'expiring' %}{% translate 'Próximo a vencer' %}
+        {% else %}{% translate 'Vigente' %}{% endif %}
+      </strong>
+    </div>
+    {% if fund.status == 'unconfigured' %}
+      <p>{% translate 'Tope de tokens por día' %} · <strong>{% translate 'Por definir al conectar los fundadores' %}</strong></p>
+      <p class="hint">{% translate 'Aún no hay un periodo de facturación autorizado.' %}</p>
+    {% else %}
+      {% if fund.closing %}
+        <p class="usage-alert">{% blocktranslate with end=fund.end %}La autorización venció el {{ end }}. Hay 0 créditos y 0 tokens disponibles.{% endblocktranslate %}</p>
+        <h3>{% translate 'Saldo al cierre · Dato histórico' %}</h3>
+      {% else %}
+        <p>{% translate 'Autorización vigente hasta' %} <strong>{{ fund.end }}</strong></p>
+      {% endif %}
+      {% with balance=fund.closing|default:fund credit=fund.credits %}
+      {% if balance.suspended %}<p class="error">{% translate 'Fondo en pausa. La medición superó el máximo reservado.' %}</p>{% endif %}
+      <div class="usage-grid">
+        <div class="usage-card">
+          <h3 id="credit-title">{% translate 'Créditos del periodo' %}</h3>
+          <p class="hint">{{ fund.start }} – {{ fund.end }}</p>
+          <p class="usage-amount"><strong>{{ credit.available }}</strong> / {{ credit.limit }}
+            {% if fund.closing %}{% translate 'al cierre' %}{% else %}{% translate 'disponibles' %}{% endif %}
+          </p>
+          <div class="usage-bars">
+            <span id="credits-spent">{{ credit.spent }} {% translate 'consumidos' %}</span>
+            {% if credit.limit %}<meter aria-labelledby="credit-title credits-spent" min="0" max="{{ credit.limit|unlocalize }}" value="{{ credit.bar|unlocalize }}"></meter>{% endif %}
+            <span id="credits-held">{{ credit.reserved }} {% translate 'reservados' %}</span>
+            {% if credit.limit %}<meter aria-labelledby="credit-title credits-held" class="held" min="0" max="{{ credit.limit|unlocalize }}" value="{{ credit.reserved|unlocalize }}"></meter>{% endif %}
+          </div>
+          {% if fund.credit_zero_reason == 'spent' %}<p class="usage-alert">{% translate 'Créditos agotados. Solo pueden continuar modelos sin coste dentro de los demás límites.' %}</p>
+          {% elif fund.credit_zero_reason == 'reserved' %}<p class="usage-alert">{% translate 'Las llamadas por conciliar reservan todos los créditos restantes.' %}</p>
+          {% elif fund.credit_zero_reason == 'top_up_not_blocked' %}<p class="usage-alert">{% translate 'Los modelos de pago están bloqueados porque no se pueden descartar recargas.' %}</p>
+          {% elif fund.credit_zero_reason == 'no_allowance' %}<p class="usage-alert">{% translate 'El periodo no incluye créditos para modelos de pago.' %}</p>{% endif %}
+          <p class="usage-note"><strong>{% translate 'Renovación de créditos' %}</strong>
+            {% if fund.closing %}{% translate 'Pendiente de una nueva autorización.' %}
+            {% else %}{% blocktranslate with end=fund.end %}Desde el {{ end }}, con nueva autorización. La renovación no es automática.{% endblocktranslate %}{% endif %}
+          </p>
+        </div>
+        <div class="usage-card">
+          <h3 id="token-title">{% if fund.closing %}{% translate 'Tokens del último día · UTC' %}{% else %}{% translate 'Tokens de hoy · UTC' %}{% endif %}</h3>
+          <p class="hint">{% translate 'Tope diario compartido por los fundadores' %}</p>
+          <p class="usage-amount"><strong>{{ balance.available_tokens|grouped }}</strong> / {{ balance.daily_founder_tokens|grouped }}
+            {% if fund.closing %}{% translate 'al cierre' %}{% else %}{% translate 'disponibles' %}{% endif %}
+          </p>
+          <div class="usage-bars">
+            <span id="tokens-spent">{{ balance.confirmed_tokens|grouped }} {% translate 'medidos' %}</span>
+            {% if balance.daily_founder_tokens %}<meter aria-labelledby="token-title tokens-spent" min="0" max="{{ balance.daily_founder_tokens|unlocalize }}" value="{{ fund.measured_bar|unlocalize }}"></meter>{% endif %}
+            <span id="tokens-held">{{ balance.reserved_tokens|grouped }} {% translate 'reservados' %}</span>
+            {% if balance.daily_founder_tokens %}<meter aria-labelledby="token-title tokens-held" class="held" min="0" max="{{ balance.daily_founder_tokens|unlocalize }}" value="{{ fund.held_bar|unlocalize }}"></meter>{% endif %}
+          </div>
+          {% if fund.token_zero_reason == 'spent' %}<p class="usage-alert">{% translate 'Se agotaron los tokens de hoy.' %}</p>
+          {% elif fund.token_zero_reason == 'reserved' %}<p class="usage-alert">{% translate 'Las llamadas por conciliar reservan todos los tokens restantes de hoy.' %}</p>
+          {% elif fund.token_zero_reason == 'no_allowance' %}<p class="usage-alert">{% translate 'El tope diario autorizado es cero.' %}</p>{% endif %}
+          <p class="usage-note"><strong>{% translate 'Reinicio diario de tokens' %}</strong>
+            {% if fund.tokens_reset_at %}{{ fund.reset }}
+            {% else %}{% translate 'Sin otro reinicio dentro de esta autorización.' %}{% endif %}
+          </p>
+        </div>
+      </div>
+      {% endwith %}
+    {% endif %}
+    <p>{% translate 'Sesiones propias activas' %} · <strong>{% blocktranslate with active=fund.active_sessions limit=fund.max_sessions %}{{ active }} de {{ limit }}{% endblocktranslate %}</strong>
+      · {% translate 'Llamadas por conciliar' %} · <strong>{{ fund.pending_runs }}</strong></p>
+    {% if fund.pending_runs %}<p class="usage-alert">{% translate 'La sesión de origen debe registrar la medición final, incluso si venció su plaza.' %}</p>{% endif %}
+    <p class="hint">{% blocktranslate with credits=fund.max_credits %}Hasta {{ credits }} créditos por periodo de facturación. Compras y recargas desactivadas.{% endblocktranslate %}
+      {% translate 'Los importes son simulados. El ensayo no llama a proveedores de inferencia.' %}</p>
+  </section>
+
+  {% endpartialdef %}
+  <section class="box usage" id="participacion" aria-labelledby="external-title">
+    <p class="eyebrow">{% translate 'Solo este proyecto' %} · {{ usage_label }}</p>
+    <div class="usage-heading">
+      <h2 id="external-title">{% translate 'Participación externa' %}</h2>
+      <nav class="usage-period" aria-label="{% translate 'Periodo de participación y cobertura' %}">
+        {% for value, label in periods.items %}
+          <a href="{% querystring position_query consumo=value %}#participacion"{% if value == usage_period %} aria-current="page"{% endif %}>{{ label }}</a>
+        {% endfor %}
+      </nav>
+    </div>
+    <p class="hint">{% if usage_start %}{{ usage_start }} – {% else %}{% translate 'Desde el inicio hasta' %} {% endif %}{{ usage_end }}.
+      {% translate 'El periodo se aplica a la participación y la cobertura, independientemente del corte de actividad y del fondo común.' %}</p>
+    <div class="usage-grid">
+      <div class="usage-card">
+        <h3>{% translate 'Consumo comunicado' %}</h3>
+        {% with counts=coverage.volunteers %}
+        <dl>
+          <dt>{% translate 'Ejecuciones' %}</dt><dd>{{ counts.runs|grouped }}</dd>
+          <dt>{% translate 'Tokens medidos' %}</dt><dd>{% if counts.measured_runs %}{{ counts.measured|grouped }}{% else %}{% translate 'Sin medición' %}{% endif %}</dd>
+          <dt>{% translate 'Tokens estimados' %}</dt><dd>{% if counts.estimated_runs %}{{ counts.estimated|grouped }}{% else %}{% translate 'Sin estimación' %}{% endif %}</dd>
+          <dt>{% translate 'Ejecuciones sin medición ni estimación' %}</dt><dd>{{ counts.unknown_runs|grouped }}</dd>
+          <dt>{% translate 'Por conciliar' %}</dt><dd>{{ counts.pending_runs|grouped }}</dd>
+          <dt>{% translate 'Conciliadas' %}</dt><dd>{{ counts.reconciled_runs|grouped }}</dd>
+        </dl>
+        {% if counts.pending_runs %}<p class="usage-alert">{% translate 'Falta la medición definitiva del participante para completar la conciliación.' %}</p>{% endif %}
+        {% endwith %}
+      </div>
+      <div class="usage-card">
+        <h3>{% translate 'Reservas externas sin informe' %} · {{ coverage.unreported_reservations|grouped }}</h3>
+        {% with pending=coverage.unreported %}
+        <dl>
+          <dt>{% translate 'Activas' %}</dt><dd>{{ pending.active|grouped }}</dd>
+          <dt>{% translate 'Vencidas' %}</dt><dd>{{ pending.expired|grouped }}</dd>
+          <dt>{% translate 'Liberadas' %}</dt><dd>{{ pending.released|grouped }}</dd>
+          {% if pending.superseded %}<dt>{% translate 'Con tarea o insumos sustituidos' %}</dt><dd>{{ pending.superseded|grouped }}</dd>{% endif %}
+        </dl>
+        {% if pending.active %}<p class="hint">{% translate 'Las plazas activas esperan el informe del participante.' %}</p>{% endif %}
+        {% if pending.superseded %}<p class="hint">{% translate 'La reserva anterior dejó de ocupar plaza. Para continuar hay que revisar la nueva versión.' %}</p>{% endif %}
+        {% if pending.expired or pending.released %}<p class="hint">{% translate 'Las plazas vencidas o liberadas quedan libres. Se admiten informes tardíos sin reabrir la reserva.' %}</p>{% endif %}
+        {% if not coverage.unreported_reservations %}<p class="hint">{% translate 'Ninguna reserva externa espera informe.' %}</p>{% endif %}
+        {% endwith %}
+        <p class="usage-note">{% translate 'Una reserva sin informe no suma ejecuciones ni tokens.' %}</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="box usage" id="cobertura" aria-labelledby="coverage-title">
+    <p class="eyebrow">{% translate 'Solo este proyecto' %} · {{ usage_label }}</p>
+    <h2 id="coverage-title">{% translate 'Cobertura de tokens del proyecto' %}</h2>
+    <p class="hint">{% if usage_start %}{{ usage_start }} – {% else %}{% translate 'Desde el inicio hasta' %} {% endif %}{{ usage_end }}.
+      {% translate 'Se toma la fecha de autorización de la llamada fundadora o de la reserva externa inicial. Cada ejecución conserva su última revisión.' %}</p>
+    <div class="usage-grid comparison">
+      {% translate 'Fundadores' as founders %}
+      {% translate 'Participantes externos' as volunteers %}
+      {% include 'portal/cobertura.html' with label=founders counts=coverage.founders total=measured_total founder=True summary=True only %}
+      {% include 'portal/cobertura.html' with label=volunteers counts=coverage.volunteers total=measured_total summary=True only %}
+    </div>
+    {% if coverage.founders.measured_runs or coverage.volunteers.measured_runs %}
+      <p><strong>{% translate 'Total de tokens medidos' %} · {{ measured_total|grouped }}</strong></p>
+    {% endif %}
+    <p class="hint">{% translate 'Las estimaciones, las reservas y los resúmenes de cierre quedan fuera del total medido.' %}</p>
+    <h3>{% translate 'Detalle por origen' %}</h3>
+    <p class="hint">{% translate 'Medición y conciliación describen las mismas ejecuciones. Una medición provisional sigue por conciliar.' %}</p>
+    <div class="usage-grid coverage">
+      {% translate 'Fondo de los fundadores' as founder_label %}
+      {% include 'portal/cobertura.html' with label=founder_label counts=coverage.founders founder=True reserved=coverage.founder_reserved_tokens only %}
+      {% for source, counts in coverage.by_source.items %}
+        {% if source == 'environment' %}{% translate 'Entorno externo' as label %}
+        {% elif source == 'agent' %}{% translate 'Agente externo' as label %}
+        {% elif source == 'kit' %}{% translate 'Kit externo' as label %}
+        {% elif source == 'adapter' %}{% translate 'Adaptador externo' as label %}
+        {% else %}{% translate 'Externo sin origen declarado' as label %}{% endif %}
+        {% include 'portal/cobertura.html' with label=label counts=counts only %}
+      {% endfor %}
+    </div>
+  </section>
+</div>
+{% endif %}
+{% endif %}
+{% if plan %}
+{% partialdef project_state %}
+  {% if state == 'finished' %}<span class="tag trial" data-state="finished">{% translate 'Proyecto finalizado' %}</span>
+  {% elif state == 'paused' %}<span class="tag trial" data-state="paused">{% translate 'Proyecto en pausa' %}</span>
+  {% else %}<span class="tag" data-state="active">{% translate 'Proyecto activo' %}</span>{% endif %}
+{% endpartialdef %}
+{% partialdef reservation_counts %}
+  <dl>
+    {% for row in counts %}
+    {% if row.field == 'reserved_tasks' %}{% translate 'Reservas de la cola interna' as label %}
+    {% elif row.field == 'reserved_reviews' %}{% translate 'Revisiones de aportes con reserva' as label %}
+    {% elif row.field == 'participants' %}{% translate 'Plazas de participantes' as label %}
+    {% elif row.field == 'founders' %}{% translate 'Plazas de fundadores' as label %}{% endif %}
+    <dt>{{ label }}</dt><dd>{{ row.before|default_if_none:"—" }} → {{ row.after|default_if_none:"—" }}</dd>
+    {% endfor %}
+  </dl>
+{% endpartialdef %}
+{% if pause_notice %}
+<form hidden id="{{ language_form }}" method="post"
+      action="{% url 'control' project.pk %}{% if position_query %}{% querystring position_query %}{% endif %}#pauses">
+  {% csrf_token %}
+  <input type="hidden" name="pause_notice" value="{{ pause_notice }}">
+</form>
+{% endif %}
+<div class="layout wrap" id="pauses">
+  <section class="box stack pause-control" aria-labelledby="pause-title">
+    {% if notice %}
+    <div role="alert" class="error pause-notice" id="pause-notice">
+      <strong>{% translate notice.outcome %}</strong>
+      {% if notice.lines %}<ul>{% for line in notice.lines %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
+      {% if notice.draft %}<p>{% translate 'Se conserva tu motivo. Revisa la nueva previsión y confirma de nuevo.' %}</p>
+      {% elif pause_notice %}<p>{% translate 'No se conservó el motivo de la intervención.' %}</p>{% endif %}
+    </div>
+    {% endif %}
+    {% if consulted_state %}
+    <div class="pause-context" role="note">
+      <p class="inline">{% blocktranslate with cut=activity.cut %}Estado en el movimiento #{{ cut }}{% endblocktranslate %}
+        {% with state=consulted_state %}{% partial project_state %}{% endwith %}</p>
+      <p>{% translate 'Aquí ves todas las intervenciones hasta el presente.' %}</p>
+    </div>
+    {% endif %}
+    {% if not plan.action %}
+    <h2 id="pause-title">{% translate 'Estado actual' %}</h2>
+    <p>{% with state=plan.before %}{% partial project_state %}{% endwith %} · #{{ plan.finished_at }}</p>
+    <p>{% translate 'El proyecto ya no admite pausas ni reanudaciones.' %}</p>
+    {% else %}
+    <h2 id="pause-title">{% if plan.action == 'pause' %}{% translate '¿Qué pasará si pausas el proyecto?' %}
+      {% else %}{% translate '¿Qué pasará si reanudas el proyecto?' %}{% endif %}</h2>
+    <form method="post" class="stack" autocomplete="off"{% if language_form and not pause_notice %} id="{{ language_form }}"{% endif %}
+          action="{% url 'control' project.pk %}{% if position_query %}{% querystring position_query %}{% endif %}#pauses">
+      {% csrf_token %}
+      <input type="hidden" name="sequence" value="{{ plan.sequence|unlocalize }}">
+      <input type="hidden" name="fingerprint" value="{{ plan.fingerprint }}">
+      <input type="hidden" name="summary" value="{{ summary }}">
+      <div class="pause-totals">
+        <div><strong>{{ plan.expected.task_ids|length }}</strong> {% translate 'Tareas pendientes hoy' %}</div>
+        <div><strong>{{ plan.expected.worker_ids|length }}</strong> {% translate 'Agentes con reserva interna' %}</div>
+      </div>
+      <div class="pause-effects">
+        {% if plan.action == 'pause' %}
+        <section class="stop" aria-labelledby="stop-title">
+          <h3 id="stop-title">{% translate 'Se detiene' %}</h3>
+          <p>{% translate 'Se suspenden los nuevos encargos, las propuestas, los debates y las revisiones de aportes.' %}</p>
+        </section>
+        <section aria-labelledby="keep-title">
+          <h3 id="keep-title">{% translate 'Sigue disponible' %}</h3>
+          <p>{% translate 'Se puede leer el proyecto y enviar aportes públicos.' %}</p>
+          <p>{% translate 'La cola interna podrá guardar resultados mientras sigan vigentes la reserva y los datos utilizados.' %}</p>
+        </section>
+        {% else %}
+        <section aria-labelledby="resume-title">
+          <h3 id="resume-title">{% translate 'Se reanuda' %}</h3>
+          <p>{% translate 'Se permiten nuevos encargos y revisiones. El debate continúa desde el último avance guardado.' %}</p>
+          <a href="#intervencion-{{ plan.reverses|unlocalize }}">{% blocktranslate with number=plan.reverses %}Ver pausa #{{ number }}{% endblocktranslate %}</a>
+        </section>
+        <section aria-labelledby="keep-title">
+          <h3 id="keep-title">{% translate 'Se mantiene' %}</h3>
+          <p>{% translate 'Se conservan los límites de cada participante.' %}</p>
+          <p>{% translate 'Las reservas vencidas durante la pausa tendrán que solicitarse de nuevo.' %}</p>
+        </section>
+        {% endif %}
+      </div>
+      {% if plan.action == 'pause' %}<p>{% translate 'La pausa no amplía el plazo de las reservas.' %}</p>{% endif %}
+      <dl>
+        <dt>{% translate 'Revisiones de aportes con reserva' %}</dt><dd>{{ plan.expected.reserved_reviews }}</dd>
+        <dt>{% translate 'Plazas de participantes' %}</dt><dd>{{ plan.expected.market.participants }}</dd>
+        <dt>{% translate 'Plazas de fundadores' %}</dt><dd>{{ plan.expected.market.founders }}</dd>
+      </dl>
+      <details>
+        <summary>{% translate 'Detalles de las reservas y la cola' %}</summary>
+        <p>{% translate 'Reservas de la cola interna' %} · {{ plan.expected.reserved_task_ids|length }}</p>
+        {% if plan.expected.worker_ids %}<p>{% translate 'Agentes con reserva interna' %} · {{ plan.expected.worker_ids|join:", " }}</p>{% endif %}
+        {% if plan.expected.task_ids %}<p>{% translate 'Tareas pendientes hoy' %} · {{ plan.expected.task_ids|join:", " }}</p>{% endif %}
+        <p>{% translate 'Preguntas y versiones' %} · {% for q in plan.expected.questions %}{{ q.question_id }} v{{ q.version }}{% if not forloop.last %}, {% endif %}{% empty %}{% translate 'Ninguna' %}{% endfor %}</p>
+        <p>{% translate 'Último avance de la ronda' %} · {% if plan.last_progress %}#{{ plan.last_progress }}{% else %}{% translate 'Sin registrar' %}{% endif %}</p>
+      </details>
+      <div><label for="reason">{% translate 'Motivo de la intervención' %}</label>
+        <textarea name="reason" id="reason" rows="3" required>
+{{ notice.draft }}</textarea></div>
+      {% if consulted_state %}<p id="pause-scope"><strong>{% translate 'Esta acción afecta al estado actual del proyecto.' %}</strong></p>{% endif %}
+      <div class="inline">
+        <span id="pause-now" class="inline">{% translate 'Estado actual' %} {% with state=plan.before %}{% partial project_state %}{% endwith %}</span>
+        <button class="button" type="submit" name="action" value="{{ plan.action }}"
+                aria-describedby="pause-now{% if consulted_state %} pause-scope{% endif %}{% if notice.draft %} pause-notice{% endif %}">{% if plan.action == 'pause' %}{% translate 'Pausar proyecto' %}{% else %}{% translate 'Reanudar proyecto' %}{% endif %}</button>
+        <a href="{{ board.present_url }}">{% translate 'Cancelar' %}</a>
+      </div>
+    </form>
+    {% endif %}
+  </section>
+  <aside class="box stack" aria-labelledby="interventions-title">
+    <h2 id="interventions-title">{% translate 'Intervenciones' %}</h2>
+    <ol class="pause-history">
+    {% for entry in history reversed %}
+    <li id="intervencion-{{ entry.change.sequence|unlocalize }}" data-action="{{ entry.change.data.action }}" tabindex="-1">
+      <h3>{% if entry.change.kind == "project.pause" %}{% translate 'Pausa' %}{% else %}{% translate 'Reanudación' %}{% endif %} · {{ entry.change.sequence }}</h3>
+      <p class="hint">{{ entry.change.occurred_at|date:"j M Y H:i:s T" }} · {{ entry.change.actor_id }}</p>
+      {% if consulted_state and entry.change.sequence > activity.cut %}<p class="hint">{% translate 'Posterior al momento consultado' %}</p>{% endif %}
+      <p><strong>{% translate 'Motivo' %}</strong> · {{ entry.change.reason }}</p>
+      {% if entry.check %}
+      <p>{% if entry.observed.new_assignments_allowed %}{% translate 'La Horda volvió a permitir nuevos encargos.' %}{% else %}{% translate 'La Horda bloqueó los nuevos encargos.' %}{% endif %}</p>
+      {% else %}<p class="hint">{% translate 'Comprobación pendiente' %}</p>{% endif %}
+      {% if entry.reverses %}
+      {% with pause=entry.reverses %}
+      <a href="#intervencion-{{ pause.sequence|unlocalize }}">{% blocktranslate with number=pause.sequence %}Revierte la pausa #{{ number }}{% endblocktranslate %}</a>
+      <dl>
+        <dt>{% translate 'Duración de la pausa' %}</dt><dd>{{ pause.duration|default_if_none:"—" }}</dd>
+        <dt>{% translate 'Tareas afectadas por la pausa' %}</dt><dd>{{ pause.tasks|default_if_none:"—" }}</dd>
+        <dt>{% translate 'Último avance recuperado' %}</dt><dd>{% if pause.last_progress %}#{{ pause.last_progress }}{% else %}{% translate 'Sin registrar' %}{% endif %}</dd>
+      </dl>
+      {% if pause.reservations == None %}<p class="hint">{% translate 'Faltan mediciones para comparar las reservas durante la pausa.' %}</p>
+      {% elif pause.reservations %}
+      <p><strong>{% translate 'Reservas que cambiaron durante la pausa' %}</strong></p>
+      {% with counts=pause.reservations %}{% partial reservation_counts %}{% endwith %}
+      {% else %}<p>{% translate 'Los recuentos de reservas se mantuvieron durante la pausa.' %}</p>{% endif %}
+      {% endwith %}
+      {% elif entry.resumed_by %}
+      <a href="#intervencion-{{ entry.resumed_by|unlocalize }}">{% blocktranslate with number=entry.resumed_by %}Revertida por la reanudación #{{ number }}{% endblocktranslate %}</a>
+      {% endif %}
+      <p><strong>{% translate 'Al intervenir' %}</strong> ·
+        {% if entry.change.data.expected.task_ids == None %}{% translate 'Sin recuento de tareas.' %}
+        {% else %}{% blocktranslate count tasks=entry.change.data.expected.task_ids|length %}Se previó {{ tasks }} tarea pendiente.{% plural %}Se previeron {{ tasks }} tareas pendientes.{% endblocktranslate %}
+        {% endif %}
+      </p>
+      {% if entry.check %}
+      {% if entry.counts %}
+      <details>
+        <summary>{% translate 'Reservas antes y después de la intervención' %}</summary>
+        {% with counts=entry.counts before=entry.change.data.expected %}
+        {% partial reservation_counts %}
+        {% if before.task_ids %}<p>{% translate 'Tareas pendientes' %} · {{ before.task_ids|join:", " }}</p>{% endif %}
+        {% endwith %}
+      </details>
+      {% else %}<p class="hint">{% translate 'Sin recuento posterior de reservas.' %}</p>{% endif %}
+      {% endif %}
+    </li>
+    {% empty %}<li>{% translate 'No se han aplicado pausas ni reanudaciones.' %}</li>{% endfor %}
+    </ol>
+  </aside>
+</div>
+{% endif %}
+{% endif %}
+{% include 'portal/ayuda_privada.html' %}
+{% if not conflict %}{% include 'portal/idioma_cita.html' with administration=True only %}{% endif %}
+{% endblock %}

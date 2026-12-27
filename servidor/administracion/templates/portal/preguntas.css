@@ -1,0 +1,23 @@
+/* Estados científicos de §9.5.1, siempre con símbolo y texto. */
+.flag{display:inline-block;font-size:.875rem;line-height:1.5;border-radius:5px;padding:3px 7px;color:#1c2329;background:#bcc5cf}
+.flag b{font-family:var(--mono);white-space:pre}
+.working{color:#a2d2ff;background:#163251}
+.debating{color:#d6b3ff;background:#35234f}
+.review{color:#ffe78e;background:#41360d}
+.provisional{color:var(--warm);background:var(--warning)}
+.disputed{color:var(--error);background:var(--danger)}
+.confirmed{color:#9be9a6;background:#183b21}
+.blocked{color:var(--ink);background:#414950}
+.help{color:#89f4f0;background:#134044}
+
+.request-impact p{margin-block:6px 12px}
+.request-impact li{display:grid;grid-template-columns:minmax(44px,max-content) minmax(0,1fr);align-items:center;
+ gap:8px 12px;padding-block:14px}
+.request-impact li a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;
+ min-width:44px;max-width:100%;padding-inline:5px;font:700 .95rem var(--mono)}
+.request-impact li>a{max-width:6rem;background:var(--mint);border-radius:6px}
+.request-impact .present,.request-impact .forecast{grid-column:1/-1;min-width:0}
+.request-impact .present{gap:6px 10px}
+.request-impact .present>*{max-width:100%}
+.request-impact .forecast{padding:8px 12px;border:1px dashed var(--edge);border-radius:6px}
+.request-impact .forecast>.hint{display:block}

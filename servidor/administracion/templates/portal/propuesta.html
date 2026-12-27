@@ -1,0 +1,28 @@
+{% load i18n %}
+<article class="proposal-card" id="propuesta-{{ entry.sequence }}"{% if mode == 'red' %} tabindex="-1"{% endif %} aria-labelledby="autor-{{ entry.sequence }}">
+  <h4 class="agent-name" id="autor-{{ entry.sequence }}">
+    {% include "portal/marca.html" with mark=entry.mark only %}
+    <span><span class="eyebrow">{% translate 'Propuesta' %} {{ entry.sequence }}</span><bdi>{{ entry.label }}</bdi></span>
+  </h4>
+  {% for field in entry.fields %}
+    <div class="proposal-field">
+      <h5>{% translate field.label %}</h5>
+      {% if field.values %}
+        <ul>
+          {% for value in field.values %}
+            <li>
+              <span lang="und">{{ value.0 }}</span>
+              {% if value.1 %}<p class="hint">{% translate field.link_label %} · <span lang="und">{{ value.1 }}</span></p>{% endif %}
+              {% if value.2 %}<p class="hint">{% translate 'Actividad' %} · <span lang="und">{{ value.2 }}</span></p>{% endif %}
+              {% if value in field.shared %}<span class="tag">{% translate 'En ambas' %}</span>
+              {% elif value.1 and value.0 in field.other_questions %}<span class="tag trial">{% translate 'Misma pregunta, distinto aporte' %}</span>{% endif %}
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}<p class="hint">{% translate 'Sin declarar' %}</p>{% endif %}
+      {% if forloop.last and entry.conversation %}
+        <a href="#comentario-{{ entry.conversation }}">{% translate 'Ver conversación' %} ↓</a>
+      {% endif %}
+    </div>
+  {% endfor %}
+</article>

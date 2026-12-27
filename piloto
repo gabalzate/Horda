@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""La Horda · Preparación y pruebas del piloto local."""
+
+import argparse
+from importlib import metadata
+import os
+from pathlib import Path
+from shutil import which
+import subprocess
+import sys
+
+
+ROOT = Path(__file__).resolve().parent
+BOARD = "herramientas/tablero.py"
+VENV = ROOT / ".venv"
+PYTHON = VENV / "bin/python"
+
+
+def install():
+    """Fija las dependencias en el primer uso y reutiliza esa selección."""
+    if not which("uv"):
+        raise RuntimeError("No se encontró uv")
+    lock = ROOT / "servidor/requirements.txt"
+    if VENV.is_symlink() or lock.is_symlink() or lock.parent.is_symlink():
+        raise RuntimeError("Usa rutas locales para el servidor y el entorno")
+    if not VENV.exists():
+        subprocess.run(["uv", "venv", "--no-python-downloads", "--python", sys.executable,
+                        str(VENV)], cwd=ROOT, check=True, timeout=60)
+    if not PYTHON.is_file() or not (VENV / "pyvenv.cfg").is_file():
+        raise RuntimeError("La carpeta .venv no contiene un entorno virtual válido")
+    options = ["--only-binary", ":all:", "--no-python-downloads", "--python", str(PYTHON)]
+    if not lock.exists():
+        resolved = subprocess.run(
+            ["uv", "pip", "compile", *options, "--generate-hashes", "--no-header",
+             "servidor/requirements.in"], cwd=ROOT, stdout=subprocess.PIPE, check=True, timeout=150)
+        if b"--hash=sha256:" not in resolved.stdout:
+            raise RuntimeError("No se generaron las huellas de las dependencias")
+        with lock.open("xb") as output:
+            output.write(resolved.stdout)
+    subprocess.run(["uv", "pip", "install", *options, "--require-hashes", "-r", str(lock)],
+                   cwd=ROOT, check=True, timeout=180)
+
+
+def run_python(*args):
+    return subprocess.run([sys.executable, "-B", *args], cwd=ROOT).returncode
+
+
+def check_environment():
+    print(f"Python {sys.version.split()[0]} · {sys.executable}")
+    missing = []
+    for package in ("Django", "psycopg"):
+        try:
+            print(f"  {package} {metadata.version(package)}")
+        except metadata.PackageNotFoundError:
+            missing.append(package)
+    print("PostgreSQL · Ejecutables locales")
+    for binary in ("postgres", "initdb", "pg_ctl", "psql"):
+        path = which(binary)
+        if path:
+            print(f"  {binary} · {path}")
+        else:
+            missing.append(binary)
+    if missing:
+        print("Falta para el arranque de T006 · " + ", ".join(missing))
+        raise RuntimeError("Completa los requisitos antes de iniciar")
+    from herramientas.postgresql import require
+    require("postgres", "initdb", "pg_ctl", "psql")
+
+
+def tests():
+    import unittest
+    suite = unittest.defaultTestLoader.discover(str(ROOT / "pruebas"))
+    result = unittest.TextTestRunner().run(suite)
+    failed = len(result.failures) + len(result.errors) + len(result.unexpectedSuccesses)
+    for test, reason in result.skipped:
+        print(f"Omitida · {test.id()} · {reason}")
+    print(f"Pruebas ejecutadas u omitidas {result.testsRun} · "
+          f"omitidas {len(result.skipped)} · fallidas {failed}")
+    return int(not result.wasSuccessful())
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    prepare = commands.add_parser("preparar", help="crear fichas ausentes y comprobar requisitos")
+    prepare.add_argument("--instalar", action="store_true",
+                         help="descargar y fijar paquetes del servidor con uv en .venv")
+    board = commands.add_parser("tablero", help="mostrar avance y bloqueos")
+    board.add_argument("--detalle", action="store_true", help="incluir todas las fichas")
+    commands.add_parser("iniciar", help="arrancar o reutilizar el ensayo local")
+    founders = commands.add_parser("fundadores", help="conectar y atender P1 con dos perfiles simulados")
+    founders.add_argument("--proyecto", required=True, help="identificador local del proyecto de ensayo")
+    founders.add_argument("--directorio", type=Path, default=Path.home() / ".la-horda-fundadores",
+                          help="directorio privado fuera del proyecto")
+    founders.add_argument("--tokens-diarios", type=int, help="límite diario ficticio al crear el fondo")
+    commands.add_parser("participar", help="ensayar el recorrido del kit por REST y MCP sin proveedores")
+    commands.add_parser("revisar", help="seguir el recálculo y una objeción decisiva sin abrir puertos")
+    demo = commands.add_parser("demo", help="abrir ejemplos locales desechables")
+    demo.add_argument("--puerto", type=int, default=8765, help="puerto local, por defecto 8765")
+    demo.add_argument("--participacion", action="store_true",
+                      help="añadir dos proyectos con comprobantes y relevos de agentes de ensayo")
+    demo.add_argument("--revision", action="store_true", help="añadir el recálculo de P30 y el debate de P31")
+    commands.add_parser("detener", help="detener el ensayo conservando la base")
+    commands.add_parser("probar", help="ejecutar pruebas locales y validar fichas")
+    args = parser.parse_args()
+
+    if args.command == "preparar" and args.instalar:
+        try:
+            install()
+        except (OSError, subprocess.SubprocessError, RuntimeError) as exc:
+            print(f"Instalación pendiente · {exc}", file=sys.stderr)
+            return 1
+    if (PYTHON.is_file() and not VENV.is_symlink() and (VENV / "pyvenv.cfg").is_file()
+            and Path(sys.prefix) != VENV):
+        os.execv(PYTHON, [str(PYTHON), "-B", str(ROOT / "piloto"), *[a for a in sys.argv[1:] if a != "--instalar"]])
+    if args.command == "tablero":
+        detail = ["--detalle"] if args.detalle else []
+        return run_python(BOARD, "ver", *detail)
+    if args.command == "fundadores":
+        from servidor.agentes.piloto_fundadores import main as founders_main
+        return founders_main(args)
+    if args.command == "participar":
+        from pruebas.participacion_case import main as participate
+        participate()
+        return 0
+    if args.command == "revisar":
+        from pruebas.revision_case import main as review
+        review()
+        return 0
+    if args.command == "demo":
+        from pruebas.demo import run
+        run(args.puerto, participation=args.participacion, review=args.revision)
+        return 0
+    if args.command in ("iniciar", "detener"):
+        from herramientas.entorno import gestionar
+        if args.command == "iniciar":
+            check_environment()
+        gestionar(args.command == "iniciar")
+        return 0
+    if args.command == "preparar":
+        print("Generación de fichas ausentes", flush=True)
+        result = run_python(BOARD, "generar")
+        if not result:
+            try:
+                check_environment()
+                from herramientas.postgresql import Cluster
+                Cluster().prepare()
+                print("Clúster privado preparado")
+            except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as exc:
+                print(f"Preparación pendiente · {exc}", file=sys.stderr)
+                result = 1
+    else:
+        result = tests()
+    print("Validación de fichas", flush=True)
+    validation = run_python(BOARD, "validar")
+    return result or validation
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as exc:
+        print(f"Ensayo local · {exc}", file=sys.stderr)
+        sys.exit(1)

@@ -1,0 +1,148 @@
+{% load i18n %}
+<section id="mapa" aria-label="{% translate 'Mapa de dependencias' %}">
+  <div class="map-row">
+    <nav class="map-route" aria-label="{% translate 'Ruta desde la raíz' %}">
+      {% for key in route %}
+        {% if not forloop.last %}<a href="{% querystring focus_query pregunta=key %}#mapa">{{ key }}</a><span aria-hidden="true">/</span>
+        {% else %}<a class="tag" href="#ficha">{{ key }} ↓</a>{% endif %}
+      {% endfor %}
+    </nav>
+    <span class="hint">{% if history %}{% translate 'Historial' %} · #{{ cut }}{% else %}{% translate 'Actual' %}{% endif %}</span>
+  </div>
+  {% if filtered %}
+    <div class="matches hint">
+      {% if diagram.first %}
+        {% translate 'La pregunta seleccionada queda fuera del filtro.' %}
+        <a href="{% querystring focus_query pregunta=diagram.first %}#mapa">{% translate 'Primer resultado' %} · {{ diagram.first }} →</a>
+      {% endif %}
+      {% if total_matches %}
+        <a href="{% querystring query vista='lista' %}#explorar">{% translate 'Ver todas las coincidencias' %} →</a>
+      {% else %}
+        {% translate 'No hay preguntas con estos filtros.' %}
+        <a href="{% querystring unfiltered %}#mapa">{% translate 'Quitar filtros' %}</a>
+      {% endif %}
+    </div>
+  {% endif %}
+  {% if diagram.dependencies %}
+    <nav class="map-index" aria-label="{% translate 'Dependencias' %}">
+      <strong>{% translate 'Dependencias' %}</strong>
+      {% for dep in diagram.dependencies %}
+        <a href="{% querystring focus_query pregunta=dep.key %}#mapa">
+          <b>{{ dep.key }}</b>{% if dep.uses > 1 %} · {% translate 'Compartida' %}{% endif %} ·
+          {% blocktranslate with waiting=dep.waiting uses=dep.uses %}{{ waiting }} de {{ uses }} en espera{% endblocktranslate %}
+        </a>
+      {% endfor %}
+    </nav>
+  {% endif %}
+  {% if diagram.paths %}
+    <details class="map-paths">
+      <summary>{% blocktranslate with question=selected.question_id %}Rutas y bloqueos de {{ question }}{% endblocktranslate %}</summary>
+      <dl>
+        {% for group in diagram.paths %}
+          <div>
+            <dt>{{ selected.question_id }} · {% translate group.label %}</dt>
+            {% for link in group.cards %}{% with item=link.item %}
+              <dd>
+                <a href="{% querystring focus_query pregunta=item.question_id %}#mapa">{{ link.route|join:" / " }}</a>
+                {% if link.secondary %}<span>{{ selected.question_id }} · {% translate link.secondary %} {{ item.question_id }}</span>{% endif %}
+                {% if link.edge == 'available' %}<span>{% translate 'Requisito disponible' %}</span>
+                {% elif group.field == 'needs' %}<span class="map-wait">{% translate 'Requisito pendiente' %}</span>{% endif %}
+                {% if group.field == 'affected' and item.missing %}
+                  <span class="map-wait">{% translate 'Espera a' %} {{ item.missing|join:", " }}</span>
+                {% endif %}
+              </dd>
+            {% endwith %}{% endfor %}
+          </div>
+        {% endfor %}
+      </dl>
+    </details>
+  {% endif %}
+  <div class="map-row">
+    <div class="inline scale" role="group" aria-label="{% translate 'Zoom del mapa' %}">
+      {% for level,label in diagram.levels %}
+        <a href="{% querystring query zoom=level %}#mapa" {% if zoom == level %}aria-current="true"{% endif %}>{% translate label %}</a>
+      {% endfor %}
+    </div>
+    <div class="map-controls" hidden>
+      <button type="button" data-step="-1" aria-label="{% translate 'Alejar' %}">−</button>
+      <output aria-live="polite">100 %</output>
+      <button type="button" data-step="1" aria-label="{% translate 'Acercar' %}">+</button>
+      <button type="button" data-step="0">{% translate 'Centrar' %}</button>
+    </div>
+  </div>
+  <div class="map" tabindex="0" role="region" aria-label="{% translate 'Mapa de dependencias' %}"
+       aria-describedby="map-guide" data-level="{{ zoom }}">
+    <div class="map-plane">
+      <svg aria-hidden="true" focusable="false"></svg>
+      {% for column in diagram.columns %}
+        <div class="map-column">
+          {% for group in column %}
+          <section class="cluster" data-group="{{ group.field }}" aria-labelledby="map-{{ group.field }}">
+            <h3 class="eyebrow" id="map-{{ group.field }}">{% translate group.label %}{% if group.cards|length > 1 %} · {{ group.cards|length }}{% endif %}</h3>
+            {% for card in group.cards %}{% with item=card.item %}
+              <a class="node wrap" data-key="{{ item.question_id }}" data-edge="{{ card.edge }}"
+                 {% if selected.question_id == item.question_id %}aria-current="true"{% endif %}
+                 href="{% if group.field == 'focus' and zoom != 'proyecto' %}#ficha{% else %}{% querystring focus_query pregunta=item.question_id %}#mapa{% endif %}">
+                <span class="inline">
+                  <span class="code">{{ item.question_id }}</span>
+                  {% include 'portal/estado_pregunta.html' with show_review=True %}
+                  {% if card.context %}<small>{% translate 'Contexto' %}</small>{% endif %}
+                  {% if item.requests and item.children and not item.calls %}<small class="map-help">{{ item.requests|join:", " }}</small>{% endif %}
+                </span>
+                {% if zoom != 'proyecto' or group.field == 'focus' %}
+                  <strong{% if not item.translation %} lang="{{ item.original_language|default:'es' }}"{% endif %}>{{ item.translation|default:item.text|truncatechars:130 }}</strong>
+                  {% if item.translation %}<small>{% include 'portal/idioma.html' with language=item.original_language %}</small>{% endif %}
+                {% endif %}
+                {% if zoom == 'proyecto' or zoom == 'ramas' %}
+                  {% if item.children %}<small>{% translate 'Subpreguntas' %} · {{ item.children|length }}{% if item.total %} · {% blocktranslate with solved=item.solved total=item.total %}{{ solved }}/{{ total }} atómicas resueltas{% endblocktranslate %}{% endif %}</small>{% endif %}
+                {% else %}
+                  {% if item.atomic %}<small>{% translate 'Atómica' %}</small>{% endif %}
+                  {% if item.needs %}<small>{% translate 'Necesita' %} {{ item.needs|join:", " }}</small>{% endif %}
+                {% endif %}
+                {% if card.on_route %}<small class="map-trail">{% translate 'Ruta a' %} {{ selected.question_id }}</small>{% endif %}
+                {% if item.calls %}
+                  <small class="map-help">{% translate 'Ayuda humana' %} · {% for call in item.calls %}{{ call.data.request_id }}{% if not forloop.last %}, {% endif %}{% endfor %}</small>
+                {% endif %}
+                {% if card.secondary %}<small>{{ diagram.focus }} · {% translate card.secondary %} {{ item.question_id }}</small>{% endif %}
+                {% if group.field == 'needs' or group.field == 'affected' %}
+                  {% if item.parents %}<small>{% translate 'Forma parte de' %} {{ item.parents|join:", " }}</small>{% endif %}
+                  {% if card.edge == 'available' %}<small>{% translate 'Requisito disponible' %}</small>{% endif %}
+                {% endif %}
+                {% if item.affected and group.field != 'needs' %}<small class="map-uses">{% translate 'La utilizan' %} {{ item.affected|join:", " }}</small>{% endif %}
+                {% if item.missing %}<small class="map-wait">{% translate 'Espera a' %} {{ item.missing|join:", " }}</small>{% endif %}
+                {% if zoom == 'detalle' %}
+                  {% if item.general_objective %}
+                    {% translate item.general_objective context "objetivo del ensayo" as objective %}
+                    <small>{{ objective|truncatechars:180 }}</small>
+                  {% endif %}
+                  {% if card.criteria %}<small>{% translate 'Criterios de cierre' %} · {{ card.criteria|join:" · "|truncatechars:180 }}</small>{% endif %}
+                {% endif %}
+              </a>
+            {% endwith %}{% endfor %}
+          </section>
+          {% endfor %}
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="map-row map-caption hint">
+    <div class="map-key">
+      <span>{% translate 'Rama' %}</span>
+      <span>{% translate 'Requisito pendiente' %}</span>
+      <span>{% translate 'Requisito disponible' %}</span>
+    </div>
+    <a href="#ficha">{% translate 'Ficha' %} · {{ selected.question_id }} ↓</a>
+  </div>
+  {% if zoom == 'detalle' %}
+    <nav class="matches" aria-label="{{ selected.question_id }}">
+      <strong>{{ selected.question_id }}</strong>
+      {% include "portal/explorar.html#request-links" %}
+      <a href="#canal">{% translate 'Ver canal' %} (<span id="total-canal">{{ channel|length }}</span>)</a>
+      {% if round %}<a href="#debate">{% translate 'Ver debate' %}</a>{% endif %}
+    </nav>
+  {% endif %}
+  <p class="hint" id="map-guide">{% translate 'Usa las flechas para desplazarte y Tab para recorrer las preguntas.' %}
+    <span hidden>{% translate 'También puedes arrastrar el mapa, usar + y − para cambiar la escala y pulsar Inicio para centrar.' %}</span>
+  </p>
+</section>
+<script>{% include "portal/explorar.js" %}</script>

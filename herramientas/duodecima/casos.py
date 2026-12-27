@@ -1,0 +1,15 @@
+CASOS = {
+    "N01": ("pruebas.test_kit_entrada",),
+    "N02": ("pruebas.test_criterios_ronda",),
+    "N03": ("pruebas.test_portal.PortalTests.test_channels",),
+    "N04": ("pruebas.test_avisos",),
+    "N05": ("pruebas.test_kit_limites.LimitTests",),
+    "N06": ("pruebas.test_portal.PortalTests.test_tree_restart",
+            "pruebas.test_portal.PortalTests.test_tree_merge_restart"),
+    "N07": ("pruebas.test_envios",),
+    "N08": ("pruebas.test_catalogo_fundadores",),
+    "N09": ("pruebas.test_propuestas",),
+    "N10": ("pruebas.test_desacuerdo",),
+    "N11": ("pruebas.test_intercambio.ForeignAcknowledgementTests",),
+    "N12": ("pruebas.test_portal.PortalTests.test_branch_move_restart",),
+}

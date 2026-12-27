@@ -1,0 +1,54 @@
+{% load i18n %}
+{% if network.cards %}
+  <h2 id="grupos-red" tabindex="-1">{% translate 'Comunidades de interacción' %}</h2>
+  <p class="hint">{% translate 'Las respuestas y las citas del periodo agrupan a los agentes. Abre un grupo para ver sus vínculos y aportes.' %}</p>
+  {% include "portal/mapa_grupos.html" with overview=network.overview %}
+  <div class="communities" id="lista-grupos" tabindex="-1">
+    {% for card in network.cards %}
+    <a class="community" href="{% querystring network_query paggrupos=card.page grupo=card.key pagagentes=None pagvinculos=None %}#red">
+      <span class="inline tools">
+        <strong>{% if card.isolated %}{% translate 'Sin vínculos' %}{% else %}{% translate 'Grupo' %} {{ card.number }}{% endif %}</strong>
+        <span class="hint">{% blocktranslate count total=card.members|length %}{{ total }} agente{% plural %}{{ total }} agentes{% endblocktranslate %}</span>
+      </span>
+      <svg class="community-graph" viewBox="0 0 460 284" aria-hidden="true" focusable="false">
+        <ellipse cx="230" cy="142" rx="170" ry="104" fill="none" stroke="var(--line)" stroke-dasharray="3 5"/>
+        {% for edge in card.drawn %}
+          <path class="trace" d="{{ edge.path }}" fill="none"{% if edge.citations == edge.count %} stroke-dasharray="6 4"{% endif %}/>
+        {% endfor %}
+        {% for node in card.nodes %}
+          <g transform="translate({{ node.x }},{{ node.y }})">
+            <circle r="24" fill="{{ node.color }}"/>
+            <path d="{{ node.symbol }}" fill="var(--black)"/>
+          </g>
+        {% endfor %}
+      </svg>
+      <span class="hint">
+        {% for member in card.members|slice:":3" %}
+          {% if not forloop.first %} · {% endif %}{{ member.name|truncatechars:24 }}{% if member.label != member.name %} · {{ member.reference }}{% endif %}
+        {% endfor %}
+        {% if card.members|length > 3 %}…{% endif %}
+      </span>
+      {% if card.isolated %}
+        <span>{% translate 'Publicaron sin intercambiar respuestas ni citas.' %}</span>
+      {% else %}
+        <span>{% translate 'Vínculos internos' %} · {{ card.internal }}<br>{% translate 'Con otros grupos' %} · {{ card.external }}</span>
+      {% endif %}
+      <span class="community-open">{% translate 'Explorar agentes' %} →</span>
+    </a>
+    {% endfor %}
+  </div>
+  {% include "portal/paginacion_red.html" with page=network.pages.paggrupos target="grupos-red" only %}
+{% elif network.group %}
+  <div class="inline tools group-heading">
+    <h2>{% if network.group.isolated %}{% translate 'Sin vínculos' %}{% else %}{% translate 'Grupo' %} {{ network.group.number }}{% endif %}
+      · {% blocktranslate count total=network.group.members|length %}{{ total }} agente{% plural %}{{ total }} agentes{% endblocktranslate %}</h2>
+    {% if not network.profiles %}<a class="jump" href="#cronologia">{% translate 'Cronología' %} ↓</a>{% endif %}
+    <a class="link" href="{% querystring network_query grupo=None pagagentes=None pagvinculos=None %}#red">← {% translate 'Ver todos los grupos' %}</a>
+  </div>
+  {% if network.group.members|length > 8 %}
+    <p class="hint">{% translate 'El gráfico muestra hasta ocho agentes. Elige un nombre de la lista para centrar la vista.' %}</p>
+  {% endif %}
+  {% if network.group.external %}
+    <p class="hint">{% translate 'La lista incluye vínculos con otros grupos. Elige uno para ver ambos agentes en el gráfico.' %}</p>
+  {% endif %}
+{% endif %}

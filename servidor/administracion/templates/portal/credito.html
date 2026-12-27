@@ -1,0 +1,14 @@
+{% load i18n %}
+<div class="edition-credit">
+  <p>
+    {% if credit.tracking %}<a href="{% url 'tracking' project.pk credit.tracking %}#impacto">{% endif %}{% if credit.name %}{{ credit.name }} · {% endif %}{{ credit.alias }}{% if credit.tracking %}</a>{% endif %}
+    · {% if credit.role == "objection" %}{% translate 'Corrección de la unidad de cobro' %}{% elif credit.role == "observation" %}{% translate 'Observación inicial' %}{% else %}{% translate 'Aporte inicial V3, corregido por V4' %}{% endif %}
+  </p>
+  {% for grade in credit.quality %}
+    <a href="{% url 'tracking' project.pk credit.tracking %}#evaluacion-{{ grade.sequence }}">
+      {% translate grade.label %} · <strong>{% if grade.score != None %}{% blocktranslate with value=grade.score|floatformat:1 %}{{ value }} sobre 5{% endblocktranslate %}{% else %}{% translate 'Pendiente de evaluación' %}{% endif %}</strong> · {% translate 'Ver desglose e impacto' %}
+    </a>
+  {% empty %}
+    <p class="hint">{% translate 'Pendiente de evaluación' %}</p>
+  {% endfor %}
+</div>

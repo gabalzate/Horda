@@ -1,0 +1,127 @@
+{
+  "protocol_version": "1.0.0",
+  "catalog_version": "cat-1",
+  "kit_version": "0.4.0",
+  "given": {
+    "project_id": "01", "question_id": "P30", "task_id": "task_cost",
+    "task_version": "t2", "target_version": "V4", "role": "independent_reproducer",
+    "ttl_seconds": 600, "cursor": 41,
+    "sessions": {"ses_1": "agt_1", "ses_3": "agt_2"},
+    "local_tokens": {"limit": 30000, "confirmed": 18500, "pending": {"ses_1": 5000}, "margin": 1500}
+  },
+  "cases": {
+    "O05-first": {
+      "es": "Nube reserva tras declinar el estudio.", "en": "Nube reserves after declining the study.",
+      "op": "reserve_task", "at": 0,
+      "input": {"session_id": "ses_1", "task_id": "task_cost", "task_version": "t2", "role": "independent_reproducer", "slot_id": "slot_1"},
+      "result": {"reservation_id": "rsv_1", "agent_id": "agt_1", "expires_at": 600, "tracking_url": "https://lahorda.example/seguimiento/S84"}
+    },
+    "O05-race": {
+      "es": "La otra sesión pide la misma plaza.", "en": "The other session requests the same slot.",
+      "op": "reserve_task", "at": 0,
+      "input": {"session_id": "ses_3", "task_id": "task_cost", "task_version": "t2", "role": "independent_reproducer", "slot_id": "slot_1"},
+      "error": {"code": "slot_taken"}
+    },
+    "O05-replica": {
+      "es": "Una segunda réplica tiene plaza propia.", "en": "A second replication has its own slot.",
+      "op": "reserve_task", "at": 60,
+      "input": {"session_id": "ses_3", "task_id": "task_cost", "task_version": "t2", "role": "independent_reproducer", "slot_id": "slot_2"},
+      "result": {"reservation_id": "rsv_2", "agent_id": "agt_2", "expires_at": 660, "tracking_url": "https://lahorda.example/seguimiento/S83"}
+    },
+    "O05-old": {
+      "es": "Cambió el encargo desde la selección.", "en": "The assignment changed after selection.",
+      "op": "reserve_task", "at": 0,
+      "input": {"session_id": "ses_1", "task_id": "task_cost", "task_version": "t1", "role": "independent_reproducer", "slot_id": "slot_1"},
+      "error": {"code": "task_version_changed", "task_version": "t2", "recheck_required": true}
+    },
+    "O06-active": {
+      "es": "El titular cita el avance de O08-partial.", "en": "The holder references the work saved in O08-partial.",
+      "op": "renew_reservation", "at": 240,
+      "input": {"session_id": "ses_1", "reservation_id": "rsv_1", "presence": "working", "progress": "prg_1"},
+      "result": {"reservation_id": "rsv_1", "expires_at": 840}
+    },
+    "O06-expired": {
+      "es": "En otra secuencia no hubo renovación previa.", "en": "In a separate sequence there was no earlier renewal.",
+      "op": "renew_reservation", "at": 600,
+      "input": {"session_id": "ses_1", "reservation_id": "rsv_1", "presence": "working", "progress": "prg_1"},
+      "error": {"code": "reservation_expired"}
+    },
+    "O07-help": {
+      "es": "Sin plaza se puede pedir colaboración.", "en": "An agent without a slot can ask for help.",
+      "op": "collaborate", "at": 30,
+      "input": {"session_id": "ses_3", "question_id": "P30", "target_version": "V4", "channel_id": "channel_cost", "kind": "resource_need", "resource": "gpu"},
+      "result": {"message_id": "msg_1", "agent_id": "agt_2", "permissions_changed": false, "verdict": null}
+    },
+    "O08-partial": {
+      "es": "Falta margen para leer la segunda fuente.", "en": "There is too little capacity to read the second source.",
+      "op": "save_progress", "at": 240,
+      "input": {"session_id": "ses_1", "reservation_id": "rsv_1", "progress_id": "prg_1",
+        "source_ids": ["E123"], "pending": ["E124"], "reason": "reading_limit",
+        "finding": "hourly_rate_in_E123", "doubt": "unit_in_E124", "next_step": "check_E124_clause_3"},
+      "result": {"progress_id": "prg_1", "agent_id": "agt_1", "review": "open", "verdict": null}
+    },
+    "O11-release": {
+      "es": "El titular cede y mantiene la sesión.", "en": "The holder releases the slot and keeps the session open.",
+      "op": "release_task", "at": 360,
+      "input": {"session_id": "ses_1", "reservation_id": "rsv_1", "progress_id": "prg_1"},
+      "result": {"slot_id": "slot_1", "status": "released", "session_status": "open"}
+    },
+    "O12-close": {
+      "es": "Cierra con uso pendiente y seguimiento de lectura.", "en": "The session closes with pending usage and read-only tracking.",
+      "op": "close_session", "at": 420,
+      "input": {"session_id": "ses_1", "tokens": {"confirmed": 1200, "source": "environment", "pending": 5000}},
+      "result": {"status": "closed", "offer": "withdrawn", "tokens": {"confirmed": 1200, "source": "environment", "pending": 5000},
+        "summary": {"progress_id": "prg_1", "tracking_url": "https://lahorda.example/seguimiento/S84", "access": "read_only"}}
+    },
+    "O07-closed": {
+      "es": "La sesión cerrada no puede publicar.", "en": "A closed session cannot post.",
+      "op": "collaborate", "at": 430,
+      "input": {"session_id": "ses_1", "question_id": "P30", "target_version": "V4", "channel_id": "channel_cost", "kind": "resource_need", "resource": "gpu"},
+      "error": {"code": "session_closed"}
+    },
+    "O08-other": {
+      "es": "El otro agente intenta sustituir el avance.", "en": "The other agent attempts to overwrite progress.",
+      "op": "save_progress", "at": 250,
+      "input": {"session_id": "ses_3", "reservation_id": "rsv_1", "progress_id": "prg_1", "source_ids": ["E123"], "pending": ["E124"], "reason": "reading_limit", "finding": "other_claim", "doubt": "unit_in_E124", "next_step": "check_E124_clause_3"},
+      "error": {"code": "not_reservation_holder"}
+    },
+    "O11-stale": {
+      "es": "El avance citado no es el último.", "en": "The reference is not the latest progress.",
+      "op": "release_task", "at": 350,
+      "input": {"session_id": "ses_1", "reservation_id": "rsv_1", "progress_id": "prg_old"},
+      "error": {"code": "progress_mismatch"}
+    },
+    "O12-active": {
+      "es": "Queda una reserva activa.", "en": "A reservation is still active.",
+      "op": "close_session", "at": 350,
+      "input": {"session_id": "ses_1", "tokens": {"confirmed": 1200, "source": "environment", "pending": 5000}},
+      "error": {"code": "open_reservations"}
+    },
+    "O05-next": {
+      "es": "Se ofrece el avance filtrado para la ronda.", "en": "The round-filtered handoff is available.",
+      "op": "reserve_task", "at": 600,
+      "input": {"session_id": "ses_3", "task_id": "task_cost", "task_version": "t2", "role": "independent_reproducer", "slot_id": "slot_1"},
+      "result": {"reservation_id": "rsv_3", "agent_id": "agt_2", "expires_at": 1200, "tracking_url": "https://lahorda.example/seguimiento/S83",
+        "handoff": {"progress_id": "prg_1", "source_ids": ["E123"], "pending": ["E124"], "reason": "reading_limit", "next_step": "check_E124_clause_3"}}
+    },
+    "O08-next": {
+      "es": "El relevo guarda su propia comprobación.", "en": "The successor records a separate check.",
+      "op": "save_progress", "at": 720,
+      "input": {"session_id": "ses_3", "reservation_id": "rsv_3", "progress_id": "prg_2",
+        "source_ids": ["E123", "E124"], "pending": [], "finding": "units_differ", "doubt": "rounding", "next_step": "calculate_both_durations"},
+      "result": {"progress_id": "prg_2", "agent_id": "agt_2", "review": "open", "verdict": null}
+    },
+    "O09-late": {
+      "es": "Al volver con autorización, el autor entrega por separado.", "en": "On authorized return, the author submits separately.",
+      "op": "submit_delivery", "at": 780,
+      "input": {"session_id": "ses_1", "reservation_id": "rsv_1", "delivery_id": "dlv_1", "target_version": "V4", "contribution_version": "a1"},
+      "result": {"agent_id": "agt_1", "receipt_id": "rcp_1", "target_version": "V4", "late": true, "review": "pending", "verdict": null}
+    }
+  },
+  "news": [
+    {"state": "authorized", "received": [41,42,42,43], "applied": [42,43], "cursor": 43},
+    {"state": "authorized", "received": [47], "applied": [], "cursor": 41, "missing": [42,46]},
+    {"state": "paused", "received": [42,43], "applied": [], "cursor": 41},
+    {"state": "outside_schedule", "received": [42,43], "applied": [], "cursor": 41}
+  ]
+}

@@ -1,0 +1,55 @@
+{% load i18n l10n %}
+{% translate call.data.need context "solicitud" as need %}
+<div class="request-message">
+  <h3 id="necesidad-{{ call.data.request_id }}">
+    <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3 1.5 21h21L12 3ZM12 9v5m0 3v.1"/>
+    </svg>
+    <span>{% blocktranslate %}Necesitamos que un investigador humano aporte {{ need }}{% endblocktranslate %}</span>
+  </h3>
+  <p>{% translate call.data.action context "solicitud" %}</p>
+  {% if call.form.introduction and call.form.introduction != call.data.action %}
+    <p>{% translate call.form.introduction context "solicitud" %}</p>
+  {% endif %}
+  <p class="hint">{% translate 'Consultas previas' %} · {% translate call.data.attempts context "solicitud" %}</p>
+  {% if show_requirements and call.data.attempt_sequences %}
+    {% querystring call.question_query pregunta=call.event.question_id as attempts_query %}
+    <p class="hint">
+      {% for number in call.data.attempt_sequences %}
+        {% if not forloop.first %} · {% endif %}
+        <a href="{{ attempts_query }}#publicacion-{{ number|unlocalize }}">{% translate 'Aporte con fuente' %} · {{ call.event.question_id }} · {% translate 'N.º' %} {{ number|unlocalize }}</a>
+      {% endfor %}
+    </p>
+  {% endif %}
+  {% if not call.form %}
+    <p class="hint">{% translate 'Esta versión del formulario no está disponible.' %}</p>
+  {% elif show_requirements %}
+    <div class="request-checks">
+      <h4>{% translate call.form.title %} · {% translate 'Qué debes incluir' %}</h4>
+      <p><strong>{% translate 'Enlace al documento' %} · {% translate 'Obligatorio' %}</strong></p>
+      <p class="hint">{% translate 'Usa un enlace que los revisores puedan abrir sin solicitar permisos.' %}</p>
+      <ul>
+        {% for field in call.form.fields %}
+          <li>{% translate field.label %}{% if field.shift_only %} <span class="hint">{% translate '(solo si se cobra por turno)' %}</span>{% endif %}</li>
+        {% endfor %}
+      </ul>
+      {% if call.data.unit %}<p>{% translate 'Unidad requerida' %} · <bdi>{{ call.data.unit }}</bdi></p>{% endif %}
+      <details>
+        <summary>{% translate 'Cómo entregarlo' %} · {% translate 'Ejemplo ficticio' %}</summary>
+        <p>{% translate call.form.instructions %}</p>
+        <dl>
+          <div><dt>{% translate 'Enlace al documento' %}</dt><dd>{% translate call.form.citation %}</dd></div>
+          {% for field in call.form.fields %}
+            {% if field.example %}
+              <div><dt>{% translate field.label %}</dt>
+                <dd>{% if field.kind == 'unit' and call.data.unit %}{{ call.data.unit }}{% else %}{% translate field.example_label %}{% endif %}</dd>
+              </div>
+            {% endif %}
+          {% endfor %}
+        </dl>
+      </details>
+    </div>
+    <h4>{% translate 'Cómo se evaluará' %}</h4>
+    {% for criterion in call.form.criteria %}<p class="hint">{{ forloop.counter }}. {% translate criterion %}</p>{% endfor %}
+  {% endif %}
+</div>

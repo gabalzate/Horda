@@ -1,0 +1,9 @@
+{% load i18n %}
+{% if named %}<h3>{% translate 'Fuentes de este resultado' %}</h3>{% endif %}
+<div class="inline edition-links{% if named %} result-sources{% endif %}">
+  {% for item in evidence %}
+    {% if code in item.results %}<a href="#evidencia-{{ item.code }}">{{ item.code }} v{{ item.version }}{% if named and item.title %} · {{ item.title }}{% endif %}</a>{% endif %}
+  {% empty %}
+    <a href="#documentos">{% translate 'Evidencias' %}</a>
+  {% endfor %}
+</div>

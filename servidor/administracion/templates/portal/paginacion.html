@@ -1,0 +1,16 @@
+{% load i18n %}
+<nav class="pages" aria-label="{% translate 'Páginas de preguntas' %}">
+  <div>
+    <strong>{% blocktranslate with start=page.first end=page.last total=page.count %}{{ start }}–{{ end }} de {{ total }}{% endblocktranslate %}</strong>
+    <span class="hint"> · {% blocktranslate with current=page.current pages=page.pages %}Página {{ current }} de {{ pages }}{% endblocktranslate %}</span>
+  </div>
+  <div class="inline">
+    {% if page.focus %}
+      <a href="{{ selection_page }}#fila">
+        {% blocktranslate with code=selected.question_id number=page.focus %}Ver {{ code }} en la página {{ number }}{% endblocktranslate %}
+      </a>
+    {% endif %}
+    {% if page.before %}<a rel="prev" href="{% querystring query pagina=page.before %}#resultados">← {% translate 'Anterior' %}</a>{% endif %}
+    {% if page.after %}<a rel="next" href="{% querystring query pagina=page.after %}#resultados">{% translate 'Siguiente' %} →</a>{% endif %}
+  </div>
+</nav>

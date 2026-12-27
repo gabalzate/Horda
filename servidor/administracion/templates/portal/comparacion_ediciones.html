@@ -1,0 +1,68 @@
+{% load i18n %}
+<section class="box cost-comparison" id="comparacion" aria-labelledby="cost-title">
+  <p class="eyebrow">{% translate 'Comparación de ofertas' %}</p>
+  <h2 id="cost-title">{% translate 'Una reserva de cuatro horas.' %}</h2>
+  {% if change %}
+    {% if phase == 'keep' %}{% translate 'Otro periodo' as rate_label %}
+    {% elif revised %}{% translate 'Edición 1.1' as rate_label %}
+    {% else %}{% translate 'Cálculo en revisión' as rate_label %}{% endif %}
+  {% endif %}
+  {% if comparing %}
+  <div class="offer-change" id="cambio-oferta">
+    <strong>{% translate 'Cambia la oferta más económica' %} · {{ original.choice }} → {{ change.choice }}</strong>
+    <p>{% blocktranslate with before=original.choice after=change.choice old=original_saving new=change_saving %}Antes, {{ before }} costaba {{ old }} EUR menos. Ahora, {{ after }} costaría {{ new }} EUR menos.{% endblocktranslate %}</p>
+    <p>{% translate 'E125 cambia el precio de B. Se conserva el cobro por turno de E124.' %}</p>
+    <a href="#resultado-P31">{% translate 'Resultado provisional' %} · P31</a>
+  </div>
+  {% endif %}
+  <table aria-labelledby="cost-title"{% if comparing %} aria-describedby="cambio-oferta"{% elif revised or phase == 'keep' or phase == 'review' or phase == 'reopen' %} aria-describedby="aviso-tarifa"{% endif %}
+         {% if change and phase == 'keep' %}class="other-period"{% elif change and not revised %}class="alternative-price"{% endif %}>
+    <thead>
+      <tr>
+        <th scope="col">{% translate 'Oferta' %}</th>
+        <th scope="col">{% if comparing %}{% translate 'Edición anterior' %}{% else %}{% translate 'Edición citada' %}{% endif %}<small>1.0</small></th>
+        {% if change %}
+        <th scope="col">{{ rate_label }}<small>E125</small></th>
+        {% endif %}
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <th scope="row">A <small>{{ hourly_a }} EUR/h</small></th>
+        <td>{{ original.a }} EUR</td>
+        {% if change %}<td>{{ change.a }} EUR</td>{% endif %}
+      </tr>
+      <tr>
+        <th scope="row">B <small>{% translate 'Turno completo' %}</small></th>
+        <td>{{ original.b }} EUR</td>
+        {% if change %}<td>{{ change.b }} EUR</td>{% endif %}
+      </tr>
+    </tbody>
+    <tfoot>
+      <tr>
+        <th scope="row">{% translate 'Menor coste' %}</th>
+        <td><strong>{{ original.choice }}</strong></td>
+        {% if change %}<td><strong>{{ change.choice }}</strong></td>{% endif %}
+      </tr>
+      <tr>
+        <th scope="row">{% translate 'Ahorro' %}</th>
+        <td>{{ original_saving }} EUR</td>
+        {% if change %}<td>{{ change_saving }} EUR</td>{% endif %}
+      </tr>
+    </tfoot>
+  </table>
+  {% if phase == 'keep' %}<p class="hint">{% translate 'Cada ahorro compara A y B dentro del mismo periodo.' %}</p>{% endif %}
+  <div class="cost-detail">
+    <p>{% translate 'Coste efectivo de B por hora utilizada' %}</p>
+    <p class="hint">{% translate 'Se cobra el turno completo.' %}</p>
+    <p class="inline"><strong>{% translate 'Edición 1.0' %}</strong><span>4 h · {{ original.four_hours }} EUR/h</span><span>2 h · {{ original.two_hours }} EUR/h</span></p>
+    {% if change %}
+    <p class="inline"><strong>E125 · {{ rate_label }}</strong><span>4 h · {{ change.four_hours }} EUR/h</span><span>2 h · {{ change.two_hours }} EUR/h</span></p>
+    {% endif %}
+  </div>
+  {% if comparing %}
+  <a href="{% url 'edition' project.pk revised.previous %}#comparacion">{% translate 'Ver la tabla de la edición 1.0' %}</a>
+  {% else %}
+  <a href="{% url 'project' project.pk %}?pregunta=P31&amp;corte={{ cited }}#ficha">{% translate 'Ver el árbol de la edición citada' %}</a>
+  {% endif %}
+</section>

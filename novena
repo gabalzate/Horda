@@ -1,0 +1,10 @@
+#!/usr/bin/env python3
+"""Entrada independiente para preservar el inventario de la octava jornada."""
+import sys
+
+sys.dont_write_bytecode = True
+
+from herramientas.novena.supervisor import main
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

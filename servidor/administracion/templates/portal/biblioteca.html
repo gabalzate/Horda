@@ -1,0 +1,16 @@
+{% extends "portal/base.html" %}
+{% load i18n %}
+{% block title %}{% translate 'Biblioteca de hallazgos' %}{% endblock %}
+{% block css %}{% include 'portal/hallazgos.css' %}{% endblock %}
+{% block body %}
+<div class="findings wrap stack">
+  <a href="{% url 'project' project.pk %}{% if history %}?corte={{ cut }}{% endif %}"{% if not project.root.translation %} lang="{{ project.root.original_language|default:'es' }}"{% endif %}>← {{ project.root.translation|default:project.root.text }}</a>
+  {% include "portal/original.html" with node=project.root %}
+  <h1>{% translate 'Biblioteca de hallazgos' %}</h1>
+  {% url 'library' project.pk as current_url %}
+  {% include "portal/corte_hallazgo.html" %}
+  {% if findings %}<p class="hint">{% translate 'Cada ficha distingue a quien registró el hallazgo de quien hizo el aporte original. La actividad registrada cuenta lo publicado hasta la fecha indicada. El dictamen independiente se muestra aparte.' %}</p>{% endif %}
+  {% include "portal/hallazgos.html" with library=True %}
+  {% if not findings %}<p class="box">{% translate 'Todavía no hay hallazgos públicos en esta fecha.' %}</p>{% endif %}
+</div>
+{% endblock %}

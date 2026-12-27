@@ -1,0 +1,335 @@
+{% extends "portal/base.html" %}
+{% load i18n l10n tz %}
+{% block title %}{% if en %}Founders{% else %}Fundadores{% endif %}{% endblock %}
+{% block css %}
+{% partialdef fund-grid inline %}
+.fund-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:1rem}
+#inicio-investigacion label{display:block;min-height:44px}
+{% endpartialdef %}
+.fund-grid label,.founders label{display:block}
+.founders .link{padding:.7rem 1rem;min-height:44px;width:fit-content}
+.founders input{min-width:0;max-width:100%}
+.founders code{overflow-wrap:anywhere;font-size:.88rem}
+.founders [role=alert]{border-color:var(--error);color:var(--error)}
+.founders .heading{margin-block:1rem}
+.founders .profile{display:grid;gap:.75rem;align-content:start}
+{% endblock %}
+{% block body %}
+{% localize off %}{% timezone "UTC" %}
+<div class="founders stack wrap">
+  <a href="{% url 'home' %}#recursos">← {% if en %}Administration{% else %}Administración{% endif %}</a>
+  <div>
+    <h1>{% if en %}Founders{% else %}Fundadores{% endif %}</h1>
+    <p>{% if en %}One fund for all projects. Saving or checking connections starts no research.{% else %}Un fondo para todos los proyectos. Guardar o comprobar las conexiones deja cada investigación a la espera de su permiso.{% endif %}</p>
+    <p>{% if en %}<strong>Local simulation</strong> · Real inference is disabled. Real mode needs a separate permission in each project.{% else %}<strong>Ensayo local</strong> · La inferencia real está desactivada. El modo real requiere un permiso aparte en cada proyecto.{% endif %}</p>
+  </div>
+  {% if error %}
+    <div class="box" role="alert">
+      {% if error == 'connect' %}
+        {% if en %}Check the five distinct public fingerprints, the current UTC period and the limits. Individual limits must fit the daily limit. An active period cannot be changed or refilled.{% else %}Revisa las cinco huellas públicas distintas, el periodo vigente en UTC y los topes. Cada tope individual debe caber en el límite diario. Un periodo activo no admite cambios ni recargas.{% endif %}
+      {% elif error == 'estimates' %}
+        {% if en %}Enter whole positive estimates and a margin. Use the original estimates for an existing planning round.{% else %}Indica previsiones y margen enteros positivos. Si ya hay planificación, usa las previsiones originales.{% endif %}
+      {% elif error == 'founders_offline' %}
+        {% if en %}Reconnect at least two profiles in the local runner and check again.{% else %}Reconecta al menos dos perfiles en el ejecutor local y vuelve a comprobar.{% endif %}
+      {% elif error == 'token_limit' or error == 'session_limit' or error == 'cap_not_guaranteed' %}
+        {% if en %}Check free sessions and the token limits for two authors, including the margin.{% else %}Comprueba las sesiones libres y los límites de tokens para dos autores, incluido el margen.{% endif %}
+      {% elif error == 'fund_not_configured' and unverified %}
+        {% if en %}The request was not applied because the fund is not checked. Check availability again.{% else %}La solicitud no se aplicó porque el fondo está sin comprobar. Vuelve a comprobar la disponibilidad.{% endif %}
+      {% elif error == 'fund_not_configured' %}
+        {% if en %}Connect the fund for the current period first.{% else %}Conecta primero el fondo para el periodo vigente.{% endif %}
+      {% else %}
+        {% if en %}The request could not be applied. Check the current P1 version and its previous permission.{% else %}No se pudo aplicar la solicitud. Comprueba la versión vigente de P1 y su permiso anterior.{% endif %}
+      {% endif %}
+    </div>
+  {% endif %}
+  {% if unread %}
+    <p class="box" role="status" data-lectura="fallida">{% if en %}Could not read the fund ledger. Unread data is shown as unchecked, and starting is blocked. Check availability again.{% else %}No se pudo leer el libro del fondo. Los datos sin leer figuran sin comprobar y el inicio está bloqueado. Vuelve a comprobar la disponibilidad.{% endif %}</p>
+  {% endif %}
+  {% if project %}
+    <section class="box stack" aria-labelledby="project">
+      <p class="eyebrow">P1 · V{{ project.root.version }} · #{{ project.pk|slice:":8" }}</p>
+      <h2 id="project">{{ project.root.text }}</h2>
+      {% if grant.execution_id %}
+        <p class="tag">{% if en %}Local permission recorded{% else %}Permiso local registrado{% endif %}</p>
+        <p>{% if en %}Execution{% else %}Ejecución{% endif %} <code>{{ grant.execution_id }}</code></p>
+        <p>{% if en %}Task{% else %}Tarea{% endif %} <code>{{ grant.task_id }}</code> · {{ grant.task_version }}</p>
+      {% elif grant %}
+        <p>{% if en %}This version has no local execution permission yet.{% else %}Esta versión aún no tiene permiso de ejecución local.{% endif %}</p>
+        {% if grant.status == 'authorization_required' %}
+          <a href="#inicio">{% if en %}Review start conditions{% else %}Revisar condiciones de inicio{% endif %} ↓</a>
+        {% else %}
+          <p>{% if en %}Check pauses and the round status in the project panel.{% else %}Revisa las pausas y el estado de la ronda en el panel del proyecto.{% endif %}</p>
+        {% endif %}
+      {% endif %}
+      <a class="link" href="{% url 'project' project.pk %}?vista=red&amp;pregunta=P1">{% if en %}Return to P1{% else %}Volver a P1{% endif %}</a>
+      {% if real %}<a class="link" href="#modo-real">{% if en %}Manage real mode{% else %}Gestionar el modo real{% endif %} ↓</a>{% endif %}
+    </section>
+  {% endif %}
+  <section class="box stack">
+    <h2>{% if en %}Shared fund{% else %}Fondo compartido{% endif %}</h2>
+    {# Un resumen que el libro no corrobora no se muestra como tope ni como saldo del fondo. #}
+    {% if unverified %}
+    <p class="tag trial">{% if en %}Fund not checked{% else %}Fondo sin comprobar{% endif %}</p>
+    {% if contradicted %}<p class="hint" data-resumen="contradictorio">{% if en %}The fund summary does not match the ledger, so its figures are not shown.{% else %}El resumen del fondo no coincide con el libro. Por eso no se muestran sus cifras.{% endif %}</p>{% endif %}
+    {% else %}
+    <p>{% if en %}Up to {{ balance.max_sessions }} concurrent sessions across all projects, one call at a time per session. Maximum of {{ balance.max_credits }} credits per period. No top-ups. Volunteer usage is tracked separately.{% else %}Hasta {{ balance.max_sessions }} sesiones simultáneas entre todos los proyectos, una llamada a la vez por sesión. Máximo de {{ balance.max_credits }} créditos por periodo. Sin recargas. El uso de los voluntarios se mide aparte.{% endif %}</p>
+    {% if balance.status == 'unconfigured' %}
+      <p class="tag trial">{% if en %}Daily limit pending{% else %}Límite diario por definir{% endif %}</p>
+    {% else %}
+      <p>{% if en %}Daily limit{% else %}Límite diario{% endif %} · <strong>{{ balance.daily_founder_tokens }} tokens</strong>
+        {% if end %} · {% if en %}Period ends{% else %}Fin del periodo{% endif %} {{ end|date:"Y-m-d H:i" }} UTC{% endif %}</p>
+      <p>{{ balance.available_tokens }} {% if en %}available{% else %}disponibles{% endif %} · {{ balance.reserved_tokens }} {% if en %}reserved{% else %}reservados{% endif %} · {{ balance.confirmed_tokens }} {% if en %}measured{% else %}medidos{% endif %}</p>
+      {% if balance.status == 'expired' %}<p class="tag trial">{% if en %}Period expired{% else %}Periodo vencido{% endif %}</p>
+      {% elif balance.status == 'suspended' %}<p class="tag trial">{% if en %}Fund suspended{% else %}Fondo suspendido{% endif %}</p>{% endif %}
+    {% endif %}
+    <p class="hint" data-aviso="ensayo">{% if en %}<strong>Local simulation</strong> · Local deposits only. Zero credits for inference. Provider balance unknown. This note does not describe the real-mode fund.{% else %}<strong>Ensayo local</strong> · Solo depósitos locales. Cero créditos para inferencia. Saldo del proveedor desconocido. Este aviso no describe el fondo del modo real.{% endif %}</p>
+    {% endif %}
+  </section>
+  <div class="heading">
+    <h2>{% if unread_profiles %}{% if en %}Connections not checked{% else %}Conexiones sin comprobar{% endif %}{% else %}{{ online }} / 5 {% if en %}connected{% else %}conectados{% endif %}{% endif %}</h2>
+    <a class="link" href="{% if project %}{% url 'project_founders' project.pk %}{% else %}{% url 'founders' %}{% endif %}">{% if en %}Check availability{% else %}Comprobar disponibilidad{% endif %}</a>
+  </div>
+  <p class="hint">{% if en %}Only contacts from the local runner within 90 seconds count. Refreshing does not renew them or verify the model provider.{% else %}Solo cuentan los contactos del ejecutor local en los últimos 90 segundos. Consultar no renueva el contacto ni comprueba al proveedor del modelo.{% endif %}</p>
+  {% if missing_cards %}
+  <p class="box" role="status" data-fichas="incompletas">{% if en %}Some founder profiles are missing. The local fund can only be set up with all five. Check availability again.{% else %}Faltan fichas de fundadores. El fondo local solo se puede configurar con las cinco. Vuelve a comprobar la disponibilidad.{% endif %}</p>
+  {% endif %}
+  {% if editable %}
+  <form method="post" class="stack" id="fund" action="{% if project %}{% url 'project_founders' project.pk %}{% else %}{% url 'founders' %}{% endif %}">
+    {% csrf_token %}
+    <p>{% if en %}Use the public fingerprints of the installed kit. Never enter keys or credentials. Zero blocks use.{% else %}Usa las huellas públicas del kit instalado. Nunca introduzcas claves ni credenciales. El cero bloquea el uso.{% endif %}</p>
+    <div class="fund-grid">
+      <label>{% if en %}Period start{% else %}Inicio del periodo{% endif %} (UTC)<input type="datetime-local" name="period_start" required value="{{ form_values.period_start }}"></label>
+      <label>{% if en %}Period end{% else %}Fin del periodo{% endif %} (UTC)<input type="datetime-local" name="period_end" required value="{{ form_values.period_end }}"></label>
+      <label>{% if en %}Daily shared tokens{% else %}Tokens diarios compartidos{% endif %}<input type="number" min="0" name="daily_tokens" value="{{ form_values.daily_tokens }}" required></label>
+    </div>
+  {% endif %}
+    <div class="fund-grid">
+      {% for item in profiles %}
+        <section class="box profile">
+          <h3>{{ item.name }}</h3>
+          {% if item.model %}<code>{{ item.model }}</code>
+          {% elif en %}Unrecognized model{% else %}Modelo sin identificar{% endif %}
+          {% if item.online %}<span class="tag">{% if en %}Connected{% else %}Conectado{% endif %}</span>
+          {% else %}<span class="tag trial">{% if en %}Offline{% else %}Sin conexión{% endif %}</span>{% endif %}
+          <p class="hint">{% if en %}Last contact{% else %}Último contacto{% endif %} · {% if item.last_seen %}{{ item.last_seen }}{% elif en %}Not verified{% else %}Sin comprobar{% endif %}</p>
+          {% if editable %}
+            <label>{% if en %}Public fingerprint{% else %}Huella pública{% endif %} · {{ item.name }}
+              <input required name="identity_{{ item.name }}" value="{{ item.identity }}" pattern="[0-9a-f]{64}" maxlength="64" autocomplete="off"{% if item.agent_id %} readonly{% endif %}></label>
+            <label>{% if en %}Daily tokens{% else %}Tokens diarios{% endif %} · {{ item.name }}
+              <input required type="number" min="0" name="limit_{{ item.name }}" value="{{ item.individual }}"></label>
+          {% else %}
+            <p>{% if item.limit is None %}{% if en %}Daily limit not checked{% else %}Límite diario sin comprobar{% endif %}{% else %}{{ item.limit }} {% if en %}tokens per day{% else %}tokens al día{% endif %}{% endif %}</p>
+            <details><summary>{% if en %}Public fingerprint{% else %}Huella pública{% endif %}</summary><code>{{ item.agent_id }}</code></details>
+          {% endif %}
+        </section>
+      {% endfor %}
+    </div>
+  {% if editable %}
+    <button class="button" type="submit">{% if en %}Connect fund{% else %}Conectar fondo{% endif %}</button>
+  </form>
+  {% endif %}
+  {% if not project %}
+    <section class="stack"><h2>{% if en %}Check permissions by project{% else %}Comprobar permisos por proyecto{% endif %}</h2>
+      {% for entry in projects %}
+      <p><a href="{% url 'project_founders' entry.pk %}">{{ entry.root.text }} · #{{ entry.pk|slice:":8" }}</a></p>
+      {% empty %}<a href="{% url 'new_project' %}">{% if en %}Create project{% else %}Crear proyecto{% endif %}</a>{% endfor %}
+    </section>
+  {% elif grant.status == 'authorization_required' %}
+    <section class="box stack" id="inicio">
+      <h2>{% if en %}Local start{% else %}Inicio local{% endif %} · P1 · {{ grant.target_version }}</h2>
+      {% if not owner %}
+        <p>{% if en %}Only the project owner can start P1.{% else %}Solo el titular del proyecto puede iniciar P1.{% endif %}</p>
+      {% elif unread %}
+        <p>{% if en %}Starting is blocked until the fund and connections can be read.{% else %}El inicio está bloqueado hasta que se puedan leer el fondo y las conexiones.{% endif %}</p>
+      {% elif unverified %}
+        <p data-fondo="sin-comprobar">{% if en %}The local start is blocked until the fund summary can be checked against the ledger. Check availability again.{% else %}El inicio local está bloqueado hasta poder contrastar el resumen del fondo con el libro. Vuelve a comprobar la disponibilidad.{% endif %}</p>
+      {% elif local_block == 'limit' %}
+        <p data-fondo="no-disponible">{% if en %}The fund is unavailable. Check the period and token limits.{% else %}El fondo no está disponible. Revisa el periodo y los límites de tokens.{% endif %}</p>
+      {% elif local_block %}
+        <p>{% if en %}Connect the fund and at least two kit profiles to start.{% else %}Para iniciar, conecta el fondo y al menos dos perfiles del kit.{% endif %}</p>
+      {% else %}
+        {% partialdef start-form inline %}
+        {% localize off %}
+        <form id="inicio-investigacion" class="stack" method="post" action="{% url 'start_research' project.pk %}">
+          {% csrf_token %}
+          <input type="hidden" name="event_id" value="{{ grant.event_id }}">
+          <input type="hidden" name="target_version" value="{{ grant.target_version }}">
+          <p id="inicio-alcance">
+            {% if grant.previous %}
+              {% if en %}Reuse the existing call and its estimates. Manual planning alone does not start research.{% else %}Se conservarán la convocatoria y sus previsiones. La planificación manual por sí sola no inicia la investigación.{% endif %}
+            {% else %}
+              {% if en %}Authorize one call for proposals. Enter estimates per author for at least two founders.{% else %}Autoriza una convocatoria de propuestas. Indica la previsión por autor para al menos dos fundadores.{% endif %}
+            {% endif %}
+            {% if en %}No model will be called.{% else %}No se llamará a ningún modelo.{% endif %}
+          </p>
+          <div class="fund-grid">
+            <label>{% if en %}Minutes{% else %}Minutos{% endif %}<input type="number" min="1" name="estimated_minutes" value="{% firstof grant.previous.estimated_minutes form_values.estimated_minutes %}" {% if grant.previous %}readonly{% else %}required{% endif %}></label>
+            <label>{% if en %}Estimated tokens{% else %}Tokens previstos{% endif %}<input type="number" min="1" name="estimated_tokens" value="{% firstof grant.previous.estimated_tokens form_values.estimated_tokens %}" {% if grant.previous %}readonly{% else %}required{% endif %}></label>
+            <label>{% if en %}Token margin{% else %}Margen de tokens{% endif %}<input type="number" min="1" name="margin" value="{% firstof grant.previous.margin form_values.margin %}" {% if grant.previous %}readonly{% else %}required{% endif %}></label>
+          </div>
+          <label><input type="checkbox" name="allow_children" value="1"> {% if en %}Extend permission to subquestions within the project limits{% else %}Extender el permiso a las subpreguntas dentro de los límites del proyecto{% endif %}</label>
+          <p>{% if en %}To reach task offers in the automatic trial, allow work on subquestions now. Otherwise the trial stops after splitting P1.{% else %}Para llegar a las ofertas de trabajo del ensayo automático, autoriza ahora las subpreguntas. Si dejas la casilla vacía, el proceso se detendrá después de dividir P1.{% endif %}</p>
+          <button class="button" type="submit" id="iniciar-investigacion" aria-describedby="inicio-alcance">{% if en %}Start research on P1{% else %}Iniciar investigación en P1{% endif %} · {{ grant.target_version }}</button>
+        </form>
+        {% endlocalize %}
+        {% endpartialdef %}
+      {% endif %}
+    </section>
+  {% endif %}
+  {% if project %}
+    <section class="box stack" id="modo-real" aria-labelledby="titulo-modo-real">
+      <h2 id="titulo-modo-real">{% if en %}Real mode · Atlas and Nara{% else %}Modo real · Atlas y Nara{% endif %} · P1 · V{{ project.root.version }}</h2>
+      <p>{% if en %}Separate from the local simulation. Connecting and checking send nothing to the provider. After you authorize, the private runner may call external models within these limits.{% else %}Es independiente del ensayo local. Conectar y comprobar no envía nada al proveedor. Tras tu autorización, el ejecutor privado podrá llamar a modelos externos dentro de estos límites.{% endif %}</p>
+      {% if real_error %}<p class="box" role="alert">{{ real_error }}</p>{% endif %}
+      {% if not owner or not real %}
+        <p>{% if en %}Only the project owner can view and authorize real mode.{% else %}Solo el titular del proyecto puede consultar y autorizar el modo real.{% endif %}</p>
+      {% else %}
+        {% partialdef real-guide inline %}
+        <div id="real-guia" class="stack">
+          <h3>{% if en %}Steps for real mode{% else %}Pasos para el modo real{% endif %}</h3>
+          <ol>
+            {% for step in real.guide %}
+            <li data-paso="{{ step.key }}" data-estado="{{ step.state }}"{% if step.current %} aria-current="step"{% endif %}>
+              <strong>{{ step.title }}</strong> · {% if step.done %}{% if en %}done{% else %}completado{% endif %}{% elif step.current %}{% if en %}next step{% else %}siguiente paso{% endif %}{% else %}{% if en %}pending{% else %}pendiente{% endif %}{% endif %}
+              <p>{{ step.text }}</p>
+              {% if step.sheet %}
+              <details id="real-ficha-fondo">
+                <summary>{% if step.done %}{% if en %}Fund details for reconnecting or reviewing rates{% else %}Ficha del fondo para reconectar o revisar tarifas{% endif %}{% elif en %}How to prepare the fund{% else %}Cómo preparar el fondo{% endif %}</summary>
+                {% if step.done %}<p>{% if en %}To reconnect, use the same values as the current fund. Repeating the connection does not refill the balance.{% else %}Para reconectar, usa los mismos valores del fondo vigente. Repetir la conexión no repone saldo.{% endif %}</p>{% endif %}
+                <p>{% if en %}In the private runner, fill in the <code>fondo</code> argument with values you have verified in your account. There are no defaults.{% else %}En el ejecutor privado, completa el argumento <code>fondo</code> con valores que hayas verificado en tu cuenta. No hay valores por defecto.{% endif %}</p>
+                <ul>
+                  <li><code>period_start</code>, <code>period_end</code> · {% if en %}UTC seconds. The end is exclusive.{% else %}Segundos UTC. El fin es exclusivo.{% endif %}</li>
+                  <li><code>included_micros</code> · {% if en %}Included balance, up to 140 credits per period.{% else %}Saldo incluido, hasta 140 créditos por periodo.{% endif %}</li>
+                  <li><code>included_only=True</code> · {% if en %}No top-ups.{% else %}Sin recargas.{% endif %}</li>
+                  <li><code>daily_tokens</code> · {% if en %}Daily limit shared by all five founders.{% else %}Límite diario compartido entre los cinco fundadores.{% endif %}</li>
+                  <li><code>individual</code> · {% if en %}Daily limits by name, one for Atlas and one for Nara.{% else %}Límites diarios por nombre, uno para Atlas y otro para Nara.{% endif %}</li>
+                  <li><code>versions</code> · {% if en %}Verified rate versions by model, one for each of the two models.{% else %}Versiones verificadas de la tarifa por modelo, una para cada uno de los dos modelos.{% endif %}</li>
+                </ul>
+                <p>{% if en %}All limits must be positive. Each individual limit must fit the shared limit.{% else %}Todos los límites deben ser positivos. Cada límite individual debe caber en el compartido.{% endif %}
+                  {% if step.saving == "save" %}{% if en %}Then save the same values in this project.{% else %}Después guarda los mismos valores en este proyecto.{% endif %}
+                  {% elif step.saving == "retry" %}{% if en %}Check real mode again before editing the project limits.{% else %}Vuelve a comprobar el modo real antes de editar los topes del proyecto.{% endif %}
+                  {% elif step.saving == "defer" %}{% if en %}You can save the same values in this project once the fund is no longer blocked.{% else %}Podrás guardar los mismos valores en este proyecto cuando el fondo deje de estar bloqueado.{% endif %}{% else %}{% if en %}They must match the limits already saved in this project.{% else %}Deben coincidir con los topes ya guardados en este proyecto.{% endif %}{% endif %}</p>
+                <p>{% if en %}Keep the provider key in the private runner. Never enter it in this portal.{% else %}La clave del proveedor se queda en el ejecutor privado. Nunca la introduzcas en este portal.{% endif %}</p>
+                <p>{% if en %}The Connect fund form is only for the local simulation. It creates a fund with zero credits that cannot change during its period.{% else %}El formulario Conectar fondo es solo para el ensayo local. Crea un fondo con cero créditos que no puede cambiar durante su periodo.{% endif %}</p>
+              </details>
+              {% endif %}
+              {% if step.connect %}
+              <details id="real-conexion-privada">
+                <summary>{% if step.key == "fund" %}{% if en %}How to apply the fund details in the private runner{% else %}Cómo aplicar la ficha en el ejecutor privado{% endif %}{% elif en %}How to connect Atlas and Nara{% else %}Cómo conectar a Atlas y Nara{% endif %}</summary>
+                <ol>
+                  <li>{% if en %}In the private runner, call{% else %}En el ejecutor privado, llama a{% endif %} <code>conexion_real.conectado(directory, user=user, servicios=servicios, fondo=fondo)</code>.
+                    <ul>
+                      <li><code>directory</code> · {% if en %}The runner's private directory.{% else %}El directorio privado del ejecutor.{% endif %}</li>
+                      <li><code>user</code> · {% if en %}The account that owns this project.{% else %}La cuenta titular de este proyecto.{% endif %}</li>
+                      <li><code>servicios</code> · {% if en %}The runner's own services.{% else %}Los servicios del propio ejecutor.{% endif %}</li>
+                      <li><code>fondo</code> · {% if en %}The fund details from the first step. Always pass them explicitly.{% else %}La ficha del primer paso. Indícala siempre de forma explícita.{% endif %}</li>
+                    </ul>
+                    {% if en %}This call prepares the fund first and then connects both profiles. It is rejected if a verified reference is missing. Repeating it does not refill the balance.{% else %}Esta llamada prepara primero el fondo y después conecta los dos perfiles. Se rechaza si falta una referencia verificada. Repetirla no repone saldo.{% endif %}</li>
+                  <li>{% if en %}Keep the private runner open, with Atlas and Nara available at the same time. If contact stops, you will need to connect them again.{% else %}Mantén abierto el ejecutor privado, con Atlas y Nara disponibles a la vez. Si se interrumpe el contacto, tendrás que conectarlos de nuevo.{% endif %}</li>
+                  <li>{% if en %}Check their presence with the runner's <code>--comprobar</code> option. It must find exactly Atlas and Nara.{% else %}Comprueba su presencia con la opción <code>--comprobar</code> del ejecutor. Debe encontrar exactamente a Atlas y Nara.{% endif %}</li>
+                  <li>{% if en %}Return to this portal, open Manage real mode and select Check real mode. Both profiles must appear as connected.{% else %}Vuelve a este portal, abre Gestionar el modo real y pulsa Comprobar el modo real. Los dos perfiles deben aparecer conectados.{% endif %}</li>
+                  <li data-topes="{{ step.saving }}">{% if step.saving == "keep" %}{% if en %}The saved limits match the fund and your permission is still in force. You do not need to save or authorize again.{% else %}Los topes guardados coinciden con el fondo y tu permiso sigue vigente. No hace falta guardarlos ni autorizar de nuevo.{% endif %}
+                    {% elif step.saving == "revoke" %}{% if en %}Limits cannot be edited while your permission is in force. Check them again once the fund and both profiles are available. If they do not match, revoke the real permission, save the limits and prepare a new start.{% else %}Los topes no se pueden editar mientras tu permiso esté vigente. Compruébalos de nuevo cuando el fondo y los dos perfiles estén disponibles. Si no coinciden, revoca el permiso real, guarda los topes y prepara un inicio nuevo.{% endif %}
+                    {% elif step.saving == "check" %}{% if en %}Limits cannot be edited until your saved permission has been checked. Check real mode again.{% else %}Los topes no se pueden editar hasta comprobar tu permiso guardado. Vuelve a comprobar el modo real.{% endif %}
+                    {% elif step.saving == "retry" %}{% if en %}Limits cannot be edited until the project status can be read. Check real mode again.{% else %}Los topes no se pueden editar hasta que se pueda leer el estado del proyecto. Vuelve a comprobar el modo real.{% endif %}
+                    {% elif step.saving == "defer" %}{% if en %}Limits cannot be edited while the fund is blocked. Once this portal shows a valid fund, enter the same <code>daily_tokens</code> and <code>individual</code> values here.{% else %}Los topes no se pueden editar mientras el fondo esté bloqueado. Cuando este portal muestre un fondo válido, introduce aquí los mismos valores de <code>daily_tokens</code> e <code>individual</code>.{% endif %}
+                    {% elif step.saving == "saved" %}{% if en %}The saved limits match the fund. You do not need to save them again unless the fund changes.{% else %}Los topes guardados coinciden con el fondo. No hace falta guardarlos de nuevo salvo que cambie el fondo.{% endif %}
+                    {% else %}{% if en %}Under Limits, enter the same <code>daily_tokens</code> and <code>individual</code> values as in the fund. Save them with Connect Atlas and Nara.{% else %}En Límites, introduce los mismos valores de <code>daily_tokens</code> e <code>individual</code> que en el fondo. Guárdalos con Conectar a Atlas y Nara.{% endif %}{% endif %}</li>
+                </ol>
+                {% if real.active %}
+                <p>{% if en %}Reconnecting neither grants a new permission nor withdraws the current one. You can revoke it at any time from Manage real mode.{% else %}Reconectar no concede otro permiso ni retira el vigente. Puedes revocarlo cuando quieras desde Gestionar el modo real.{% endif %}</p>
+                {% elif real.unknown %}
+                <p>{% if en %}Reconnecting neither grants a new permission nor withdraws the saved one. You can revoke it at any time from Manage real mode.{% else %}Reconectar no concede otro permiso ni retira el guardado. Puedes revocarlo cuando quieras desde Gestionar el modo real.{% endif %}</p>
+                {% else %}
+                <p>{% if en %}Connecting, checking and saving limits do not authorize P1. Permission is a separate step. You grant it only by reviewing the scope and confirming Authorize real research on P1.{% else %}Conectar, comprobar y guardar los topes no autoriza P1. El permiso es un paso aparte. Solo lo concedes al revisar el alcance y confirmar Autorizar investigación real en P1.{% endif %}</p>
+                {% endif %}
+              </details>
+              {% endif %}
+            </li>
+            {% endfor %}
+          </ol>
+        </div>
+        {% endpartialdef %}
+        <div class="fund-grid">
+          {% for item in real.profiles %}
+          <section class="box profile">
+            <h3>{{ item.name }}</h3>
+            <code>{{ item.model }}</code>
+            {% if not real.presence_checked %}<span class="tag trial">{% if en %}Presence not checked{% else %}Presencia sin comprobar{% endif %}</span>
+            {% elif item.online %}<span class="tag">{% if en %}Accredited and connected{% else %}Acreditado y conectado{% endif %}</span>
+            {% else %}<span class="tag trial">{% if en %}No current accreditation{% else %}Sin acreditación vigente{% endif %}</span>{% endif %}
+            <p>{% if en %}Daily limit{% else %}Límite diario{% endif %} · {% if item.limit %}{{ item.limit }} tokens{% elif en %}not set{% else %}por definir{% endif %}</p>
+          </section>
+          {% endfor %}
+        </div>
+        <p>{% if en %}Daily limit shared by all five founders{% else %}Límite diario compartido entre los cinco fundadores{% endif %} · <strong>{% if real.daily_tokens %}{{ real.daily_tokens }} tokens{% elif en %}not set{% else %}por definir{% endif %}</strong></p>
+        {% if real.reason %}
+          <p id="real-bloqueo" role="status">{% if en %}Blocked{% else %}Bloqueado{% endif %} · {{ real.reason_text }} <code>{{ real.reason }}</code></p>
+        {% endif %}
+        <a class="link" href="{% url 'project_founders' project.pk %}#modo-real">{% if en %}Check real mode{% else %}Comprobar el modo real{% endif %}</a>
+        {% if real.permit %}
+          <p class="tag{% if not real.active %} trial{% endif %}">{% if real.active %}{% if en %}Real permission in force{% else %}Permiso real vigente{% endif %}{% elif real.unknown %}{% if en %}Real permission not checked{% else %}Permiso real sin comprobar{% endif %}{% else %}{% if en %}Real permission not in force{% else %}Permiso real sin vigencia{% endif %}{% endif %}</p>
+          <p><code>{{ real.permit.execution_id }}</code> · {{ real.permit.target_version }} · {{ real.permit.estimated_minutes }} min · {{ real.permit.estimated_tokens }} + {{ real.permit.margin }} tokens ·
+            {% if real.permit.allow_children %}{% if en %}Includes subquestions{% else %}Incluye subpreguntas{% endif %}{% else %}{% if en %}P1 only{% else %}Solo P1{% endif %}{% endif %}</p>
+          <form method="post" class="stack" action="{% url 'revoke_real' project.pk %}#modo-real">
+            {% csrf_token %}
+            <input type="hidden" name="execution_id" value="{{ real.permit.execution_id }}">
+            <p>{% if en %}Revoking prevents new turns. Usage already in progress is still reconciled.{% else %}Revocar impide nuevos turnos. El uso ya iniciado se conserva para conciliarlo.{% endif %}</p>
+            <button class="button" type="submit">{% if en %}Revoke real permission{% else %}Revocar permiso real{% endif %}</button>
+          </form>
+        {% endif %}
+        {% if real_confirm and real.ready and not real.active %}
+          <form method="post" class="box stack" id="real-confirmar" action="{% url 'start_real' project.pk %}#modo-real">
+            {% csrf_token %}
+            <h3>{% if en %}Confirm the real start{% else %}Confirma el inicio real{% endif %}</h3>
+            <input type="hidden" name="intention_id" value="{{ real_confirm.intention_id }}">
+            <input type="hidden" name="event_id" value="{{ real_confirm.event_id }}">
+            <input type="hidden" name="target_version" value="{{ real_confirm.target_version }}">
+            <input type="hidden" name="real_minutes" value="{{ real_confirm.estimated_minutes }}">
+            <input type="hidden" name="real_tokens" value="{{ real_confirm.estimated_tokens }}">
+            <input type="hidden" name="real_margin" value="{{ real_confirm.margin }}">
+            {% if real_confirm.allow_children %}<input type="hidden" name="real_children" value="1">{% endif %}
+            <p id="real-alcance">P1 · {{ real_confirm.target_version }} · {{ real_confirm.estimated_minutes }} min · {{ real_confirm.estimated_tokens }} + {{ real_confirm.margin }} tokens ·
+              {% if real_confirm.allow_children %}{% if en %}Includes subquestions{% else %}Incluye subpreguntas{% endif %}{% else %}{% if en %}P1 only{% else %}Solo P1{% endif %}{% endif %}</p>
+            <p class="hint" id="real-condiciones">{% if en %}This review grants no permission to spend. When you confirm, La Horda checks that Atlas and Nara are still connected to this project and that the fund period, included amount, rates and limits have stayed the same since preparation.{% else %}Esta revisión no autoriza gasto. Al confirmar, La Horda comprueba que Atlas y Nara siguen conectados a este proyecto y que el periodo, el importe incluido, las tarifas y los topes del fondo siguen iguales desde la preparación.{% endif %}</p>
+            <button class="button" type="submit" aria-describedby="real-alcance real-condiciones">{% if en %}Authorize real research on P1{% else %}Autorizar investigación real en P1{% endif %}</button>
+            <a href="{% url 'project_founders' project.pk %}#modo-real">{% if en %}Go back without authorizing{% else %}Volver sin autorizar{% endif %}</a>
+          </form>
+        {% elif not real.active and not real.unknown %}
+          {% if real.online %}
+          <form method="post" class="stack" id="real-conectar" action="{% url 'connect_real' project.pk %}#modo-real">
+            {% csrf_token %}
+            <h3>{% if en %}Limits{% else %}Límites{% endif %}</h3>
+            <div class="fund-grid">
+              <label>{% if en %}Daily tokens shared by all five founders{% else %}Tokens diarios compartidos entre los cinco fundadores{% endif %}<input type="number" min="1" required name="real_daily_tokens" value="{{ real.proposed_daily }}"></label>
+              {% for item in real.profiles %}
+              <label>{% if en %}Daily tokens{% else %}Tokens diarios{% endif %} · {{ item.name }}<input type="number" min="1" required name="real_limit_{{ item.name }}" value="{{ item.proposed }}"></label>
+              {% endfor %}
+            </div>
+            <p class="hint">{% if en %}Enter the same positive values as in the fund.{% else %}Introduce los mismos valores positivos que en el fondo.{% endif %}</p>
+            <button class="button" type="submit">{% if en %}Connect Atlas and Nara{% else %}Conectar a Atlas y Nara{% endif %}</button>
+            <p class="hint">{% if en %}Saving limits does not authorize or start anything.{% else %}Guardar los límites no autoriza ni inicia nada.{% endif %}</p>
+          </form>
+          {% endif %}
+          {% if real.ready %}
+          <form method="post" class="stack" id="real-preparar" action="{% url 'prepare_real' project.pk %}#modo-real">
+            {% csrf_token %}
+            <h3>{% if en %}Prepare the start{% else %}Preparar el inicio{% endif %}</h3>
+            <input type="hidden" name="event_id" value="{{ project.root_id }}">
+            <input type="hidden" name="target_version" value="V{{ project.root.version }}">
+            <div class="fund-grid">
+              <label>{% if en %}Minutes{% else %}Minutos{% endif %}<input type="number" min="1" required name="real_minutes" value="{{ form_values.real_minutes }}"></label>
+              <label>{% if en %}Estimated tokens{% else %}Tokens previstos{% endif %}<input type="number" min="1" required name="real_tokens" value="{{ form_values.real_tokens }}"></label>
+              <label>{% if en %}Token margin{% else %}Margen de tokens{% endif %}<input type="number" min="1" required name="real_margin" value="{{ form_values.real_margin }}"></label>
+            </div>
+            <label><input type="checkbox" name="real_children" value="1"> {% if en %}Also allow subquestions from a valid split (optional){% else %}Permitir también las subpreguntas de una división válida (opcional){% endif %}</label>
+            <button class="button" type="submit">{% if en %}Review before authorizing{% else %}Revisar antes de autorizar{% endif %}</button>
+          </form>
+          {% endif %}
+        {% endif %}
+      {% endif %}
+    </section>
+  {% endif %}
+</div>
+{% endtimezone %}{% endlocalize %}
+{% endblock %}

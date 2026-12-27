@@ -1,0 +1,48 @@
+{% load i18n %}
+{% if item.missing %}
+  <p class="source-missing"><strong>{% translate 'Falta el enlace al documento' %}</strong><br>
+    {% translate 'La referencia sigue pendiente hasta obtener el enlace y verificarlo.' %}</p>
+{% endif %}
+{% for fact in item.facts %}
+<dl class="source-facts">
+  <div class="fact-data">
+    <dt>{% if fact.uid %}{{ fact.uid }} · {% translate 'Versión del aporte' %} #{{ fact.version }} · {% endif %}{% if fact.status == "validated" %}{% translate 'Dato validado' %}{% else %}{% translate 'Dato' %}{% endif %}</dt>
+    <dd>
+      {% if fact.status == "validated" %}
+        {% for row in fact.rows %}
+          <p>{% if row.label %}{% translate row.label %} · {% endif %}<bdi class="fact-value">{% if row.choice %}{% translate row.display %}{% else %}{{ row.display }}{% endif %}</bdi></p>
+        {% empty %}{% translate 'Esta versión del formulario no está disponible.' %}{% endfor %}
+      {% else %}{% translate 'Sin dato validado' %}{% endif %}
+    </dd>
+  </div>
+  <div><dt>{% translate 'Procedencia' %}</dt>
+    <dd>{% if fact.origin or item.issuer %}<bdi>{{ fact.origin|default:item.issuer }}</bdi>{% if fact.host %} · {% endif %}{% endif %}
+      {% if fact.host %}<bdi>{{ fact.host }}</bdi>{% elif not fact.origin and not item.issuer %}{% translate 'Referencia textual' %}{% endif %}
+      {% if fact.corrected %}<p>{% translate 'Enlace corregido al documento' %}</p>{% endif %}
+      {% if not fact.document and not item.missing %}<p class="source-missing"><strong>{% translate 'Falta el enlace al documento' %}</strong></p>{% endif %}
+    </dd>
+  </div>
+  <div><dt>{% translate 'Periodo de vigencia' %}</dt>
+    <dd>{% if fact.validity %}<bdi>{{ fact.validity }}</bdi>{% elif fact.status == "validated" %}{% translate 'No consta' %}{% else %}{% translate 'Sin periodo validado' %}{% endif %}</dd>
+  </div>
+  <div><dt>{% translate 'Verificación' %}</dt>
+    <dd>{% if fact.status == "validated" %}{% translate 'Insumo validado' %}
+        {% elif fact.status == "closed" %}{% translate 'Solicitud cerrada' %}
+        {% elif fact.status == "superseded" %}{% translate 'Versión anterior sin validar' %}
+        {% else %}
+          {% if fact.corrected %}{% translate 'Enlace recibido · Pendiente de verificación' %}{% if fact.uid %} · {% translate fact.review %}{% endif %}
+          {% else %}{% translate fact.review %}{% endif %}
+          {% if fact.disputed %}<p>{% translate 'Hay una objeción pendiente. El dato aún no puede usarse.' %}</p>{% endif %}
+        {% endif %}
+    </dd>
+  </div>
+  <div><dt>{% translate 'Usos por rama' %}</dt>
+    <dd>{% if fact.branches %}
+        {% translate 'Uso autorizado' %} · {% for branch in fact.branches %}{{ branch.question }} v{{ branch.version }}{% if not forloop.last %}, {% endif %}{% endfor %}
+      {% elif fact.historical %}{% translate 'Sin usos vigentes' %}
+      {% elif fact.status == "validated" %}{% translate 'Uso pendiente de autorización' %}
+      {% else %}{% translate 'Sin usos autorizados' %}{% endif %}
+    </dd>
+  </div>
+</dl>
+{% endfor %}

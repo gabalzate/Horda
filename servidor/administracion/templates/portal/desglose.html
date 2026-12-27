@@ -1,0 +1,110 @@
+{% load i18n contadores %}
+<p class="hint">{% translate 'Revisión independiente' %} #{{ review.sequence }} · {{ tracking.question_id }} v{{ review.version }} · <time datetime="{{ review.instant|date:'c' }}">{{ review.instant|date:"j M Y · H:i T" }}</time></p>
+<p class="eyebrow">{% translate 'Justificación del revisor' %}</p>
+{% translate review.reason as rationale %}
+<p class="rationale">{{ rationale }}</p>
+{% if rationale != review.reason %}
+  <details class="original">
+    <summary>{% translate 'Consultar original en español' %}</summary>
+    <p lang="es">{{ review.reason }}</p>
+  </details>
+{% endif %}
+{% if current_grade and review.skill and current_grade.skill == review.skill and current_grade.sequence != review.sequence %}
+  {% if review.score != None %}
+    <p class="hint">{% translate 'Esta nota se conserva en las ediciones que la citan.' %}</p>
+  {% endif %}
+  <div class="grade-change">
+    <h4>{% translate 'Qué cambió' %} · {% translate current_grade.label %}</h4>
+    {% for change in review.changes %}
+      <p>
+        <strong>{% translate change.label %}</strong> ·
+        {% translate 'Antes' %} {% if change.before.omitted %}{% translate 'No aplica' %} ({% translate change.before.omitted %}){% elif change.before.grade == None %}{% translate 'Pendiente' %}{% else %}{{ change.before.grade }} / 5{% endif %} ·
+        {% translate 'Ahora' %} {% if change.after.omitted %}{% translate 'No aplica' %} ({% translate change.after.omitted %}){% elif change.after.grade == None %}{% translate 'Pendiente' %}{% else %}{{ change.after.grade }} / 5{% endif %}
+        {% if review.shift and review.score != None and current_grade.score != None and review.total != None and current_grade.total != None %}
+          <br><small class="contribution">
+            {% if change.delta < 0 %}
+              {% blocktranslate with points=change.magnitude|floatformat:review.shift.precision count n=change.magnitude|point_count trimmed %}
+                Aporta {{ points }} punto menos.{% plural %}Aporta {{ points }} puntos menos.
+              {% endblocktranslate %}
+            {% elif change.delta > 0 %}
+              {% blocktranslate with points=change.magnitude|floatformat:review.shift.precision count n=change.magnitude|point_count trimmed %}
+                Aporta {{ points }} punto más.{% plural %}Aporta {{ points }} puntos más.
+              {% endblocktranslate %}
+            {% else %}
+              {% translate 'Su aportación se mantiene.' %}
+            {% endif %}
+            {{ change.points_before|floatformat:review.shift.precision }} → {{ change.points_after|floatformat:review.shift.precision }}
+          </small>
+        {% endif %}
+      </p>
+    {% empty %}
+      <p>{% translate 'Se mantienen las notas de todos los criterios.' %}</p>
+    {% endfor %}
+    {% if review.shift and review.score != None and current_grade.score != None and review.total != None and current_grade.total != None %}
+      {% if review.shift.redistributed %}
+        {% with amount=review.shift.spread|floatformat:review.shift.precision %}
+          <p class="hint">
+            {% blocktranslate with value=review.shift.spread_sign|add:amount count n=review.shift.spread|point_count trimmed %}
+              Al cambiar los pesos efectivos, los demás criterios aportan en conjunto una diferencia de {{ value }} punto.
+            {% plural %}
+              Al cambiar los pesos efectivos, los demás criterios aportan en conjunto una diferencia de {{ value }} puntos.
+            {% endblocktranslate %}
+          </p>
+        {% endwith %}
+      {% endif %}
+      <p class="net-change">
+        <strong>{% translate 'Total ponderado' %}</strong> ·
+        {{ review.total|floatformat:review.shift.precision }} → {{ current_grade.total|floatformat:review.shift.precision }}
+        ({% blocktranslate with value=current_grade.score|floatformat:1 %}{{ value }} sobre 5{% endblocktranslate %}) ·
+        {% if review.shift.net %}
+          {% if review.shift.net > 0 %}+{% else %}−{% endif %}{% blocktranslate with points=review.shift.magnitude|floatformat:review.shift.precision count n=review.shift.magnitude|point_count trimmed %}
+            {{ points }} punto{% plural %}{{ points }} puntos
+          {% endblocktranslate %}
+        {% else %}{% translate 'Sin variación' %}{% endif %}
+      </p>
+      <p class="hint">{% translate 'La diferencia se calcula con los totales sin redondear.' %}</p>
+    {% endif %}
+    <p class="current-reason"><strong>{% translate 'Motivo de la evaluación vigente' %}</strong> · {% translate current_grade.reason %}</p>
+    <a href="#evaluacion-{{ current_grade.sequence }}">{% translate 'Ver evaluación vigente' %} · #{{ current_grade.sequence }}</a>
+  </div>
+{% endif %}
+<h4>{% translate 'Cómo se calculó' %}</h4>
+{% if review.weight < 100 and review.weight > 0 %}
+  <p class="hint">{% blocktranslate with weight=review.weight %}Los pesos aplicables suman el {{ weight }} %. Se reparten proporcionalmente hasta el 100 %.{% endblocktranslate %}</p>
+{% elif not review.weight %}
+  <p class="hint">{% translate 'Ningún criterio es aplicable. La evaluación queda sin nota.' %}</p>
+{% endif %}
+<dl class="criteria">
+  {% for criterion in review.criteria %}
+    <div>
+      <dt>
+        {% translate criterion.label %} <span>· {{ criterion.weight }} %</span>
+        {% if review.weight < 100 and criterion.effective != None %}
+          <small class="effective">{% translate 'Peso efectivo' %} · {{ criterion.weight }}/{{ review.weight }} ≈ {{ criterion.effective|floatformat:2 }} %</small>
+        {% endif %}
+      </dt>
+      <dd class="grade">{% if criterion.omitted %}{% translate 'No aplica' %} · {% translate criterion.omitted %}{% elif criterion.grade == None %}{% translate 'Pendiente' %}{% else %}{{ criterion.grade }} / 5{% endif %}</dd>
+      {% if criterion.points != None %}
+        <dd class="points">{% if review.weight < 100 %}≈ {% endif %}{% blocktranslate with points=criterion.points|floatformat:2 count n=criterion.points|point_count trimmed %}
+          {{ points }} punto{% plural %}{{ points }} puntos
+        {% endblocktranslate %}</dd>
+      {% endif %}
+    </div>
+  {% endfor %}
+</dl>
+{% if review.score != None %}
+  {% if review.weight == 100 %}
+    <p class="point-sum">{% for item in review.criteria %}{{ item.points|floatformat:2 }}{% if not forloop.last %} + {% endif %}{% endfor %} = <strong>{{ review.total|floatformat:2 }}</strong></p>
+    <p class="hint">{% translate 'Cada criterio aporta su nota multiplicada por su peso. La nota final se redondea a una décima.' %}</p>
+  {% else %}
+    <p>{% for grade, weight in review.terms %}{{ grade }} × {{ weight }}{% if not forloop.last %} + {% endif %}{% endfor %} = {{ review.weighted_sum }}</p>
+    <p class="point-sum">{{ review.weighted_sum }} ÷ {{ review.weight }} ≈ <strong>{{ review.score|floatformat:1 }}</strong></p>
+    <p class="hint">{% translate 'Los puntos se muestran aproximados. Para calcular la nota se divide la suma ponderada por el peso aplicable y se redondea una sola vez.' %}</p>
+  {% endif %}
+{% elif review.weight %}
+  <p class="hint">{% translate 'Faltan criterios por evaluar. No se calcula una nota parcial.' %}</p>
+{% endif %}
+<div class="inline">
+  <a href="{% url 'source' review.source %}">{% translate 'Cláusula de cobro' %} · {{ impact.clause.code }}</a>
+  <a href="{% url 'edition' tracking.project_id review.edition %}#resultado-{{ tracking.question_id }}">{% translate 'Cálculo corregido' %} · {{ tracking.question_id }} {{ review.answer }}</a>
+</div>

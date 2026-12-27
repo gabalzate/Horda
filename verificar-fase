@@ -1,0 +1,82 @@
+#!/usr/bin/python3 -I
+"""La Horda · Regresión Z01 independiente de los agentes y sus jornadas."""
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+from types import SimpleNamespace
+
+RAIZ = Path(__file__).resolve().parent
+PYTHON = RAIZ / ".venv/bin/python"
+if __name__ == "__main__":
+    # El integrador puede ensayar el inventario de una copia sin duplicar la .venv.
+    if not PYTHON.is_file() and "--seco" in sys.argv and sys.prefix != sys.base_prefix:
+        PYTHON = Path(sys.executable)
+    if not os.access(PYTHON, os.X_OK):
+        sys.exit("La Horda · Falta .venv/bin/python en la raíz")
+    if Path(sys.executable) != PYTHON or not sys.flags.isolated or not sys.dont_write_bytecode:
+        os.execv(PYTHON, [PYTHON, "-I", "-B", __file__, *sys.argv[1:]])
+
+sys.path.insert(0, str(RAIZ))
+from herramientas import jornada, ronda, taller8
+from herramientas.fase_z01 import Bloqueo, margen, serie
+from herramientas.duodecima import validacion as v
+
+TAREA = SimpleNamespace(id="Z01")
+DESTINO = RAIZ / "relevos-locales/fase-13b"
+
+
+def comprobar(opciones):
+    inicio = time.monotonic()
+    margen()
+    fuentes = v._fuentes(RAIZ, TAREA, None)
+    version = v._version(fuentes, "Z01")
+    print(f"La Horda · Z01 · versión {version}", flush=True)
+    resumen = dict(tarea="Z01", version=version, ok=False, estado="interrumpida")
+    try:
+        serie(PYTHON, fuentes, resumen, opciones.seco, opciones.listar)
+        if v.version(RAIZ, TAREA) != version:
+            raise Bloqueo("La versión cambió durante la comprobación. Repite la serie")
+        resumen.update(ok=True, estado="ok")
+    except Bloqueo as exc:
+        resumen.update(estado="fallo", detalle=str(exc))
+        raise
+    finally:
+        if not opciones.seco:
+            resumen["segundos"] = round(time.monotonic() - inicio, 2)
+            salida = DESTINO / f"Z01-{version}-{time.time_ns()}.json"
+            with salida.open("x") as archivo:
+                json.dump(resumen, archivo, sort_keys=True, ensure_ascii=False, indent=2)
+                archivo.write("\n")
+            print("Resumen ·", salida.relative_to(RAIZ))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--seco", action="store_true", help="solo preparar la copia y descubrir pruebas")
+    parser.add_argument("--listar", action="store_true", help="mostrar también los identificadores")
+    opciones = parser.parse_args()
+    os.umask(0o077)
+    try:
+        if opciones.seco:
+            comprobar(opciones)
+        else:
+            taller8.directory(DESTINO)
+            with ronda.coordinator(DESTINO / "Z01.lock"):
+                comprobar(opciones)
+            print("Z01 superada · tablero correcto y seis omisiones documentales")
+    except BlockingIOError:
+        sys.exit("La Horda · Ya se está verificando la fase")
+    except Bloqueo as exc:
+        sys.exit(f"La Horda · {exc}")
+    except KeyboardInterrupt:
+        sys.exit("La Horda · Comprobación interrumpida")
+    except (jornada.Halt, OSError, RuntimeError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
+        sys.exit("La Horda · No se pudo completar la copia, el inventario o la serie local")
+
+
+if __name__ == "__main__":
+    main()

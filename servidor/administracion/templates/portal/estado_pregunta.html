@@ -1,0 +1,4 @@
+{% load i18n %}
+<span class="flag {{ item.state }}"><b>{{ item.symbol }}</b> {% if show_review and item.result.reviewing and item.state != 'review' %}{% translate item.question_label %}{% else %}{% translate item.label %}{% endif %}</span>
+{% if item.calls %}<span class="flag help"><b>[H]</b> {% translate 'Requiere intervención humana' %}</span>{% endif %}
+{% if show_review and item.result.reviewing and item.state != 'review' %}<span class="flag review"><b>[?]</b> {% translate 'Resultado en revisión' %}</span>{% endif %}

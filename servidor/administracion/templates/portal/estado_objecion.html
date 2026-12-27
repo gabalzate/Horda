@@ -1,0 +1,36 @@
+{% load i18n %}
+{% with status=item.objection_status %}
+<section class="objection-status" id="estado-{{ item.sequence }}" aria-labelledby="tipo-{{ item.sequence }}"
+         data-estado="{{ status.state }}" data-alcance="{{ item.objection_scope|default:'sin_clasificar' }}">
+  <div class="objection-heading">
+    <strong id="tipo-{{ item.sequence }}">{% include "portal/argumento.html" with action=item.objection_scope|default:"sin_clasificar" only %}</strong>
+    <strong class="objection-state">{% include "portal/argumento.html" with action=status.state only %}</strong>
+  </div>
+  {% if status.sequence %}
+    <dl class="objection-record">
+      <dt>{% translate 'Responsable' %}</dt>
+      <dd><bdi>{{ status.label|default:status.responsible }}</bdi> · {% translate 'Registro' %} {{ status.sequence }}</dd>
+      <dt>{% translate 'Respuesta' %}</dt>
+      <dd><bdi lang="{{ status.language|default:'und' }}">{{ status.response|linebreaksbr }}</bdi></dd>
+      <dt>{% translate 'Evidencia' %}</dt>
+      <dd>{% if status.evidence %}<bdi lang="{{ status.language|default:'und' }}">{{ status.evidence|linebreaksbr }}</bdi>
+        {% include "portal/documento_debate.html" with document=status.document only %}
+      {% else %}{% translate 'No consta' %}{% endif %}</dd>
+      <dt>{% translate 'Justificación' %}</dt>
+      <dd>{% if status.justification %}<bdi lang="{{ status.language|default:'und' }}">{{ status.justification|linebreaksbr }}</bdi>{% else %}{% translate 'No consta' %}{% endif %}</dd>
+      <dt>{% translate 'Efecto en la conclusión' %}</dt>
+      <dd>{% if status.effect %}<bdi lang="{{ status.language|default:'und' }}">{{ status.effect|linebreaksbr }}</bdi>{% else %}{% translate 'No consta' %}{% endif %}</dd>
+    </dl>
+  {% else %}
+    <span class="hint">{% translate 'No constan respuesta, responsable, evidencia de resolución, justificación ni efecto en la conclusión.' %}</span>
+  {% endif %}
+  {% for uid in item.help_requests %}
+    <a class="request-link" href="{{ item.help_url }}#solicitud-{{ uid }}">{% translate 'Ver solicitud de ayuda' %} · {{ uid }}</a>
+  {% endfor %}
+  {% if summary and not tracking %}
+    <a class="summary-return" href="#sintesis-debate">{% translate 'Volver a la síntesis' %}</a>
+  {% elif tracking and item.summary_url %}
+    <a class="summary-return" href="{{ item.summary_url }}">{% translate 'Volver a la síntesis' %}</a>
+  {% endif %}
+</section>
+{% endwith %}

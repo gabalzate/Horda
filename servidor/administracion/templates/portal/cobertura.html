@@ -1,0 +1,33 @@
+{% load i18n l10n contadores %}
+<div class="usage-card{% if founder %} founder{% endif %}">
+  {% if summary %}<h3>{{ label }}</h3>{% else %}<h4>{{ label }}</h4>{% endif %}
+  {% blocktranslate count n=counts.runs with runs=counts.runs|grouped asvar runs_label %}{{ runs }} ejecución{% plural %}{{ runs }} ejecuciones{% endblocktranslate %}
+  {% if counts.measured_runs %}
+    {% blocktranslate count n=counts.measured with tokens=counts.measured|grouped asvar measured_label %}{{ tokens }} token medido{% plural %}{{ tokens }} tokens medidos{% endblocktranslate %}
+  {% else %}
+    {% translate 'Sin medición' as measured_label %}
+  {% endif %}
+  {% if counts.estimated_runs %}
+    {% blocktranslate count n=counts.estimated with tokens=counts.estimated|grouped asvar estimated_label %}{{ tokens }} token estimado{% plural %}{{ tokens }} tokens estimados{% endblocktranslate %}
+  {% endif %}
+  <p class="origin-summary">{{ runs_label }} · {{ measured_label }}{% if counts.estimated_runs %} · {{ estimated_label }}{% endif %}</p>
+  {% if summary %}
+    {% if total and counts.measured_runs %}
+      <meter aria-label="{{ label }} · {% translate 'Tokens medidos' %}" min="0" max="{{ total|unlocalize }}" value="{{ counts.measured|unlocalize }}"></meter>
+    {% endif %}
+  {% else %}
+    <h5>{% translate 'Medición' %}</h5>
+    <dl>
+      <dt>{% translate 'Ejecuciones medidas' %}</dt><dd>{{ counts.measured_runs|grouped }}</dd>
+      {% if counts.provisional %}<dt>{% translate 'De ellas, con medición provisional' %}</dt><dd>{{ counts.provisional|grouped }}</dd>{% endif %}
+      <dt>{% translate 'Ejecuciones con estimación' %}</dt><dd>{{ counts.estimated_runs|grouped }}</dd>
+      <dt>{% if founder %}{% translate 'Medición pendiente' %}{% else %}{% translate 'Sin datos' %}{% endif %}</dt><dd>{{ counts.unknown_runs|grouped }}</dd>
+    </dl>
+    <h5>{% translate 'Conciliación' %}</h5>
+    <dl>
+      <dt>{% translate 'Por conciliar' %}</dt><dd>{{ counts.pending_runs|grouped }}</dd>
+      <dt>{% translate 'Conciliadas' %}</dt><dd>{{ counts.reconciled_runs|grouped }}</dd>
+    </dl>
+    {% if reserved %}<p class="usage-note">{% translate 'Tokens reservados sin medición' %} · {{ reserved|grouped }}</p>{% endif %}
+  {% endif %}
+</div>

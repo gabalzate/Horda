@@ -1,0 +1,16 @@
+{% load i18n %}
+{% if history %}
+<p class="inline hint">
+  <span class="tag trial">{% translate 'Corte histórico' %} #{{ cut }}</span>
+  <time class="cut-date" datetime="{{ cut_date|date:'c' }}">{{ cut_date|date:"j M Y · H:i:s T" }}</time>
+  {% translate 'Solo se muestra lo publicado hasta este punto.' %}
+  <a href="{{ current_url }}">{% translate 'Ver información vigente' %}</a>
+</p>
+{% elif consulted %}
+<p class="inline hint" id="consulta">
+  <span class="tag">{% translate 'Información vigente' %}</span>
+  <span>{% translate 'Fecha de consulta' %} · {% include "portal/fecha_hallazgo.html" with instant=consulted only %}</span>
+</p>
+{% else %}
+<p class="tag">{% translate 'Información vigente' %}</p>
+{% endif %}

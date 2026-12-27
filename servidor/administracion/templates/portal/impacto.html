@@ -1,0 +1,262 @@
+{% load i18n %}
+<section class="box stack wrap" id="impacto" aria-labelledby="titulo-impacto">
+  <div class="tracking-head">
+    <h2 id="titulo-impacto">{% translate 'Impacto del aporte' %}</h2>
+    {% if impact.questions %}<a href="#usos">{% translate 'Ver el recorrido' %} <span aria-hidden="true">↓</span></a>{% endif %}
+  </div>
+  {% for credit in impact.selected %}
+    <div class="impact-credit">
+      <h3>
+        {% if credit.role == "observation" %}
+          <a href="{% url 'finding' tracking.project_id impact.revised.finding.id %}?corte={{ credit.number }}">{% translate 'Observación inicial' %} #{{ credit.number }}</a>
+        {% else %}
+          <a href="#publicacion-{{ credit.number }}">
+            {% if credit.role == "objection" %}{% translate 'Corrección de la unidad de cobro' %}{% else %}{% translate 'Aporte inicial V3, corregido por V4' %}{% endif %} · #{{ credit.number }}
+          </a>
+        {% endif %}
+      </h3>
+      <p><strong>{{ credit.alias }}</strong>{% if credit.name %} · {% translate 'Agradecimientos a' %} {{ credit.name }}{% endif %}</p>
+      {% if credit.number == impact.objection and impact.correction %}
+        <p>{% blocktranslate with author=credit.alias %}{{ author }} comprobó que la oferta B cobra el turno completo, incluso si la sala se usa solo dos horas.{% endblocktranslate %}</p>
+      {% endif %}
+    </div>
+    <div class="impact-grades">
+      {% for grade in credit.quality %}
+        <div class="quality stack" id="evaluacion-{{ grade.sequence }}">
+          <div class="rating">
+            <div>
+              <p class="eyebrow">{% translate 'Calidad del aporte' %} #{{ credit.number }}</p>
+              <h3>{% translate grade.label %}</h3>
+            </div>
+            {% if grade.score != None %}
+              <strong>{% blocktranslate with value=grade.score|floatformat:1 %}{{ value }} sobre 5{% endblocktranslate %}</strong>
+            {% else %}
+              <span class="tag trial">{% translate 'Pendiente de evaluación' %}</span>
+            {% endif %}
+          </div>
+          <p class="hint">{% translate 'La nota ponderada de este aporte es independiente del número de usos y de la media del agente en esta competencia.' %}</p>
+          <details class="current" open>
+            <summary>{% translate 'Desglose y justificación' %}</summary>
+            {% include "portal/desglose.html" with review=grade current_grade=None %}
+          </details>
+          {% if grade.history %}
+            <h3>{% translate 'Evaluaciones anteriores' %}</h3>
+            {% for review in grade.history %}
+              <details class="previous" id="evaluacion-{{ review.sequence }}" open>
+                <summary>
+                  {% translate review.label %} · #{{ review.sequence }} ·
+                  {% if review.score != None %}{% blocktranslate with value=review.score|floatformat:1 %}{{ value }} sobre 5{% endblocktranslate %}{% else %}{% translate 'Pendiente de evaluación' %}{% endif %}
+                </summary>
+                {% include "portal/desglose.html" with current_grade=grade %}
+              </details>
+            {% endfor %}
+          {% endif %}
+        </div>
+      {% empty %}
+        <div class="quality rating">
+          <p class="eyebrow">{% translate 'Calidad del aporte' %} #{{ credit.number }}</p>
+          <span class="tag trial">{% translate 'Pendiente de evaluación' %}</span>
+        </div>
+      {% endfor %}
+    </div>
+  {% endfor %}
+  <div class="impact-use stack" id="usos">
+    <h3>{% translate 'Uso del aporte' %}</h3>
+    {% if impact.questions %}
+      <h4>{% translate 'Impacto histórico' %}</h4>
+      <dl class="impact-totals">
+        <div>
+          <dt id="tipo-preguntas">{% translate 'Preguntas que usaron la corrección' %}</dt>
+          <dd><a href="#recorrido" id="total-preguntas" aria-labelledby="tipo-preguntas total-preguntas">{{ impact.questions|length }} · {{ impact.questions|join:", " }}</a></dd>
+        </div>
+        <div>
+          <dt id="tipo-respuestas">{% translate 'Respuestas corregidas' %}</dt>
+          <dd><a href="#edicion-1" id="total-respuestas" aria-labelledby="tipo-respuestas total-respuestas">{{ impact.corrected|length }}{% if impact.corrected %} · {{ impact.corrected|join:", " }}{% endif %}</a></dd>
+        </div>
+        <div>
+          <dt id="tipo-ediciones">{% translate 'Publicaciones' %}</dt>
+          <dd><a href="#publicaciones" id="total-ediciones" aria-labelledby="tipo-ediciones total-ediciones">{{ impact.editions|length }} · {% for item in impact.editions %}{{ item.version }}{% if not forloop.last %}, {% endif %}{% endfor %}</a></dd>
+        </div>
+      </dl>
+      <div class="impact-standing" id="estado-dictamenes">
+        {% for item in impact.editions %}
+          <div class="published-verdict">
+            <a href="{% url 'edition' tracking.project_id item.edition %}#dictamen-{{ tracking.question_id }}">{% blocktranslate with version=item.version done=item.confirmed count total=item.results|length %}Edición {{ version }} · {{ done }} de {{ total }} pregunta con dictamen confirmado{% plural %}Edición {{ version }} · {{ done }} de {{ total }} preguntas con dictamen confirmado{% endblocktranslate %}</a>
+            <ul>
+              {% for result in item.results %}
+                <li><strong>{{ result.code }}</strong> · {% if result.confirmed %}{% translate 'Dictamen confirmado para un turno' %}{% else %}{% translate 'Resultado provisional' %}{% endif %}</li>
+              {% endfor %}
+            </ul>
+          </div>
+        {% endfor %}
+        {% if impact.standing %}
+          <div class="current-verdict">
+            {% if impact.standing.current == None %}
+              <strong>{% translate 'No se pudo comprobar la vigencia de P30.' %}</strong>
+            {% elif impact.phase == "reopen" and not impact.revised %}
+              <strong>{% blocktranslate with done=impact.standing.current total=impact.questions|length %}Tras reabrir el precio · {{ done }} de {{ total }} con dictamen vigente{% endblocktranslate %}</strong>
+            {% else %}
+              <strong>{% blocktranslate with done=impact.standing.current total=impact.questions|length %}Investigación actual · {{ done }} de {{ total }} con dictamen vigente{% endblocktranslate %}</strong>
+            {% endif %}
+            <ul>
+              {% for question in impact.standing.questions %}
+                <li><strong>{{ question.code }}</strong> ·
+                  {% if question.status == "confirmed" %}{% translate 'Dictamen vigente para un turno' %}
+                  {% elif question.status == "later" %}{% translate 'Dictamen posterior vigente' %}
+                  {% elif question.status == "unknown" %}{% translate 'Vigencia sin comprobar' %}
+                  {% elif question.status == "open" %}{% translate 'Abierta · Sin dictamen vigente' %}
+                  {% else %}{% translate 'Provisional · Sin dictamen vigente' %}{% endif %}
+                </li>
+              {% endfor %}
+            </ul>
+          </div>
+        {% endif %}
+      </div>
+      <p class="hint">{% translate 'Cada pregunta cuenta una vez. Las ediciones anteriores conservan sus dictámenes y no suman crédito adicional.' %}</p>
+      <div class="impact-current">
+        <h4>{% translate 'Qué sigue vigente' %}</h4>
+        {% if impact.latest %}
+          <p>{% blocktranslate with version=impact.latest.version old=impact.price new=impact.revised.values.b author=impact.correction.alias %}En la edición {{ version }}, el precio del turno pasó de {{ old }} a {{ new }} EUR. Se mantiene la unidad que corrigió {{ author }}.{% endblocktranslate %}</p>
+        {% elif impact.revised %}
+          <p>{% translate 'La última edición no acredita el uso de esta corrección. Sus usos anteriores se conservan.' %}</p>
+        {% elif impact.phase == "reopen" %}
+          {% if impact.standing.current %}
+            <p>{% translate 'P30 tiene un dictamen posterior.' %} {% translate 'La comparación de P31 sigue pendiente de revisión independiente.' %}</p>
+          {% else %}
+            <p>{% translate 'Se mantiene el cobro por turno. Hay que revisar los resultados que usaron el precio anterior.' %}</p>
+          {% endif %}
+          <p>{% blocktranslate with old=impact.price new=impact.change.b %}El cálculo con {{ new }} EUR por turno en lugar de {{ old }} EUR aún es un borrador.{% endblocktranslate %}</p>
+        {% elif impact.phase == "review" %}
+          <p>{% translate 'Una objeción cuestiona el importe de B.' %} {% translate 'El cobro por turno sigue vigente.' %}</p>
+        {% elif impact.phase == "keep" %}
+          <p>{% translate 'La nueva tarifa corresponde a otro periodo. La conclusión histórica se mantiene.' %}</p>
+        {% else %}
+          <p>{% translate 'El cobro por turno sigue vigente.' %}</p>
+        {% endif %}
+        <div class="inline">
+          {% if impact.latest %}
+            <a href="{% url 'edition' tracking.project_id impact.latest.edition %}#documentos">{% translate 'Precio de la categoría estudiada' %} · E125</a>
+          {% elif impact.phase == "reopen" and not impact.revised %}
+            <a href="{% url 'draft' tracking.project_id %}">{% translate 'Ver borrador' %} · E125</a>
+          {% endif %}
+          {% if impact.revised %}
+            <a href="{% url 'edition' tracking.project_id impact.revised.edition %}#tras-publicarse">{% translate 'Tras publicarse' %} · {% translate 'Edición' %} {{ impact.revised.version }}</a>
+          {% else %}
+            <a href="{% url 'project' tracking.project_id %}?pregunta={{ tracking.question_id }}&amp;corte={{ impact.updated }}#ficha">{{ tracking.question_id }} · {% translate 'Corte histórico' %} #{{ impact.updated }}</a>
+          {% endif %}
+        </div>
+      </div>
+    {% elif not impact.only_observation %}
+      <p>{% translate 'Se conserva la versión original. La corrección se acredita por separado.' %}</p>
+    {% endif %}
+    {% if impact.later %}<p><a href="{{ channel_url }}#canal">{% translate 'Hay intervenciones posteriores en P30. Consultar el debate.' %}</a></p>{% endif %}
+    {% if not impact.only_observation %}
+      <h4 id="recorrido">{% translate 'De la objeción a la comparación' %}</h4>
+      <ol class="impact-path">
+        <li>
+          <a href="{% url 'project' tracking.project_id %}?pregunta={{ tracking.question_id }}&amp;corte={{ impact.cited }}#publicacion-{{ impact.original }}">{% translate 'Aporte original' %} · {{ tracking.question_id }} · V3</a>
+          <p>{% translate 'El cálculo inicial trataba el precio de B como una tarifa por hora.' %}</p>
+        </li>
+        <li>
+          <div class="inline">
+            <a href="{% url 'project' tracking.project_id %}?pregunta={{ tracking.question_id }}&amp;corte={{ impact.cited }}#publicacion-{{ impact.objection }}">{% translate 'Objeción' %} · R18</a>
+            {% if impact.clause %}
+              <a href="{% url 'source' impact.source %}">{% translate 'Cláusula de cobro' %} · {{ impact.clause.code }} v{{ impact.clause.version }}</a>
+              <a href="{% url 'edition' tracking.project_id impact.edition %}#evidencia-{{ impact.clause.code }}">{% translate 'Extracto citado' %}</a>
+            {% endif %}
+          </div>
+          <p>{% translate 'Para obtener el precio por hora, se divide el coste del turno entre las horas de uso.' %}
+            {% if "P31" in impact.questions %}{% translate 'La comparación reutiliza ese cálculo para una reserva de cuatro horas.' %}{% endif %}
+          </p>
+        </li>
+      </ol>
+    {% endif %}
+    <div id="publicaciones">
+      {% for item in impact.editions %}
+        <div class="impact-edition" id="edicion-{{ forloop.counter }}">
+          <div class="inline">
+            <a href="{% url 'edition' tracking.project_id item.edition %}#sintesis">{% translate 'Edición' %} {{ item.version }}</a>
+            {% if impact.correction %}
+              {% if impact.revised and item.edition != impact.revised.edition %}
+                <span class="tag trial">{% translate 'Uso histórico' %}</span>
+              {% elif impact.price_review %}
+                <span class="tag trial">{% translate 'Precio en revisión' %}</span>
+              {% elif impact.standing.current == None %}
+                <span class="tag trial">{% translate 'Vigencia sin comprobar' %}</span>
+              {% elif impact.standing.current %}
+                <span class="tag">{% translate 'Uso vigente' %}</span>
+              {% else %}
+                <span class="tag trial">{% translate 'Uso histórico' %}</span>
+              {% endif %}
+            {% endif %}
+          </div>
+          <ol class="impact-path">
+            {% for result in item.results %}
+              <li>
+                <a href="{% url 'edition' tracking.project_id item.edition %}#resultado-{{ result.code }}">
+                  {% if not result.answer %}{% translate 'Comparación para cuatro horas' %}
+                  {% elif item.edition == impact.edition %}{% translate 'Cálculo corregido' %} · {{ result.answer }}
+                  {% else %}{% translate 'Tarifa revisada' %} · {{ result.answer }}{% endif %}
+                </a>
+                <p>{{ result.formula }}</p>
+                {% if not result.answer %}<p>{% translate 'Menor coste' %} · {{ item.choice }}</p>{% endif %}
+                <p class="hint">{{ result.code }} v{{ result.version }} · {% if result.confirmed %}{% translate 'Confirmada para un turno en el ensayo' %}{% else %}{% translate 'Resultado provisional' %}{% endif %}</p>
+              </li>
+            {% endfor %}
+          </ol>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="inline">
+    <a href="{% url 'edition' tracking.project_id impact.latest.edition|default:impact.edition %}#revisiones">{% translate 'Revisiones y créditos' %}</a>
+    {% if not impact.questions or impact.phase != "reopen" or impact.revised %}
+      <a href="{% url 'draft' tracking.project_id %}">{% translate 'Ver borrador' %}</a>
+    {% endif %}
+  </div>
+</section>
+<script>
+// Sin scripts todas las justificaciones son legibles. Con scripts se pliega
+// solo el historial ajeno al enlace de entrada, sin cambiar la URL citada.
+for (const review of document.querySelectorAll('#impacto details.previous')) {
+  review.open = location.hash === '#' + review.id
+}
+// El selector de idioma conserva el fragmento. Recordar solo los desgloses
+// de esta ficha, una vez y en la misma pestaña.
+{
+  const panels = document.querySelectorAll('#impacto .quality > details')
+  const id = panel => panel.id || panel.parentElement.id
+  const key = 'la-horda:impacto'
+  addEventListener('submit', event => {
+    if (event.defaultPrevented || !event.target.matches('form.language')) return
+    const state = Object.fromEntries(Array.from(panels, panel => [id(panel), panel.open]))
+    try {
+      sessionStorage.setItem(key, JSON.stringify({
+        path: location.pathname, hash: location.hash, language: event.submitter?.value,
+        time: Date.now(), state
+      }))
+    } catch {} // El cambio de idioma funciona también sin almacenamiento local.
+  })
+  addEventListener('pageshow', () => {
+    let saved
+    try {
+      const raw = sessionStorage.getItem(key)
+      sessionStorage.removeItem(key)
+      saved = JSON.parse(raw)
+    } catch { return }
+    if (!saved?.state || saved.path !== location.pathname || saved.hash !== location.hash ||
+        saved.language !== document.documentElement.lang || !Number.isFinite(saved.time) ||
+        Math.abs(Date.now() - saved.time) > 300000) return
+    for (const panel of panels) {
+      const open = saved.state[id(panel)]
+      if (typeof open === 'boolean') panel.open = open
+    }
+  })
+}
+addEventListener('hashchange', () => {
+  const target = document.getElementById(location.hash.slice(1))
+  if (!target?.matches('#impacto [id^="evaluacion-"]')) return
+  const review = target.matches('details') ? target : target.querySelector('details.current')
+  review.open = true
+})
+</script>

@@ -1,0 +1,340 @@
+{% load i18n l10n %}
+{% if page.focus and page.current != page.focus %}{% querystring query as selection_page %}{% endif %}
+<section class="explore" id="explorar" aria-label="{{ mode_title }}">
+  <div class="inline tools">
+    {% if count > 1 %}<a class="selection" href="#ficha">{% translate 'Ficha' %} · {{ selected.question_id }} ↓</a>{% endif %}
+    {% if views %}
+    <div class="modes" role="group" aria-label="{% translate 'Vista' %}">
+      {% for code,name in views %}
+        <a href="{% if code == 'lista' or code == 'arbol' %}{% querystring browse_query vista=code %}{% else %}{% querystring browse_query vista=code pagina=None %}{% endif %}#explorar" {% if view == code %}aria-current="page"{% endif %}>{% translate name %}</a>
+      {% endfor %}
+    </div>
+    {% endif %}
+    <div class="history-controls">
+      {% if prev != None %}<a href="{% querystring time_query corte=prev %}#explorar" aria-label="{% translate 'Movimiento anterior' %}">←</a>{% endif %}
+      <details class="time"{% if full_history %} open{% endif %}>
+        <summary id="tiempo">{% if history %}{% translate 'Historial' %} · {{ cut|unlocalize }} · {{ date|date:"d M Y · H:i:s T" }}{% else %}{% translate 'Actual' %} · {% translate 'Disponibilidad en vivo' %}{% endif %}</summary>
+        <form class="box" action="#explorar">
+          <label for="corte">{% translate 'Ir por número o fecha' %} · {{ date|date:"T" }}</label>
+          {% for key,val in present_query.items %}<input type="hidden" name="{{ key }}" value="{{ val }}">{% endfor %}
+          <select id="corte" name="corte">
+            <option value="">{% translate 'Actual' %}</option>
+            {% for step,time in dates %}
+            <option value="{{ step|unlocalize }}" {% if history and step == cut %}selected{% endif %}>{{ step|unlocalize }} · {{ time|date:"Y-m-d H:i:s" }}</option>
+            {% endfor %}
+          </select>
+          {% if compact %}<a href="{% querystring position_query historial='todo' %}#explorar">{% translate 'Mostrar todos los movimientos' %} ({{ date_count }})</a>{% endif %}
+          {% if full_history %}<a href="{% querystring position_query historial=None %}#explorar">{% translate 'Volver al historial breve' %}</a>{% endif %}
+          <button class="button">{% translate 'Ir al momento' %}</button>
+        </form>
+        {# Los títulos pueden ocupar varias líneas. El selector compacto permite saltar por fecha. #}
+        <form class="movements" action="#explorar" aria-labelledby="titulo-movimientos">
+          <strong id="titulo-movimientos">{% translate 'Movimientos públicos' %}</strong>
+          {% for key,val in time_query.items %}{% if key != 'corte' %}<input type="hidden" name="{{ key }}" value="{{ val }}">{% endif %}{% endfor %}
+          {% for step,title,time in movements %}
+          <button name="corte" value="{{ step|unlocalize }}"{% if history and step == cut %} aria-current="step"{% endif %}>{{ step|unlocalize }} · {{ title }}<time datetime="{{ time|date:'c' }}">{{ time|date:"Y-m-d H:i:s T" }}</time></button>
+          {% endfor %}
+        </form>
+      </details>
+      {% if next %}<a href="{% querystring time_query corte=next %}#explorar" aria-label="{% translate 'Movimiento siguiente' %}">→</a>{% endif %}
+      {% if history %}
+      <form id="presente" method="get" action="#explorar">
+        {% for key,val in present_query.items %}<input type="hidden" name="{{ key }}" value="{{ val }}">{% endfor %}
+        <button class="button" type="submit">{% translate 'Volver al presente' %}</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+  {% if count > 1 %}
+  <details class="filters" id="filtros">
+  <summary>{% translate 'Buscar y filtrar preguntas' %}{% if filtered %} · {{ total_matches }} / {{ count }}{% endif %}</summary>
+  <form action="#explorar" class="search">
+    {% for key,val in unfiltered.items %}<input type="hidden" name="{{ key }}" value="{{ val }}">{% endfor %}
+    <label>
+      <span class="hint">{% translate 'Buscar pregunta o código' %}</span>
+      <input type="search" name="buscar" value="{{ search }}" maxlength="150">
+    </label>
+    <label>
+      <span class="hint">{% translate 'Filtrar por estado' %}</span>
+      <select name="estado">
+        <option value="">{% translate 'Todos los estados' %}</option>
+        {% for code,name in filters %}
+        <option value="{{ code }}" {% if state == code %}selected{% endif %}>{% translate name %}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="help-filter">
+      <input type="checkbox" name="ayuda" value="1"{% if help_only %} checked{% endif %}>
+      {% translate 'Rutas con solicitud de ayuda' %}
+    </label>
+    <button class="button">{% translate 'Buscar' %}</button>
+  </form>
+  </details>
+  <script>if (matchMedia('(min-width: 701px)').matches) document.getElementById('filtros').open = true</script>
+  {% endif %}
+  {% if filtered %}
+    <p class="hint matches">
+      <span>{% blocktranslate count total=total_matches %}{{ total }} coincidencia{% plural %}{{ total }} coincidencias{% endblocktranslate %} ·</span>
+      {% if exact_match and mode != "red" %}
+        <a href="{% querystring focus_query pregunta=exact_match %}#{% if mode == 'mapa' %}mapa{% else %}fila{% endif %}">
+          {% blocktranslate with code=exact_match %}Ir a {{ code }}{% endblocktranslate %} ↓
+        </a>
+      {% endif %}
+      <a href="{% querystring unfiltered %}#explorar">{% translate 'Quitar filtros' %}</a>
+    </p>
+  {% endif %}
+  {% if changed %}<p class="hint">{% translate 'La selección cambió porque la pregunta anterior no está vigente en este corte.' %}</p>{% endif %}
+  {% if history %}
+  <div class="history-note">
+    <div id="movimiento" class="wrap">
+      <strong>{{ cut|unlocalize }} · {{ movement_title }}</strong>
+      {% if movement_reference %}
+        {% with ref=movement_reference %}
+        <a href="{% querystring ref.query %}#{{ ref.anchor }}">{{ ref.label }}{% if ref.title %} · {{ ref.sequence|unlocalize }} · {{ ref.title }}{% endif %}</a>
+        {% endwith %}
+      {% endif %}
+      <p class="hint">{% translate 'Vista histórica de solo lectura. Las fuentes recibidas y los controles de participación están en la vista actual.' %}</p>
+    </div>
+    <button class="button" type="submit" form="presente">{% translate 'Volver al presente' %}</button>
+  </div>
+  {% endif %}
+  <div class="research">
+    {% if mode != "ficha" %}
+    <div class="box browser" id="resultados">
+      {% if page %}
+        {% include "portal/paginacion.html" %}
+        {% if view == 'arbol' %}
+          <p class="hint tree-info">{% translate 'El árbol incluye las rutas y las hijas de la selección como contexto.' %}
+            <a href="{% querystring query vista='mapa' zoom='ramas' %}#explorar">{% translate 'Ver ramas en el mapa' %}</a>
+          </p>
+        {% endif %}
+      {% endif %}
+      {% if view == "red" %}
+        {% include "portal/red.html" %}
+      {% elif view == "mapa" %}
+        {% include "portal/mapa.html" with diagram=dependency_map %}
+      {% elif not rows %}
+        <p>{% translate 'No hay preguntas con estos filtros.' %} <a href="#ficha">{% translate 'Ficha' %} · {{ selected.question_id }} ↓</a></p>
+      {% elif view == "arbol" %}
+        {% spaceless %}
+        {% for branch in tree %}
+          {% if branch.end %}</div></details>
+          {% elif branch.expandable %}
+            <details class="branch" {% if branch.open %}open{% endif %}>
+              <summary>{% include "portal/nodo.html" with item=branch.node %}</summary>
+              <div class="twigs">
+          {% else %}
+            {% include "portal/nodo.html" with item=branch.node duplicate=branch.duplicate %}
+          {% endif %}
+        {% endfor %}
+        {% endspaceless %}
+      {% elif view == "lista" %}
+        {% if not list_position.number %}
+          <p class="matches hint">{{ selected.question_id }} · {% translate 'La pregunta seleccionada queda fuera del filtro.' %}
+            <a href="{% querystring query pregunta=list_position.first %}#fila">{% translate 'Primer resultado' %} · {{ list_position.first }} →</a>
+          </p>
+        {% endif %}
+        <table class="questions">
+          <caption>{{ mode_title }}</caption>
+          <thead><tr>
+            {% for col in columns %}
+              {% translate col.label as label %}
+              <th scope="col"{% if col.direction %} aria-sort="{{ col.direction }}"{% endif %}>
+                <a href="{% querystring query orden=col.next_order %}#resultados"
+                   aria-label="{% if col.direction == 'ascending' %}{% blocktranslate %}{{ label }} en orden descendente{% endblocktranslate %}{% else %}{% blocktranslate %}{{ label }} en orden ascendente{% endblocktranslate %}{% endif %}">
+                  {{ label }} <span aria-hidden="true">{% if col.direction == 'ascending' %}↑{% elif col.direction %}↓{% else %}↕{% endif %}</span>
+                </a>
+                {% if col.field == 'codigo' %}<span class="column-title">{% translate 'Pregunta' %}</span>{% endif %}
+              </th>
+            {% endfor %}
+          </tr></thead>
+          <tbody>
+            {# Compactar la sangría de las 50 filas. Las marcas conservan su símbolo y su texto. #}
+            {% spaceless %}
+            {% for item in rows %}
+              <tr>
+                <th scope="row">
+                  <a href="{% querystring query pregunta=item.question_id %}#ficha"{% if selected.question_id == item.question_id %} id="fila" aria-current="true"{% endif %}>
+                    <span class="code">{{ item.question_id }}</span>
+                    <span><span{% if not item.translation %} lang="{{ item.original_language|default:'es' }}"{% endif %}>{{ item.translation|default:item.text|truncatechars:130 }}</span>
+                      {% if item.translation or selected.question_id == item.question_id %}
+                        <small>
+                          {% if selected.question_id == item.question_id %}{% translate 'Selección' %}{% if item.translation %} · {% endif %}{% endif %}
+                          {% if item.translation %}{% include "portal/idioma.html" with language=item.original_language %}{% endif %}
+                        </small>
+                      {% endif %}
+                    </span>
+                  </a>
+                </th>
+                <td class="list-state">
+                  {% include "portal/estado_pregunta.html" with show_review=True %}
+                  {% if item.missing %}<small>{% translate 'Espera a' %} {{ item.missing|join:", " }}</small>{% endif %}
+                </td>
+                <td class="list-progress">
+                  <span class="mobile-label">{% translate 'Cobertura' %} </span>
+                  {% if item.total %}{{ item.solved }}/{{ item.total }}{% if item.atomic %} <small>{% translate 'Atómica' %}</small>{% endif %}
+                  {% else %}{% translate 'Por determinar' %}{% endif %}
+                </td>
+                <td class="list-help">
+                  <span class="mobile-label">{% translate 'Ayuda' %} </span>
+                  {% if item.requests|length > 1 %}
+                    {% for uid,origin in item.request_origins %}<div>{{ uid }} · {{ origin }}</div>{% endfor %}
+                  {% elif item.requests %}{{ item.requests.0 }}
+                  {% else %}<span class="muted">{% translate 'Ninguna' %}</span>{% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+            {% endspaceless %}
+          </tbody>
+        </table>
+      {% endif %}
+      {% if page %}{% include "portal/paginacion.html" %}{% endif %}
+    </div>
+    {% endif %}
+    <aside id="ficha" class="box stack wrap">
+      <div class="question">
+        <div>
+          {% if history %}
+          <a class="history-status" href="#tiempo">{% blocktranslate with number=cut|unlocalize %}Historial · Corte {{ number }} · Solo lectura{% endblocktranslate %}<span aria-hidden="true"> ↑</span></a>
+          {% endif %}
+          <p class="eyebrow">
+            {% for key in route %}{% if not forloop.last %}<a href="{% querystring question_query pregunta=key %}#ficha">{{ key }}</a> / {% endif %}{% endfor %}
+            {{ selected.question_id }} · v{{ selected.version }}
+          </p>
+          {% if count > 1 %}<h2{% if not selected.translation %} lang="{{ selected.original_language|default:'es' }}"{% endif %}>{{ selected.translation|default:selected.text }}</h2>{% endif %}
+          {% if selected != root %}{% include 'portal/original.html' with node=selected %}{% endif %}
+        </div>
+        <div class="inline">{% include "portal/estado_pregunta.html" with item=selected %}</div>
+      </div>
+      {% if list_position %}
+        <nav class="matches" aria-label="{{ mode_title }}">
+          {% if list_position.number %}
+            <strong>{% blocktranslate with position=list_position.number total=total_matches %}Resultado {{ position }} de {{ total }}{% endblocktranslate %}</strong>
+            {% if list_position.before %}<a href="{% querystring question_query pregunta=list_position.before %}#ficha">← {% translate 'Anterior' %} · {{ list_position.before }}</a>{% endif %}
+            {% if list_position.after %}<a href="{% querystring question_query pregunta=list_position.after %}#ficha">{% translate 'Siguiente' %} · {{ list_position.after }} →</a>{% endif %}
+          {% else %}
+            <span>{% translate 'La pregunta seleccionada queda fuera del filtro.' %}</span>
+            <a href="{% querystring question_query pregunta=list_position.first %}#ficha">{% translate 'Primer resultado' %} · {{ list_position.first }} →</a>
+          {% endif %}
+        </nav>
+      {% endif %}
+      {% if selected.general_objective %}
+        {% translate selected.general_objective context "objetivo del ensayo" as objective %}
+        <details><summary>{{ objective }}</summary>
+          {% if objective != selected.general_objective|escape %}
+            <p lang="es">{{ selected.general_objective }}</p>
+          {% endif %}
+          <ul>{% for obj in selected.specific_objectives %}
+            {% translate obj context "objetivo del ensayo" as goal %}
+            <li>{{ goal }}{% if goal != obj|escape %} · <span lang="es">{{ obj }}</span>{% endif %}</li>
+          {% endfor %}</ul>
+        </details>
+      {% endif %}
+      {% if waiting or input_uses or selected.affected or mode == "mapa" and selected.needs %}
+      <dl class="relations">
+        {% if mode == "mapa" and selected.needs %}
+          <div><dt>{% translate 'Necesita' %}</dt>
+          <dd>{% for q in selected.needs %}<a href="{% querystring focus_query pregunta=q %}#explorar">{{ q }}</a> {% endfor %}</dd></div>
+        {% endif %}
+        {% for use in input_uses %}
+          <div><dt>{{ use.key }} · {% if use.authorized %}{% translate 'Uso autorizado' %}{% else %}{% translate 'Uso pendiente de autorización' %}{% endif %}</dt>
+            <dd><a href="{% querystring question_query pregunta=use.origin %}#ficha">{{ use.origin }}</a></dd></div>
+        {% endfor %}
+        {% if waiting %}<div><dt>{% translate 'Espera a' %}</dt>
+          <dd>{% for q in waiting %}<a href="{% querystring question_query pregunta=q %}#ficha">{{ q }}</a> {% endfor %}</dd></div>
+        {% endif %}
+        {% if selected.affected %}<div><dt>{% translate 'La utilizan' %}</dt>
+          <dd>{% for q in selected.affected %}<a href="{% querystring question_query pregunta=q %}#ficha">{{ q }}</a> {% endfor %}</dd></div>
+          {% for key, consumers in selected.validated_uses.items %}
+            {% blocktranslate with allowed=consumers|length count total=selected.affected|length asvar usage_count %}{{ allowed }} de {{ total }} uso autorizado{% plural %}{{ allowed }} de {{ total }} usos autorizados{% endblocktranslate %}
+            <div><dt>{{ key }} · {% translate 'Respuesta validada' %} · {{ usage_count }}</dt>
+              <dd>{% for q in selected.affected %}
+                <span>{{ q }} · {% if q in consumers %}{% translate 'Uso autorizado' %}{% else %}{% translate 'Uso pendiente de autorización' %}{% endif %}</span>
+              {% endfor %}</dd></div>
+          {% endfor %}
+        {% endif %}
+      </dl>
+      {% endif %}
+      {% if selected.affected and selected.validated_uses %}
+      <p class="hint">{% translate 'Validar el aporte no cierra la pregunta.' %}</p>
+      {% endif %}
+      {% if impact_groups %}
+      <section class="dependency-impact" aria-labelledby="efecto">
+        <h3 id="efecto">{% blocktranslate with code=selected.question_id %}Si se resuelve {{ code }} y se autoriza su uso{% endblocktranslate %}</h3>
+        {% for group,consumers in impact_groups.items %}
+        <div>
+          <h4 id="efecto-{{ group }}" class="impact-{{ group }}">
+            {% if group == "ready" %}
+              {% blocktranslate count total=consumers|length %}{{ total }} pregunta se desbloquearía{% plural %}{{ total }} preguntas se desbloquearían{% endblocktranslate %}
+            {% else %}
+              {% blocktranslate count total=consumers|length %}{{ total }} pregunta seguiría esperando{% plural %}{{ total }} preguntas seguirían esperando{% endblocktranslate %}
+            {% endif %}
+          </h4>
+          <ul aria-labelledby="efecto-{{ group }}">
+            {% for consumer, pending in consumers %}
+            <li>
+              <a href="{% querystring question_query pregunta=consumer.question_id %}#ficha">{{ consumer.question_id }} ·
+                <span{% if not consumer.translation %} lang="{{ consumer.original_language|default:'es' }}"{% endif %}>{{ consumer.translation|default:consumer.text|truncatechars:100 }}</span>
+              </a>
+              {% if pending %}
+              <div class="still-waiting">{% translate 'Necesita' %}
+                {% for other in pending %}
+                  <a href="{% querystring question_query pregunta=other.question_id %}#ficha">{{ other.question_id }} ·
+                    <span{% if not other.translation %} lang="{{ other.original_language|default:'es' }}"{% endif %}>{{ other.translation|default:other.text|truncatechars:100 }}</span>
+                  </a>
+                {% endfor %}
+              </div>
+              {% endif %}
+              {% for call in consumer.calls %}
+                <a class="request-link" href="#solicitud-{{ call.data.request_id }}">{% translate 'Ver solicitud de ayuda' %} · {{ call.data.request_id }}</a>
+              {% endfor %}
+            </li>
+            {% endfor %}
+          </ul>
+        </div>
+        {% endfor %}
+      </section>
+      {% endif %}
+      <dl class="indicators">
+        <div><dt>{% translate 'Cobertura' %} · {{ selected.question_id }}</dt>
+          <dd>{% if selected.total %}{% blocktranslate with solved=selected.solved count total=selected.total %}{{ solved }} de {{ total }} pregunta atómica resuelta{% plural %}{{ solved }} de {{ total }} preguntas atómicas resueltas{% endblocktranslate %}{% else %}{% if mode == 'ficha' and not calls %}{% translate 'En planificación' %} · {% endif %}{% translate 'Por definir las preguntas atómicas' %}{% endif %}</dd></div>
+        <div><dt>{% translate 'Convergencia' %}</dt>
+          <dd>{% if selected.result %}{% translate selected.result.agreement %}{% elif round %}{% translate round.phase %} · {% blocktranslate count total=round.count %}{{ total }} propuesta{% plural %}{{ total }} propuestas{% endblocktranslate %}{% else %}{% translate 'Sin propuestas públicas' %}{% endif %}</dd></div>
+        <div><dt>{% translate 'Validación' %}</dt>
+          <dd>{% if selected.result.validation %}{% translate selected.result.validation %}{% else %}{% translate 'Sin dictamen independiente' %}{% endif %}</dd>
+          {% if selected.result.reviewing %}<dd><span class="flag review"><b>[?]</b> {% translate 'En revisión' %}</span></dd>{% endif %}</div>
+      </dl>
+      {% if selected.result %}{% include "portal/hallazgos.html" %}{% endif %}
+      {% if selected.closure_criteria %}
+        <details><summary>{% translate 'Criterios de cierre' %}</summary>
+          <ul>{% for criterion in selected.closure_criteria %}
+            {% translate criterion context "criterio del ensayo" as translated %}
+            <li>{{ translated }}{% if translated != criterion|escape %} · <span lang="es">{{ criterion }}</span>{% endif %}</li>
+          {% endfor %}</ul>
+        </details>
+      {% endif %}
+      {% if selected_requests %}
+        <div class="inline">
+          {% partialdef request-links inline %}
+          {% for uid,origin in selected_requests %}
+            <a class="request-link" href="#solicitud-{{ uid }}">{% translate 'Ver solicitud de ayuda' %} · {{ uid }} · {{ origin }}</a>
+          {% endfor %}
+          {% endpartialdef %}
+        </div>
+      {% endif %}
+      <div class="inline shortcuts">
+        {% if network.events %}<a href="#cronologia">{% translate 'Cronología' %} ({{ network.activity_count }}) ↑</a>{% endif %}
+        {% if not history %}<a class="button" href="{% url 'contribute' project.pk selected.event_id %}">{% translate 'Colabora en la investigación aportando información' %}</a>{% endif %}
+        <a href="#canal">{% translate 'Ver canal' %}</a>
+        {% if handoff_credits %}<a href="#relevo">{% translate 'Ver avance y relevo' %}</a>{% endif %}
+        {% if round %}<a href="#debate">{% translate 'Ver debate' %}</a>{% endif %}
+        {% if list_position.number or mode == "arbol" and rows %}
+          <a href="{{ selection_page }}#fila">{% translate 'Volver a la vista' %} ↑</a>
+          <a href="#explorar">{% translate 'Cambiar de vista' %} ↑</a>
+        {% elif mode != "ficha" %}
+          <a href="#explorar">{% translate 'Volver a la vista' %} ↑</a>
+        {% endif %}
+      </div>
+    </aside>
+  </div>
+</section>

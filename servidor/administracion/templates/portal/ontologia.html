@@ -1,0 +1,110 @@
+{% extends "portal/base.html" %}
+{% load i18n l10n tz %}
+{% block title %}{% if index %}{% translate concept.name %} · {% endif %}{% translate 'Ontología' %}{% endblock %}
+{% block css %}{% include "portal/ontologia.css" %}{% endblock %}
+{% block body %}
+<div class="ontology wrap">
+  <a class="back" href="{% url 'home' %}">← {% translate 'Panel de administración' %}</a>
+  <div class="inline">
+    <h1>{% translate 'Ontología' %}</h1>
+    <span class="tag">{% translate 'Solo lectura' %}</span>
+  </div>
+  {% if index %}
+  <div class="catalog">
+    <nav aria-labelledby="compartidos">
+      <h2 id="compartidos">{% translate 'Conceptos compartidos' %}</h2>
+      <p class="hint">{% translate 'Versiones de pregunta por concepto' %}</p>
+      <ul>
+        {% for key, name, total in index %}
+        <li><a href="?concepto={{ key }}#concepto"{% if key == code %} aria-current="page"{% endif %}>
+          {% translate name %} <span>{{ total }}</span>
+        </a></li>
+        {% endfor %}
+      </ul>
+    </nav>
+    <div>
+      <article class="box term" id="concepto" tabindex="-1" aria-labelledby="termino">
+        <p class="eyebrow">{% translate 'Definición' %}</p>
+        <h2 id="termino">{% translate concept.name %}</h2>
+        <p>{% translate concept.definition %}</p>
+        <dl>
+          <div><dt>{% translate 'Procedencia' %}</dt><dd>La Horda · PLAN.txt §{{ concept.section }}</dd></div>
+          <div><dt>{% translate 'Versión' %}</dt><dd>v{{ concept.version }}</dd></div>
+          <div><dt>{% translate 'Vigencia' %}</dt><dd>{% translate 'Vigente en el vocabulario local' %}</dd></div>
+        </dl>
+        <h3>{% translate 'Relaciones' %}</h3>
+        <ul>
+          {% for label, key, name in relations %}
+          <li><a href="?concepto={{ key }}#concepto">
+            <span>{% translate label %}</span><strong><span aria-hidden="true">→ </span>{% translate name %}</strong>
+          </a></li>
+          {% endfor %}
+        </ul>
+      </article>
+      <section id="resultados" tabindex="-1" aria-labelledby="vinculadas">
+        <h2 id="vinculadas">{% translate 'Preguntas vinculadas' %}</h2>
+        <p class="hint">{% translate 'Consulta del catálogo' %} · {% timezone "UTC" %}{% include "portal/fecha_hallazgo.html" with instant=consulted only %}{% endtimezone %}</p>
+        {% if code != 'raiz' and code != 'atomica' %}
+          <p class="hint">{% translate 'Solo se incluyen aportes con fuente de la misma versión de la pregunta. Se omiten las fuentes marcadas como no disponibles y sus usos.' %}</p>
+        {% endif %}
+        <ul class="uses">
+          {% for item in questions %}
+          {% with question=item.question %}
+          {% url 'project' question.project_id as project_url %}
+          <li>
+            <p class="hint">{% translate 'Proyecto' %} #{{ item.reference }} · <strong>{{ question.question_id }} v{{ question.version }}</strong> · {% if item.archived %}{% translate 'Versión archivada' %}{% else %}{% translate 'Versión vigente' %}{% endif %}{% if item.cut %} · {% translate 'Corte histórico' %} #{{ item.cut|unlocalize }}{% endif %}</p>
+            <a class="question-link" href="{{ project_url }}?pregunta={{ question.question_id|urlencode }}{% if item.cut %}&amp;corte={{ item.cut|unlocalize }}{% endif %}#ficha">
+              <span{% if not question.translation %} lang="{{ question.original_language|default:'es' }}"{% endif %}>{{ question.translation|default:question.text }}</span>
+              <span aria-hidden="true">↗</span>
+            </a>
+            {% include "portal/original.html" with node=question only %}
+            {% for group in item.origins %}
+              <div class="origin">
+                <div class="inline records">
+                  {% for record in group.records %}
+                    {% with n=record.sequence|unlocalize %}
+                      {% if record.finding %}
+                        <a href="{% url 'finding' question.project_id record.finding %}?corte={{ n }}#{{ record.anchor }}">{% translate concept.name %} #{{ n }}</a>
+                      {% elif group.source %}
+                        <a href="{{ project_url }}?pregunta={{ question.question_id|urlencode }}&amp;corte={{ n }}#publicacion-{{ n }}">{% translate 'Aporte de origen' %} #{{ n }}</a>
+                      {% else %}
+                        <a href="{{ project_url }}?pregunta={{ question.question_id|urlencode }}&amp;corte={{ n }}#titulo-decision">{% translate 'Decisión de estructura' %} #{{ n }}</a>
+                      {% endif %}
+                    {% endwith %}
+                  {% endfor %}
+                </div>
+                {% if group.source %}
+                  {% with source=group.source %}
+                  <div>
+                    <a href="{% url 'source' source.pk %}">{% if code == 'aporte' %}{% translate 'Fuente citada' %}{% else %}{% translate 'Fuente de la observación' %}{% endif %} · {{ source.citation|truncatechars:120 }}</a>
+                    <p class="hint">{% if source.revision %}{% translate 'Revisión editorial' %} #{{ source.revision }} · {% translate source.status %}{% else %}{% translate 'Recibida' %}{% endif %} · {% translate 'Vigencia sin comprobar' %}</p>
+                  </div>
+                  {% endwith %}
+                {% endif %}
+              </div>
+            {% endfor %}
+          </li>
+          {% endwith %}
+          {% empty %}
+          <li class="hint">{% translate 'No hay preguntas públicas vinculadas a este concepto.' %}</li>
+          {% endfor %}
+        </ul>
+        {% if page.has_other_pages %}
+          <nav class="inline" aria-label="{% translate 'Páginas de preguntas' %}">
+            {% if page.has_previous %}<a rel="prev" href="{% querystring query pagina=page.previous_page_number %}#resultados">← {% translate 'Anterior' %}</a>{% endif %}
+            <span>{% blocktranslate with current=page.number pages=page.paginator.num_pages %}Página {{ current }} de {{ pages }}{% endblocktranslate %}</span>
+            {% if page.has_next %}<a rel="next" href="{% querystring query pagina=page.next_page_number %}#resultados">{% translate 'Siguiente' %} →</a>{% endif %}
+          </nav>
+        {% endif %}
+      </section>
+    </div>
+  </div>
+  {% else %}
+  <section class="box stack">
+    <h2>{% translate 'Conceptos compartidos' %}</h2>
+    <p>{% translate 'Aún no hay conceptos con definición, fuente y versión para consultar entre proyectos.' %}</p>
+  </section>
+  {% endif %}
+</div>
+{% include 'portal/idioma_cita.html' with administration=True only %}
+{% endblock %}

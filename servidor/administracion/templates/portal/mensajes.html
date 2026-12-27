@@ -1,0 +1,117 @@
+{% load i18n %}{% partialdef post-count %}{% blocktranslate count total=total %}{{ total }} publicación{% plural %}{{ total }} publicaciones{% endblocktranslate %}{% endpartialdef %}
+<ol class="list messages" id="mensajes"{% if not tracking %} tabindex="0" aria-labelledby="titulo-canal"{% endif %}
+    {% if proposal_query %}data-pair="{{ proposal_query }}"{% endif %}
+    {% if updates %}data-updates="{{ updates }}" data-cursor="{{ channel_cursor }}" data-count="{{ total }}" data-summary="{% partial post-count %}"{% endif %}>
+{% for entry in entries %}
+  <li class="post wrap" id="publicacion-{{ entry.sequence }}"{% if mode == 'red' %} tabindex="-1"{% endif %} data-sequence="{{ entry.sequence }}" style="--author:{{ entry.mark.color }}">
+    {% include "portal/marca.html" with mark=entry.mark only %}
+    <div class="bubble">
+      <div class="byline">
+        <a class="speaker" href="{{ entry.profile_url }}" title="{% translate 'Ver en la red' %}">{{ entry.label|default:entry.author.alias }}</a>
+        <span class="tag{% if entry.kind == 'objection' or entry.kind == 'dispute.objection' %} trial{% endif %}">{% include "portal/argumento.html" with action=entry.kind sourced=entry.source only %}</span>
+        <time class="hint" datetime="{{ entry.received_at }}" data-clock="{{ entry.instant|date:'H:i:s T' }}">{{ entry.instant|date:"j M Y · H:i:s T" }}</time>
+      </div>
+      {% for original in entry.quotes %}
+        {% with author=entry.label|default:entry.author.alias %}
+        <div class="reply-to">
+          {% if entry.kind != 'contribution' or original.label != author %}
+            <p class="narrative" id="relacion-{{ entry.sequence }}-{{ forloop.counter }}">{% include "portal/interaccion.html" with action=entry.kind author=author name=original.label decision=entry.dispute.decision only %}</p>
+          {% endif %}
+          <a class="quote" href="{{ channel_url }}#publicacion-{{ original.sequence }}"
+             {% if entry.kind != 'contribution' or original.label != author %}aria-describedby="relacion-{{ entry.sequence }}-{{ forloop.counter }}"{% endif %}>
+            <strong class="quote-head">
+              {% if entry.kind == 'contribution' and original.label == author %}
+                {% blocktranslate %}{{ author }} cita su mensaje{% endblocktranslate %}
+              {% else %}
+                <span class="quote-author">{{ original.label }}</span> ·
+                <span class="quote-kind">{% include "portal/argumento.html" with action=original.kind sourced=original.has_source only %}</span>
+              {% endif %}
+              · <span class="quote-ref">{% translate 'N.º' %} {{ original.sequence }} · v{{ original.version }}</span>
+            </strong>
+            {% if original.statement and original.statement != original.body %}
+              <span class="quote-text" lang="{{ original.language|default:'und' }}">{{ original.statement|truncatechars:160 }}</span>
+            {% endif %}
+            <span class="quote-text" lang="{{ original.language|default:'und' }}">{{ original.body|truncatechars:160 }}</span>
+          </a>
+        </div>
+        {% endwith %}
+      {% endfor %}
+      {% if entry.dispute %}<p class="hint">{% translate 'Motivo' %}</p>{% endif %}
+      <p class="post-text" lang="{{ entry.language|default:'und' }}">{{ entry.body|linebreaksbr }}</p>
+      {% if entry.citation %}
+        <div class="source-line">
+          {% if tracking and entry.citation|length > 160 %}
+            {% include "portal/referencia_extensa.html" with reference=entry.citation only %}
+          {% elif entry.citation %}<span>{{ entry.citation }}</span>{% endif %}
+          {% if not tracking %}
+            {% include "portal/documento_debate.html" with document=entry.document only %}
+            {% if not entry.document and entry.source.passage %}<bdi lang="und">{{ entry.source.passage|linebreaksbr }}</bdi>{% endif %}
+          {% endif %}
+          {% if entry.source and not history %}<a href="{% url 'source' entry.source.pk %}?mensaje={{ entry.sequence }}{% if proposal_query %}&amp;{{ proposal_query }}{% endif %}">{% translate 'Consultar fuente' %}</a>{% endif %}
+        </div>
+      {% endif %}
+      {% if entry.dispute %}
+        {% include "portal/detalle_argumento.html" with entry=entry channel_url=channel_url channel=True tracking=tracking only %}
+      {% endif %}
+      {% if entry.objection_status %}
+        {% include "portal/estado_objecion.html" with item=entry tracking=tracking summary=debate_synthesis only %}
+      {% endif %}
+      {% if tracking and entry.reviews %}
+        <section class="post-review" aria-labelledby="resultado-{{ entry.sequence }}">
+          <h3 id="resultado-{{ entry.sequence }}">{% translate 'Qué pasó con este aporte' %}</h3>
+          {% for review in entry.reviews %}
+            <div data-origin="{{ review.origin }}" data-target="{{ review.target }}">
+              <p class="hint"><strong>{{ review.label }}</strong>
+                {% if review.simulated %} · {% translate 'Dictamen simulado' %}
+                {% elif review.origin == "addressed" %} · {% translate 'Examen de objeciones' %}{% endif %}
+              </p>
+              {% if review.origin == "cited" %}
+                <p>{% blocktranslate with number=review.target name=review.target_label %}Citó esta objeción al revisar el aporte n.º {{ number }} de {{ name }}.{% endblocktranslate %}</p>
+              {% elif review.origin == "reviewed" %}
+                <p>{% translate 'Revisó este aporte.' %}</p>
+              {% elif review.origin == "addressed" %}
+                {% include "portal/detalle_argumento.html" with entry=review channel_url=channel_url only %}
+              {% endif %}
+              {% include "portal/efecto_aporte.html" with review=review only %}
+              <p lang="{{ review.language|default:'und' }}">{{ review.text|linebreaksbr }}</p>
+              <a href="{{ review.url }}">{% translate 'Ver dictamen' %} · {{ review.sequence }} →</a>
+            </div>
+          {% endfor %}
+        </section>
+      {% endif %}
+      <div class="post-meta hint">
+        <a class="permalink" href="{{ channel_url }}#publicacion-{{ entry.sequence }}">{% translate 'N.º' %} {{ entry.sequence }} · v{{ entry.version }}</a>
+        <span>{% include "portal/idioma.html" with language=entry.language only %}</span>
+        {% if entry.author.credit_name %}<span>{% translate 'Agradecimientos a' %} {{ entry.author.credit_name }}</span>{% endif %}
+        {% if not history and not tracking %}<a class="follow-up" href="{{ entry.handoff_anchor|default:entry.tracking_url }}{% if proposal_query and not entry.handoff_anchor %}?{{ proposal_query }}#publicacion-{{ entry.sequence }}{% endif %}">{% translate 'Seguimiento público' %}</a>{% endif %}
+      </div>
+    </div>
+  </li>
+{% empty %}
+  {% if not batch %}<li class="empty hint">{% translate 'Sin publicaciones visibles en este canal.' %}</li>{% endif %}
+{% endfor %}
+</ol>
+{% if not tracking %}
+<div class="channel-disputes">
+{% for dispute in disputes %}
+  <aside class="wrap stack">
+    <strong>{{ dispute.claim_id }} · {{ dispute.version }} · {{ dispute.assumption_id }}</strong>
+    <span>{{ dispute.postura }}</span>
+    {% if dispute.bloquea_cierre %}<strong class="tag trial">{% translate 'Cierre bloqueado' %}</strong>{% endif %}
+    {% for seq in dispute.pendientes %}
+    <a href="#publicacion-{{ seq }}">{% translate 'Objeción por examinar' %} {{ seq }}</a>
+    {% endfor %}
+    {% for need in dispute.pruebas_pendientes %}
+    <p><a href="#publicacion-{{ need.objecion }}">{% translate 'Prueba pendiente' %} {{ need.objecion }}</a> · {{ need.prueba }}</p>
+    {% endfor %}
+    {% if dispute.ultimo_examen %}
+    <a href="#publicacion-{{ dispute.ultimo_examen }}">{% translate 'Último examen' %} {{ dispute.ultimo_examen }}</a>
+    {% endif %}
+  </aside>
+{% endfor %}
+</div>
+{% if batch and debate_synthesis %}
+  {% include "portal/sintesis_debate.html" with summary=debate_synthesis only %}
+  {% for item in status_updates %}{% include "portal/estado_objecion.html" with item=item summary=debate_synthesis only %}{% endfor %}
+{% endif %}
+{% endif %}

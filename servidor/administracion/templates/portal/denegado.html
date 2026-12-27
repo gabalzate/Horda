@@ -1,0 +1,10 @@
+{% extends 'portal/base.html' %}
+{% load i18n %}
+{% block title %}{% translate 'Acceso denegado' %}{% endblock %}
+{% block body %}
+<section class="box stack">
+  <h1>{% translate 'Acceso denegado' %}</h1>
+  <p>{% translate 'Esta acción requiere permisos de administración.' %}</p>
+  <a class="button" href="{% url 'home' %}">{% translate 'Volver al inicio' %}</a>
+</section>
+{% endblock %}

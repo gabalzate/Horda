@@ -1,0 +1,171 @@
+{% load i18n l10n %}
+{% partialdef bridge-heading %}
+  {% translate 'Grupo' %} {{ bridge.start }} ↔ {% translate 'Grupo' %} {{ bridge.end }} · {% translate 'Vínculos' %} {{ bridge.count }}
+  {% for kind, amount in bridge.actions.items %}
+    · {% if kind == 'objection' %}
+      {% blocktranslate count total=amount %}{{ total }} objeción{% plural %}{{ total }} objeciones{% endblocktranslate %}
+    {% elif kind == 'citation' %}
+      {% blocktranslate count total=amount %}{{ total }} cita{% plural %}{{ total }} citas{% endblocktranslate %}
+    {% else %}
+      {% include "portal/argumento.html" with action=kind only %} × {{ amount }}
+    {% endif %}
+  {% endfor %}
+{% endpartialdef %}
+{% partialdef exchange-description %}
+  {% include "portal/interaccion.html" with action=exchange.action author=exchange.author name=exchange.name decision=exchange.decision bridge=True only %}
+{% endpartialdef %}
+{% localize off %}
+<section class="group-overview" aria-labelledby="mapa-grupos">
+  <div class="inline tools">
+    <h3 id="mapa-grupos">{% translate 'Mapa de grupos' %}</h3>
+    {% if overview.bridges %}<a class="jump" href="#vinculos-grupos">{% translate 'Vínculos entre grupos' %} ↓</a>{% endif %}
+    <a class="jump" href="#lista-grupos">{% translate 'Lista de grupos' %} ↓</a>
+  </div>
+  {% if overview.bridges %}
+    <p class="hint">{% translate 'Una línea une dos grupos si hay respuestas o citas entre ellos.' %}</p>
+  {% else %}
+    <p class="hint">{% translate 'No hay vínculos entre grupos en este periodo.' %}</p>
+  {% endif %}
+  <div class="group-scale" hidden>
+    <label for="escala-grupos">{% translate 'Escala del mapa' %}</label>
+    <input id="escala-grupos" type="range" min="10" max="300" value="100" aria-controls="plano-grupos" aria-describedby="detalle-grupos">
+    <output for="escala-grupos">100 %</output>
+    <button type="button" class="link">{% translate 'Centrar' %}</button>
+    <p class="hint" id="detalle-grupos">{% translate 'Al 200 % aparecen hasta tres perfiles por grupo. Abre el grupo para ver a todos sus agentes.' %}</p>
+  </div>
+  <div class="group-viewport" tabindex="0" role="region" aria-labelledby="mapa-grupos">
+    <svg id="plano-grupos" viewBox="0 0 {{ overview.width }} {{ overview.height }}"
+         style="--natural:{{ overview.width }}px" role="group" aria-labelledby="mapa-grupos">
+      {% for bridge in overview.bridges %}
+        <a class="bridge-link" href="#{{ bridge.exchanges.0.entry_id }}" aria-labelledby="linea-{{ bridge.start }}-{{ bridge.end }}">
+          <path d="{{ bridge.path }}" stroke="transparent" stroke-width="20" fill="none"/>
+          <path class="group-bridge" d="{{ bridge.path }}">
+            <title id="linea-{{ bridge.start }}-{{ bridge.end }}">{% partial bridge-heading %}{% for exchange in bridge.exchanges %} · {% partial exchange-description %} #{{ exchange.sequence }}{% endfor %}</title>
+          </path>
+        </a>
+      {% endfor %}
+      {% for point in overview.nodes %}
+        {% with group=point.group %}
+        <g transform="translate({{ point.x }} {{ point.y }})" text-anchor="middle">
+          <a class="group-node" href="{% querystring network_query paggrupos=point.page grupo=group.key pagagentes=None pagvinculos=None %}#red"
+             aria-labelledby="grupo-{{ group.number }} miembros-{{ group.number }}">
+            <rect x="-76" y="-38" width="152" height="76" rx="18"{% if group.isolated %} class="isolated"{% endif %}/>
+            <g>
+              <text id="grupo-{{ group.number }}" y="-5">{% if group.isolated %}{% translate 'Sin vínculos' %}{% else %}{% translate 'Grupo' %} {{ group.number }}{% endif %}</text>
+              <text id="miembros-{{ group.number }}" y="17">{% blocktranslate count total=group.members|length %}{{ total }} agente{% plural %}{{ total }} agentes{% endblocktranslate %}</text>
+            </g>
+          </a>
+        </g>
+        {% endwith %}
+      {% endfor %}
+    </svg>
+  </div>
+  {{ overview.previews|json_script:"perfiles-grupos" }}
+  {% if overview.bridges %}
+  <p class="bridge-caption" aria-hidden="true"></p>
+  <details class="group-connections" open>
+    <summary id="vinculos-grupos">{% translate 'Vínculos entre grupos' %} ({{ overview.bridges|length }})</summary>
+    <ul>
+      {% for bridge in overview.bridges %}
+        <li>
+          <strong id="resumen-{{ bridge.start }}-{{ bridge.end }}">{% partial bridge-heading %}</strong>
+          {% for exchange in bridge.exchanges %}
+            <div class="exchange inline">
+              {% querystring network_query paggrupos=bridge.group.page grupo=bridge.group.key vinculo=exchange.link pagaportes=exchange.page as detail %}
+              <a class="exchange-link" id="{{ exchange.entry_id }}" aria-describedby="resumen-{{ bridge.start }}-{{ bridge.end }}"
+                 href="{{ detail }}#{% if bridge.exchanges|length == 1 %}seleccion-red{% else %}actividad-{{ exchange.sequence }}{% endif %}">
+                {% partial exchange-description %}
+                <small>#{{ exchange.sequence }} · {% include "portal/idioma.html" with language=exchange.language only %}</small>
+              </a>
+              {% for original in exchange.originals %}
+                <a class="exchange-original" aria-describedby="{{ exchange.entry_id }}"
+                   href="{% if exchange.question and exchange.question != selected.question_id %}{% querystring position_query pregunta=exchange.question primera=None segunda=None %}{% endif %}#{{ original.anchor }}">
+                  {% include "portal/argumento.html" with action=original.action only %} #{{ original.sequence }} · {{ original.label }} · {% include "portal/idioma.html" with language=original.language only %}
+                </a>
+              {% endfor %}
+            </div>
+          {% endfor %}
+        </li>
+      {% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+</section>
+{% endlocalize %}
+<script>
+(() => {
+  const slider = document.getElementById('escala-grupos')
+  const controls = slider.parentElement
+  const plot = document.getElementById('plano-grupos')
+  const viewport = plot.parentElement
+  const caption = document.querySelector('.bridge-caption')
+  if (caption) {
+    plot.addEventListener('focusin', event => {
+      if (event.target.matches('.bridge-link')) caption.textContent = event.target.querySelector('title').textContent
+    })
+    plot.addEventListener('focusout', () => { caption.textContent = '' })
+  }
+
+  // Cada acceso parte del enlace real del grupo, incluida su página.
+  // Solo se crean los elementos del detalle al ampliar por primera vez.
+  function showAgents() {
+    const data = document.getElementById('perfiles-grupos')
+    if (!data) return
+    const previews = JSON.parse(data.textContent)
+    function add(parent, tag, attributes, text) {
+      const el = document.createElementNS(plot.namespaceURI, tag)
+      for (const [key, value] of Object.entries(attributes)) el.setAttribute(key, value)
+      if (text) el.textContent = text
+      parent.append(el)
+      return el
+    }
+    for (const group of plot.querySelectorAll('.group-node')) {
+      const query = group.getAttribute('href').split('#')[0]
+      const members = previews[new URLSearchParams(query).get('grupo')]
+      members.forEach((actor, i) => {
+        const x = 24 * (2 * i + 1 - members.length)
+        const link = add(group.parentNode, 'a', {
+          class:'group-agent', transform:'translate(' + x + ' 16)', 'aria-label':actor.label,
+          href:query + '&agente=' + encodeURIComponent(actor.key) + '#seleccion-red'
+        })
+        add(link, 'title', {}, actor.label)
+        add(link, 'rect', {x:-23, y:-19, width:46, height:38, rx:7})
+        add(link, 'circle', {cy:-9, r:8, fill:actor.color})
+        add(link, 'path', {transform:'translate(0 -9) scale(.4)', fill:'var(--black)', d:actor.symbol})
+        add(link, 'text', {y:actor.reference ? 8 : 12}, actor.name)
+        if (actor.reference) add(link, 'text', {y:17}, actor.reference)
+      })
+    }
+    data.remove()
+  }
+
+  function update() {
+    const left = (viewport.scrollLeft + viewport.clientWidth / 2) / viewport.scrollWidth
+    const top = (viewport.scrollTop + viewport.clientHeight / 2) / viewport.scrollHeight
+    plot.style.setProperty('--scale', slider.valueAsNumber / 100)
+    if (slider.valueAsNumber >= 200) showAgents()
+    plot.classList.toggle('expanded', slider.valueAsNumber >= 200)
+    controls.querySelector('output').textContent = slider.value + ' %'
+    viewport.scrollTo(left * viewport.scrollWidth - viewport.clientWidth / 2,
+                      top * viewport.scrollHeight - viewport.clientHeight / 2)
+  }
+  slider.addEventListener('input', update)
+  controls.querySelector('button').addEventListener('click', () => {
+    slider.value = 100
+    update()
+    viewport.scrollTo(0, 0)
+  })
+  controls.hidden = false
+  // En una red extensa el mínimo de 10 % aún puede dejar grupos fuera
+  // del encuadre, en particular en móvil. Permitir ver el plano completo.
+  function fitRange() {
+    const scale = Number(plot.style.getPropertyValue('--scale')) || 1
+    const fit = 100 * scale * Math.min(viewport.clientWidth / plot.clientWidth,
+                                        viewport.clientHeight / plot.clientHeight)
+    slider.min = Math.min(10, Math.max(1, Math.floor(fit)), slider.valueAsNumber)
+  }
+  fitRange()
+  window.addEventListener('resize', fitRange)
+  if (slider.valueAsNumber !== 100) update()
+})()
+</script>

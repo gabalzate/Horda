@@ -1,0 +1,46 @@
+{% load i18n %}
+<section class="box stack" id="original">
+    <p class="eyebrow">{% translate 'Aporte original' %}</p>
+    {% if citing %}
+      <div class="source-field"><h2>{% translate 'Pregunta de origen' %}</h2>
+        <p{% if not source.event.translation %} lang="{{ source.event.original_language|default:'es' }}"{% endif %}>{{ source.event.question_id }} · v{{ source.event.version }} · {{ source.event.translation|default:source.event.text }}</p>
+      </div>
+    {% else %}<h2{% if not source.event.translation %} lang="{{ source.event.original_language|default:'es' }}"{% endif %}>{{ source.event.translation|default:source.event.text }}</h2>{% endif %}
+    {% include 'portal/original.html' with node=source.event %}
+    {% if not citing %}
+      {% if summary.title %}<div class="source-field"><h3>{% translate 'Título del documento' %}</h3><bdi>{{ summary.title }}</bdi></div>{% endif %}
+      {% if summary.issuer %}<div class="source-field"><h3>{% translate 'Entidad emisora' %}</h3><bdi>{{ summary.issuer }}</bdi></div>{% endif %}
+    {% endif %}
+    {% if document %}
+    <div class="source-field">
+      <h3>{% translate 'Enlace al documento' %}</h3>
+      {% include "portal/enlace_documento.html" with document=document compact=citing only %}
+    </div>
+    {% elif source.citation|length > 160 %}
+      {% include "portal/referencia_extensa.html" with reference=source.citation only %}
+    {% elif not citing or summary.title %}
+    <div class="source-field"><h3>{% translate 'Descripción' %}</h3><div>{{ source.citation|linebreaksbr }}</div></div>
+    {% endif %}
+    {% if source.passage %}<div class="source-field"><h3>{% translate 'Explicación o contexto' %}</h3><div class="source-message">{{ source.passage }}</div></div>{% endif %}
+    <aside class="source-summary{% if summary.missing %} has-gap{% elif not summary.verified %} awaiting{% endif %}" id="resumen-fuente" aria-labelledby="resumen-titulo">
+      <h3 id="resumen-titulo">{% translate 'Resumen de la fuente' %}</h3>
+      {% include "portal/resumen_fuente.html" with item=summary only %}
+    </aside>
+    {% if not citing and related %}<div class="source-jumps"><a href="#comparacion">{% translate 'Comparar fuentes' %}</a></div>{% endif %}
+    {% if results %}<div class="source-jumps"><a href="#incorporaciones">{% translate 'Uso del aporte' %}</a></div>{% endif %}
+    <div class="source-field"><h3>{% translate 'Reconocimiento público' %}</h3>
+      <div>{% if source.public_credit %}<bdi>{{ source.public_credit }}</bdi>{% else %}{% translate 'Aporte anónimo' %}{% endif %}</div>
+    </div>
+    {% for uid, answers in evaluations %}
+      <p class="eyebrow">{% translate 'Solicitud' %} {{ uid }}</p>
+      {% if answers is None %}<p class="hint">{% translate 'Esta versión del formulario no está disponible.' %}</p>{% endif %}
+      {% for row in answers %}
+        {% if row.value %}
+          <div class="source-field"><h3>{% translate row.field.label %}</h3>
+            <div>{% if row.field.choices %}{% translate row.display %}{% else %}{{ row.value|linebreaksbr }}{% endif %}</div>
+          </div>
+        {% endif %}
+      {% endfor %}
+    {% endfor %}
+  </section>
+  {% if related or comparison %}{% include "portal/comparacion_fuentes.html" %}{% endif %}

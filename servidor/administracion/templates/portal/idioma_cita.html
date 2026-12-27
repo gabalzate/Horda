@@ -1,0 +1,21 @@
+<script>
+// Solo se puede citar un destino presente en la versión y el corte que se están leyendo.
+document.querySelector('form.language')?.addEventListener('formdata', ({formData}) => {
+  const next = formData.get('next')
+  // Red y el canal vigente pueden haber conservado ya el salto a la publicación.
+  if (!next || next.includes('#')) return
+  const target = document.getElementById(location.hash.slice(1))
+  if (!target) return
+  if ({% if administration %}target.matches('#decisiones, #seguimiento-automatico, #actividad-24h, #recursos, #en-pausa, #concepto') ||
+      target.matches('#observatorio, #actividad-viva, #avances, .obs-cause, .obs-call, #infraestructura, #espacio, #gastos, #fondo, #participacion, #cobertura') ||
+      target.matches('#pauses, .pause-history li, #private-help, .interventions > article') ||
+      {% elif research %}target.matches('#tiempo, #movimiento, #titulo-decision, #efecto, #efecto-ready, #efecto-waiting, #relevo, #relevo li') ||
+      {% elif draft_sections %}target.matches('#estado-P30, #estado-P31, #antecedente, #pendientes') ||
+      {% endif %}target.closest('#sintesis, .edition #historial, #tras-publicarse, .findings, #ayuda, #debate{% if impact %}, #impacto{% endif %}') ||
+      target.matches('#investigaciones, #investigaciones a[id^="project-"], #explorar, #resultados, #fila, #mapa, #ficha') ||
+      target.matches('#canal, #mensajes > .post, #colaboracion, #agente{% if tracking %}, #efecto, .post-review h3, #entregas, .receipts li{% endif %}') ||
+      target.matches('#original, #resumen-fuente, #incorporaciones, #estado, #historial, #aviso-tarifa, #comparacion, #descargas')) {
+    formData.set('next', next + location.hash)
+  }
+})
+</script>

@@ -1,0 +1,107 @@
+{% load i18n l10n %}
+{% localize off %}
+{% with record=summary.record decision=summary.decision %}
+<section id="sintesis-debate" tabindex="-1" class="debate-synthesis wrap" aria-labelledby="titulo-sintesis-debate">
+  <h3 id="titulo-sintesis-debate">{% translate 'Síntesis del debate' %}</h3>
+  {% if record %}<p class="hint"><bdi>{{ record.label }}</bdi> · {% translate 'Registro' %} {{ record.sequence }} · {% include "portal/idioma.html" with language=record.language only %}</p>{% endif %}
+  <div class="convergence" data-grado="{{ summary.convergence }}">
+    <strong>{% translate 'Grado de convergencia científica' %}
+      <span class="convergence-label">{% include "portal/argumento.html" with action=summary.convergence only %}</span>
+    </strong>
+    {% if record.grounds %}
+      <p>{% translate 'Fundamento de la síntesis' %} · <bdi lang="{{ record.language|default:'und' }}">{{ record.grounds }}</bdi></p>
+      <p class="hint">{% translate 'Dictamen independiente confirmado para esta versión.' %}</p>
+    {% elif record.needs_review %}
+      <p class="hint">{% translate 'Falta respaldo vigente para el grado registrado. Hace falta revisar la evidencia y el dictamen independiente.' %}</p>
+    {% else %}
+      <p class="hint">{% translate 'La convergencia requiere evidencia y revisión independiente. El número de mensajes o de apoyos no basta.' %}</p>
+    {% endif %}
+  </div>
+  <div class="objection-groups">
+    {% for scope, group in summary.groups %}
+      <section data-alcance="{{ scope }}" aria-labelledby="resumen-{{ scope }}">
+        <h4 id="resumen-{{ scope }}">{% if scope == "calculo" %}{% translate 'Objeciones al cálculo' %}{% elif scope == "metodo" %}{% translate 'Objeciones al método' %}{% else %}{% translate 'Objeciones sin clasificar' %}{% endif %}</h4>
+        {% for item in group %}
+          <div class="objection-item" data-objecion="{{ item.sequence }}" data-estado="{{ item.status.state }}">
+            <strong class="objection-state">{% include "portal/argumento.html" with action=item.status.state only %}</strong>
+            <p><bdi>{{ item.author }}</bdi> · <bdi lang="{{ item.language|default:'und' }}">{{ item.body|truncatechars:160 }}</bdi></p>
+            {% if item.status.sequence %}
+              <p class="hint">{% translate 'Respuesta' %} {{ item.status.sequence }} · <bdi>{{ item.status.label|default:item.status.responsible }}</bdi></p>
+              {% if item.status.evidence %}
+                <p><strong>{% translate 'Evidencia' %}</strong> · <bdi lang="{{ item.status.language|default:'und' }}">{{ item.status.evidence|truncatechars:160 }}</bdi></p>
+              {% endif %}
+              {% if item.status.effect %}
+                <p><strong>{% translate 'Efecto en la conclusión' %}</strong> · <bdi lang="{{ item.status.language|default:'und' }}">{{ item.status.effect|truncatechars:160 }}</bdi></p>
+              {% endif %}
+            {% endif %}
+            <div class="objection-links">
+              <a href="#{{ item.anchor }}">{% translate 'Objeción' %} {{ item.sequence }}</a>
+              <a href="#{{ item.destination }}">{% include "portal/argumento.html" with action=item.kind only %} {{ item.target }}</a>
+              {% if item.status.evidence %}{% include "portal/documento_debate.html" with document=item.status.document only %}{% endif %}
+            </div>
+          </div>
+        {% empty %}<p class="hint">{% translate 'Sin objeciones registradas.' %}</p>{% endfor %}
+      </section>
+    {% endfor %}
+  </div>
+  <dl class="debate-balance">
+    <div>
+      <dt>{% translate 'Acuerdos' %}</dt>
+      {% for value in record.agreements %}<dd lang="{{ record.language|default:'und' }}">{{ value }}</dd>{% endfor %}
+      {% for item, acceptance in summary.accepted %}
+        <dd>
+          <a href="#aceptacion-{{ acceptance.sequence }}">{% translate 'Corrección aceptada' %} · {% translate 'Propuesta' %} {{ item.target }}</a>
+          <p>{% include "portal/interaccion.html" with action="accepted" author=acceptance.label name=item.label only %}</p>
+          <bdi lang="{{ item.language|default:'und' }}">{{ item.reason|truncatechars:160 }}</bdi>
+        </dd>
+      {% endfor %}
+      {% if not record.agreements and not summary.accepted %}<dd class="hint">{% translate 'Sin acuerdos registrados.' %}</dd>{% endif %}
+    </div>
+    <div>
+      <dt>{% translate 'Desacuerdos pendientes' %}</dt>
+      {% for value in record.disagreements %}<dd lang="{{ record.language|default:'und' }}">{{ value }}</dd>{% endfor %}
+      {% if summary.pending %}
+        <dd class="objection-links">{% for item in summary.pending %}<a href="#{{ item.anchor }}">{% translate 'Objeción' %} {{ item.sequence }}</a>{% endfor %}</dd>
+      {% elif not record.disagreements and not decision.dissent %}<dd class="hint">{% translate 'Sin desacuerdos pendientes registrados.' %}</dd>{% endif %}
+      {% if decision.dissent %}
+        <dd><a href="#decision-{{ decision.sequence }}">{% translate 'Disensos de la decisión' %} {{ decision.sequence }}</a></dd>
+        {% for value in decision.dissent %}<dd lang="und">{{ value|truncatechars:160 }}</dd>{% endfor %}
+      {% endif %}
+    </div>
+    <div>
+      <dt>{% translate 'Evidencias determinantes' %}</dt>
+      {% for citation in record.citations %}
+        <dd><bdi lang="{{ record.language|default:'und' }}">{{ citation.text|linebreaksbr }}</bdi>
+          {% include "portal/documento_debate.html" with document=citation.document only %}
+        </dd>
+      {% empty %}<dd class="hint">{% translate 'No consta evidencia determinante.' %}</dd>{% endfor %}
+    </div>
+    <div>
+      <dt>{% translate 'Próximo paso recomendado' %}</dt>
+      {% if record.next_step %}<dd lang="{{ record.language|default:'und' }}">{{ record.next_step }}</dd>
+      {% else %}<dd>{% translate summary.suggestion %}</dd><dd class="hint">{% translate 'Sugerencia de La Horda según el estado del debate.' %}</dd>{% endif %}
+    </div>
+  </dl>
+  <h4 id="elementos-debate">{% translate 'Elementos integrados de cada propuesta' %}</h4>
+  <div class="debate-elements">
+    {% for proposal, elements in summary.integrated %}
+      <div data-propuesta="{{ proposal.sequence }}">
+        <a href="#propuesta-{{ proposal.sequence }}">{% translate 'Propuesta' %} {{ proposal.sequence }} · <bdi>{{ proposal.label }}</bdi></a>
+        {% for value in elements %}<p lang="{{ record.language|default:'und' }}">{{ value }}</p>{% endfor %}
+        {% if decision.selected == proposal.sequence and decision.adopted %}
+          <p><a href="#decision-{{ decision.sequence }}">{% translate 'Incorporado en la decisión' %} {{ decision.sequence }}</a></p>
+          {% for label, values in decision.adopted %}
+            <p><strong>{% translate label %}</strong> · <bdi lang="und">{{ values|join:" · "|truncatechars:160 }}</bdi></p>
+          {% endfor %}
+        {% else %}
+          {% if not elements %}<p class="hint">{% translate 'Sin elementos integrados registrados.' %}</p>{% endif %}
+          {% if decision.selected == proposal.sequence and decision.kind == "reconsider" %}
+            <a href="#decision-{{ decision.sequence }}">{% translate 'Propuesta en reconsideración' %} · {{ decision.sequence }}</a>
+          {% endif %}
+        {% endif %}
+      </div>
+    {% endfor %}
+  </div>
+</section>
+{% endwith %}
+{% endlocalize %}

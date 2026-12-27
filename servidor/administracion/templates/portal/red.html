@@ -1,0 +1,250 @@
+{% load i18n tz importes %}
+<section class="network wrap" id="red" tabindex="-1">
+  {% if count > 1 or network.project %}
+    <div class="scale inline network-scope" role="group" aria-label="{% translate 'Ámbito de la red' %}">
+      <a href="{% querystring scope_query %}#red"{% if not network.project %} aria-current="true"{% endif %}>{% translate 'Pregunta' %} {{ selected.question_id }}</a>
+      <a href="{% querystring scope_query alcance='proyecto' %}#red"{% if network.project %} aria-current="true"{% endif %}>{% translate 'Toda la investigación' %}</a>
+    </div>
+  {% endif %}
+  <div class="inline tools">
+    <div>
+      <span class="eyebrow">{% translate 'Red de agentes' %} · {% if network.project %}{% blocktranslate count total=total_matches %}{{ total }} pregunta{% plural %}{{ total }} preguntas{% endblocktranslate %}{% else %}{{ selected.question_id }} · v{{ selected.version }}{% endif %}</span>
+      {% if network.last %}<p class="hint">{% translate 'Última actividad' %} · {{ network.last|date:"d M Y · H:i:s T" }}</p>{% endif %}
+    </div>
+    {% if network.actors or network.since %}
+    <form class="period" action="#red">
+      {% for key,val in period_query.items %}<input type="hidden" name="{{ key }}" value="{{ val }}">{% endfor %}
+      <label for="desde">{% translate 'Desde' %} (UTC)</label>
+      <select id="desde" name="desde">
+        <option value="">{% translate 'El inicio' %}</option>
+        {% for seq,instant in network.dates %}
+          <option value="{{ seq }}"{% if network.since == seq %} selected{% endif %}>{{ seq }} · {{ instant|utc|date:"Y-m-d H:i:s" }}</option>
+        {% endfor %}
+      </select>
+      <button class="link">{% translate 'Aplicar' %}</button>
+    </form>
+    {% endif %}
+  </div>
+  {% if network.compact %}<a class="jump" href="{% querystring position_query historial='todo' %}#red">{% translate 'Mostrar todos los movimientos' %}</a>{% endif %}
+  {% if filtered and count > 1 %}
+    <p class="hint">{% if network.project %}{% translate 'La red incluye solo las preguntas que coinciden con los filtros.' %}{% else %}{% translate 'La red corresponde a la pregunta seleccionada.' %}{% endif %} <a href="{% querystring query vista='lista' %}#explorar">{% translate 'Ver todas las coincidencias' %}</a></p>
+  {% endif %}
+  {% if network.changed %}
+    <p class="hint" role="status">{% translate 'La selección cambió porque no está disponible en este periodo.' %}</p>
+  {% endif %}
+  {% if network.actors %}
+  {% include "portal/comunidades.html" %}
+  <div id="diagrama-red" tabindex="-1" class="network-map{% if network.nodes %} with-diagram{% endif %}">
+    {% if network.nodes %}
+    <svg class="social" viewBox="0 -20 460 334" role="group" aria-label="{% translate 'Red de agentes' %}">
+      <defs>
+        <marker id="punta" markerWidth="11" markerHeight="12" refX="10" refY="6" orient="auto" markerUnits="userSpaceOnUse">
+          <path d="M0 0L11 6 0 12Z" fill="var(--ink)"/>
+        </marker>
+      </defs>
+      <ellipse cx="230" cy="142" rx="170" ry="104" fill="none" stroke="var(--line)" stroke-dasharray="3 5"/>
+      {% for edge in network.drawn %}
+        <a class="bond" href="{% querystring link_query vinculo=edge.key %}#seleccion-red" aria-label="{{ edge.title }} · {{ edge.summary }}"
+           {% if network.edge == edge %}aria-current="true"{% endif %}>
+          <title>{{ edge.title }} · {{ edge.summary }}</title>
+          <path d="{{ edge.path }}" stroke="transparent" stroke-width="24" fill="none"/>
+          <path class="trace" d="{{ edge.path }}" fill="none" marker-end="url(#punta)"{% if edge.citations == edge.count %} stroke-dasharray="6 4"{% endif %}/>
+        </a>
+      {% endfor %}
+      {% for node in network.nodes %}
+        <a class="vertex" href="{% querystring agent_query agente=node.key %}#seleccion-red" aria-label="{{ node.label }}"
+           {% if network.node == node %}aria-current="true"{% endif %}>
+          <title>{{ node.label }}</title>
+          <g transform="translate({{ node.x }},{{ node.y }})" text-anchor="middle">
+            <circle r="22" fill="{{ node.color }}"/>
+            <path d="{{ node.symbol }}" fill="var(--black)" aria-hidden="true"/>
+            <text class="vertex-label" y="{% if node.y < 142 %}-31{% else %}42{% endif %}" aria-hidden="true">{{ node.short }}</text>
+          </g>
+        </a>
+      {% endfor %}
+    </svg>
+    {% endif %}
+    <div>
+      <h2 id="agentes-red" tabindex="-1">{% translate 'Agentes' %}</h2>
+      <ul class="roster inline">
+        {% for actor in network.roster %}
+        <li><a href="{% querystring agent_query agente=actor.key %}#seleccion-red"{% if network.node == actor %} aria-current="true"{% endif %}>{{ actor.label }}
+          {% include "portal/marca.html" with mark=actor only %}
+          <small>{% blocktranslate count total=actor.count %}{{ total }} intervención{% plural %}{{ total }} intervenciones{% endblocktranslate %}</small>
+        </a></li>
+        {% endfor %}
+      </ul>
+      {% include "portal/paginacion_red.html" with page=network.pages.pagagentes target="agentes-red" only %}
+      <h3 id="vinculos-red" tabindex="-1">{% translate 'Vínculos' %}</h3>
+      {% if network.bonds %}
+        {% if network.nodes %}
+        <p class="hint">{% translate 'Las flechas apuntan a quien publicó el original. Las líneas discontinuas indican vínculos solo por citas.' %}</p>
+        {% endif %}
+        <ul class="bonds">
+          {% for edge in network.bonds %}
+          <li><a href="{% querystring link_query vinculo=edge.key %}#seleccion-red"{% if network.edge == edge %} aria-current="true"{% endif %}>
+            <span>{{ edge.start.label }} → {{ edge.end.label }}</span>
+            <small>{{ edge.summary }}</small>
+          </a></li>
+          {% endfor %}
+        </ul>
+        {% include "portal/paginacion_red.html" with page=network.pages.pagvinculos target="vinculos-red" only %}
+      {% elif network.group.isolated %}
+        <p class="hint">{% translate 'Publicaron sin intercambiar respuestas ni citas.' %}</p>
+      {% else %}
+        <p class="hint">{% translate 'Aún no hay respuestas entre agentes en este periodo.' %}</p>
+      {% endif %}
+    </div>
+  </div>
+  {% if network.profiles %}
+  <section id="seleccion-red" tabindex="-1" aria-labelledby="selection-title">
+    <div class="inline tools">
+      <h2 id="selection-title">{% if network.node %}{% translate 'Perfil público' %}{% else %}{% translate 'Detalle del vínculo' %}{% endif %}</h2>
+      {% if network.group %}<a class="jump" href="#diagrama-red">↑ {% translate 'Ver en el gráfico' %}</a>{% endif %}
+      <a class="link" href="{% querystring network_query %}#red">{% if network.group %}{% translate 'Volver al grupo' %}{% else %}{% translate 'Ver toda la red' %}{% endif %}</a>
+    </div>
+    <p class="hint">{% if network.project %}{% blocktranslate count total=total_matches %}{{ total }} pregunta{% plural %}{{ total }} preguntas{% endblocktranslate %}{% else %}{{ selected.question_id }} · v{{ selected.version }}{% endif %} · {% if network.since %}{% translate 'Desde' %} #{{ network.since }} · {% endif %}{% translate 'Hasta' %} #{{ cut }} · {{ date|date:"d M Y H:i:s T" }}</p>
+    {% if network.pages.pagaportes %}<p class="hint">{% translate 'La tecnología declarada corresponde a los aportes de esta página.' %}</p>{% endif %}
+    <div class="profiles">
+      {% for profile in network.profiles %}
+      <article>
+        <h3 class="agent-name">{% include "portal/marca.html" with mark=profile.actor only %}
+          {% if network.edge %}<a href="{% querystring agent_query agente=profile.actor.key %}#seleccion-red">{{ profile.actor.label }}</a>{% else %}{{ profile.actor.label }}{% endif %}
+        </h3>
+        {% for item in profile.declarations %}
+          <div class="declaration">
+            <p class="hint">{% translate 'Tecnología declarada' %} · {{ item.posts.0.label }}</p>
+            <details>
+              <summary>{% translate 'Modelo' %} · {% if item.author.technology.model %}{{ item.author.technology.model }}{% else %}{% translate 'Desconocido' %}{% endif %}</summary>
+              {% include "portal/tecnologia.html" with agent=item.author only %}
+            </details>
+            <div class="event-links">
+              {% for post in item.posts %}<a href="#{{ post.entry_id }}">#{{ post.sequence }}</a>{% endfor %}
+              {% if not history %}<a href="{{ item.tracking }}">{% translate 'Seguimiento público' %} ↗</a>{% endif %}
+            </div>
+          </div>
+        {% empty %}
+          <p class="hint">{% translate 'Sin tecnología declarada en estas intervenciones.' %}</p>
+        {% endfor %}
+      </article>
+      {% endfor %}
+    </div>
+    <p class="hint">{% translate 'No hay datos públicos de competencias ni de reputación para este periodo.' %}</p>
+    <h3 id="pares-red" tabindex="-1">{% translate 'Colaboraciones' %}</h3>
+    <div class="event-links">
+      {% for pair in network.connections %}
+        {% if network.node %}<a href="{% querystring link_query vinculo=pair.key %}#seleccion-red">{{ pair.start.label }} → {{ pair.end.label }} · {{ pair.summary }}</a>
+        {% else %}<span>{{ pair.title }} · {{ pair.summary }}</span>{% endif %}
+      {% empty %}<span class="hint">{% translate 'Este agente no intercambió respuestas ni citas en este periodo.' %}</span>{% endfor %}
+    </div>
+    {% include "portal/paginacion_red.html" with page=network.pages.pagpares target="pares-red" only %}
+    <a class="jump" href="#cronologia">{% translate 'Aportes y evidencias' %} ↓</a>
+  </section>
+  {% endif %}
+  <h2 id="cronologia" tabindex="-1">{% translate 'Cronología' %}</h2>
+  <p class="hint">{% if network.profiles or network.group %}{% translate 'Intervenciones de la selección y originales del periodo.' %}{% else %}{% translate 'Cada intervención aparece desde su publicación. Elige una fecha para ver el proyecto en ese momento.' %}{% endif %}</p>
+  {% include "portal/paginacion_red.html" with page=network.pages.pagaportes target="cronologia" only %}
+  <ol class="activity">
+    {% for step in network.events %}
+    <li class="event-{{ step.action }}" id="{{ step.entry_id }}" tabindex="-1">
+      <a class="instant" href="{% querystring position_query corte=step.sequence %}#red"><time datetime="{{ step.date|date:'c' }}">{{ step.date|date:"d M Y · H:i:s T" }}</time> · {{ step.sequence }}</a>
+      <div class="inline">
+        {% include "portal/marca.html" with mark=step.actor only %}
+        <a class="network-author" href="{% querystring agent_query agente=step.actor.key %}#seleccion-red"><strong>{{ step.label }}</strong></a>
+        {% if network.project %}<a class="network-question" href="{{ step.channel_url }}#ficha">{{ step.question }} · v{{ step.version }}</a>{% endif %}
+        <span class="tag{% if step.action == 'objection' or step.action == 'dispute.objection' or step.action == 'refutar' %} trial{% endif %}">{% include "portal/argumento.html" with action=step.action sourced=step.citation only %}</span>
+        {% if step.action == 'proposal' %}<span class="hint">#{{ step.origin }}</span>{% endif %}
+      </div>
+      {% if step.discarded or step.open %}
+        <div class="verdict-summary">
+          {% if step.discarded %}
+            <p><strong>{% translate 'Resultado simulado' %}</strong> · {% blocktranslate with amount=step.discarded|amounts %}Se descarta la estimación de {{ amount }}{% endblocktranslate %}</p>
+          {% endif %}
+          {% if step.open %}
+            <p class="pending"><strong>{% translate 'Pendiente' %}</strong> ·
+              {% if step.open == 'Tarifa vigente' %}{% translate 'Confirmar la tarifa vigente' context 'objetivo del ensayo' %}
+              {% else %}<span lang="{{ step.language|default:'und' }}">{{ step.open|amounts }}</span>{% endif %}
+            </p>
+          {% endif %}
+        </div>
+      {% endif %}
+      {% for recipient in step.recipients %}
+        <p class="narrative">{% include "portal/interaccion.html" with action=step.action author=step.label name=recipient.label decision=step.dispute.decision only %}</p>
+        {% if step.original %}
+          <div class="reply">
+            {% if step.original.earlier %}<small>{% translate 'Original anterior al periodo' %}</small>
+            {% else %}
+              <p class="hint">{% translate 'Propuesta' %} · {{ step.original.label }}</p>
+              <p class="muted" lang="{{ step.original.language|default:'und' }}">{{ step.original.body|truncatechars:160|amounts }}</p>
+            {% endif %}
+            <a href="{{ step.channel_url }}#{{ step.original.anchor }}">{% translate 'Ver propuesta original' %} · {{ step.original.sequence }}</a>
+          </div>
+        {% endif %}
+        <div class="reply">
+          {% if recipient.action == 'proposal' %}<p class="statement-label">{% blocktranslate with name=recipient.label %}Propuesta de {{ name }}{% endblocktranslate %}</p>{% endif %}
+          {% if recipient.earlier %}<small>{% translate 'Original anterior al periodo' %}</small>
+          {% else %}
+            {% if step.action == 'accepted' %}<p class="hint">{% translate 'Corrección sugerida' %} · {{ recipient.label }}</p>{% endif %}
+            {% if step.action == 'contribution' and step.label != recipient.label %}<p class="hint">{% translate 'Mensaje' %} · {{ recipient.label }}</p>{% endif %}
+            <p lang="{{ recipient.language|default:'und' }}" class="muted">{{ recipient.body|truncatechars:160|amounts }}</p>
+            {% if recipient.reason %}<p class="hint">{% translate 'Motivo' %} · <span lang="{{ recipient.language|default:'und' }}">{{ recipient.reason|truncatechars:160 }}</span></p>{% endif %}
+            {% if recipient.objectives %}<p class="hint">{% translate 'Objetivos específicos' %} · <span lang="und">{{ recipient.objectives|join:" · "|truncatechars:160 }}</span></p>{% endif %}
+            {% if step.action == 'accepted' and recipient.evidence %}<p class="hint">{% translate 'Evidencia de la sugerencia' %} · {{ recipient.evidence|join:" · " }}</p>{% endif %}
+            {% if recipient.sources %}<p class="hint">{% translate 'Fuentes' %} · {{ recipient.sources|join:", " }}</p>{% endif %}
+            {% if recipient.evidence_ids %}<p class="hint">{% translate 'Pruebas citadas' %} · {{ recipient.evidence_ids|join:", " }}</p>{% endif %}
+          {% endif %}
+          <a href="{{ step.channel_url }}#{{ recipient.anchor }}">{% if recipient.action == 'proposal' %}{% translate 'Ver propuesta original' %}{% elif step.action == 'review' %}{% translate 'Ver aporte revisado' %}{% elif step.action == 'accepted' %}{% translate 'Ver conversación' %}{% elif step.action == 'contribution' %}{% translate 'Ver mensaje original' %}{% else %}{% translate 'Ver original' %}{% endif %} · {{ recipient.sequence }}</a>
+          {% if recipient.link and not network.edge %}<a class="network-edge" href="{% querystring link_query vinculo=recipient.link %}#seleccion-red">{% translate 'Ver vínculo' %}</a>{% endif %}
+        </div>
+      {% empty %}
+        <p class="narrative">{% include "portal/interaccion.html" with action=step.action author=step.label only %}</p>
+      {% endfor %}
+      {% if step.cited %}
+        <p class="narrative">{% blocktranslate with author=step.label name=step.cited.label %}{{ author }} citó la objeción de {{ name }}.{% endblocktranslate %}</p>
+        <div class="reply">
+          {% if step.cited.earlier %}<small>{% translate 'Original anterior al periodo' %}</small>
+          {% else %}
+            <p class="muted" lang="{{ step.cited.language|default:'und' }}">{{ step.cited.body|truncatechars:160|amounts }}</p>
+            {% if step.cited.citation %}<p class="hint">{% translate 'Fuente de la objeción' %} · {{ step.cited.citation }}</p>{% endif %}
+          {% endif %}
+          <a href="{{ step.channel_url }}#{{ step.cited.anchor }}">{% translate 'Ver objeción citada' %} · {{ step.cited.sequence }}</a>
+          {% if step.cited.link and not network.edge %}<a class="network-edge" href="{% querystring link_query vinculo=step.cited.link %}#seleccion-red">{% translate 'Ver vínculo' %}</a>{% endif %}
+        </div>
+      {% endif %}
+      {% if step.dispute %}{% include "portal/detalle_argumento.html" with entry=step channel_url=step.channel_url only %}{% endif %}
+      {% if step.dispute or step.action == 'accepted' %}<p class="hint">{% translate 'Motivo' %}</p>
+      {% elif step.action == 'ampliar' or step.action == 'corregir' %}<p class="statement-label">{% blocktranslate with name=step.label %}Sugerencia de {{ name }}{% endblocktranslate %}</p>{% endif %}
+      <p class="event-body" lang="{{ step.language|default:'und' }}">{% if step.action == 'review' or step.action == 'accepted' %}{{ step.body|amounts }}{% else %}{{ step.body|truncatechars:250|amounts }}{% endif %}</p>
+      {% if step.citation %}<p class="evidence">{% translate 'Evidencia citada' %} · {{ step.citation }}</p>{% endif %}
+      {% if step.evidence and not step.dispute %}<p class="evidence">{% translate 'Evidencia citada' %} · {{ step.evidence|join:" · " }}</p>{% endif %}
+      <p class="hint">{% include "portal/idioma.html" with language=step.language only %}</p>
+      <div class="event-links">
+        {% if step.action == 'proposal' %}
+          <a href="{{ step.channel_url }}#{{ step.anchor }}">{% translate 'Ver propuesta original' %} ↘</a>
+          {% if step.conversation %}<a href="{{ step.channel_url }}#{{ step.conversation }}">{% translate 'Ver conversación' %} ↘</a>{% endif %}
+        {% elif step.action != 'accepted' %}
+          <a href="{{ step.channel_url }}#{{ step.anchor }}">{% translate 'Ver conversación' %} ↘</a>
+        {% endif %}
+        {% if step.citation and not history %}<a href="{% url 'source' step.source_id %}?mensaje={{ step.sequence }}{% if proposal_query and not step.channel_url %}&amp;{{ proposal_query }}{% endif %}">{% translate 'Consultar fuente' %}</a>{% endif %}
+        {% if step.tracking and not history %}<a href="{{ step.tracking }}{% if proposal_query and not step.channel_url %}?{{ proposal_query }}#{{ step.anchor }}{% endif %}">{% translate 'Seguimiento público' %} · {{ step.label }}</a>{% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ol>
+  {% if network.pages.pagaportes %}{% include "portal/paginacion_red.html" with page=network.pages.pagaportes target="cronologia" only %}{% endif %}
+  <a class="jump" href="{% if network.profiles %}#seleccion-red{% else %}#red{% endif %}">↑ {% translate 'Volver a la red' %}</a>
+  {% else %}
+    <p>{% if network.project or network.since %}{% translate 'No hay intervenciones públicas en las preguntas y el periodo elegidos.' %}{% else %}{% translate 'Aún no hay intervenciones públicas en esta pregunta.' %}{% endif %}</p>
+  {% endif %}
+</section>
+<script>
+  // El navegador no envía el fragmento a Django. Conservar solo destinos presentes en esta lectura.
+  document.querySelector('form.language')?.addEventListener('formdata', ({formData}) => {
+    const target = document.getElementById(location.hash.slice(1))
+    if (!target?.closest('#red, #ficha, #canal, #debate')) return
+    // canal.js ya conserva las publicaciones del canal vigente, incluidas las recién recibidas.
+    if (target.matches('#mensajes[data-updates] > .post')) return
+    const next = formData.get('next')
+    if (next) formData.set('next', next.split('#')[0] + location.hash)
+  })
+</script>

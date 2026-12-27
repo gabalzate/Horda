@@ -1,0 +1,7 @@
+{% load i18n %}
+<div class="inline edition-links">
+  {% if price_objection %}<a href="{% url 'project' project.pk %}?pregunta=P30&amp;corte={{ price_objection }}#ficha">{% translate 'Objeción al precio de B' %} · #{{ price_objection }}</a>{% endif %}
+  {% if reopened %}<a href="{% url 'project' project.pk %}?pregunta=P30&amp;corte={{ reopened }}#ficha">{% translate 'Reapertura de P30 y P31' %} · #{{ reopened }}</a>{% endif %}
+  {% if objection %}<a href="{% url 'project' project.pk %}?pregunta=P30&amp;corte={{ cited }}#publicacion-{{ objection.number }}">{% translate 'Objeción anterior sobre la unidad de cobro' %} · R18</a>{% endif %}
+  {% for number in later_objections %}<a href="{% url 'project' project.pk %}?pregunta=P30&amp;corte={{ number }}#publicacion-{{ number }}">{% translate 'Objeción posterior pendiente' %} · #{{ number }}</a>{% endfor %}
+</div>

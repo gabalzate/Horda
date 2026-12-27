@@ -1,0 +1,41 @@
+/* La separación pertenece al flujo de las tres secciones, sea cual sea su altura. */
+.usage-panels{display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(24px,3vw,36px);margin-top:36px}
+.usage{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.usage p{max-width:none}
+.usage-heading,.usage-period{display:flex;flex-wrap:wrap;align-items:center;gap:.65rem}
+.usage-heading{justify-content:space-between}
+.usage-period{gap:.35rem}
+.usage-period a{display:grid;place-items:center;min-height:44px;min-width:44px;padding:.45rem .85rem;border:1px solid var(--edge);border-radius:8px;text-decoration:none;font-weight:600}
+.usage-period a[aria-current]{background:var(--green);color:var(--black);border-color:var(--green)}
+.usage-period a:hover{text-decoration:underline}
+.usage-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,23rem),1fr));gap:1rem}
+.usage-card{display:flex;flex-direction:column;gap:.7rem;min-width:0;background:var(--raised);padding:clamp(14px,2vw,22px);border:1px solid var(--line);border-radius:12px}
+.usage-card h4,.usage-card h5{margin:0;font-size:1.1rem;line-height:1.35}
+.usage-card h5{font-size:1rem;border-top:1px solid var(--edge);padding-top:.7rem}
+.usage-card dl{display:grid;grid-template-columns:minmax(0,1fr) fit-content(50%);align-items:baseline;gap:.35rem .8rem}
+.usage-card dd{margin:0;text-align:right}
+.usage-amount strong{font-size:1.7rem;color:var(--green)}
+.usage-note{font-size:.93rem;color:var(--muted);margin-top:auto;padding-top:.6rem;border-top:1px solid var(--line)}
+.usage-note strong{display:block;color:var(--ink)}
+.usage-alert{color:var(--warm)}
+.usage-bars{display:grid;grid-template-columns:fit-content(55%) minmax(0,1fr);align-items:center;gap:.4rem .8rem}
+.usage-bars span{grid-column:1}
+.usage meter{width:100%;min-width:0;height:1rem}
+.comparison .usage-card{background:var(--mint)}
+.comparison .usage-card:not(.founder){background:var(--warning)}
+.comparison meter{margin-top:auto}
+.origin-summary{font-weight:650;color:var(--green)}
+.usage-card:not(.founder) .origin-summary{color:var(--warm)}
+@media(forced-colors:none){
+  .usage meter{appearance:none;border:none;height:.65rem;border-radius:6px;background:var(--edge);--fill:var(--green)}
+  .usage .held,.comparison .usage-card:not(.founder) meter{--fill:var(--warm)}
+  .usage meter::-moz-meter-bar{background:var(--fill)}
+  .usage meter::-webkit-meter-bar{background:var(--edge);border:none}
+  .usage meter::-webkit-meter-optimum-value{background:var(--fill)}
+}
+@media(max-width:32rem){
+  .usage-period{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+  .usage-period a{padding-inline:.25rem}
+  .usage-bars{grid-template-columns:minmax(0,1fr);gap:.2rem}
+  .usage-bars meter+span{margin-top:.55rem}
+}

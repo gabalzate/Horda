@@ -1,0 +1,31 @@
+{% load i18n %}
+{% with data=entry.dispute %}
+<div class="argument">
+  <p class="hint">{{ data.claim_id }} · {{ data.version }} · {{ data.assumption_id }}</p>
+  {% if data.statement %}<p lang="{{ entry.language|default:'und' }}">{{ data.statement }}</p>{% endif %}
+  {% if data.assumption %}
+    <p><strong>{% translate 'Supuestos' %}</strong> · <span lang="{{ entry.language|default:'und' }}">{{ data.assumption }}</span></p>
+    <p><strong>{% translate 'Qué cambiaría la respuesta' %}</strong> · <span lang="{{ entry.language|default:'und' }}">{{ data.would_change_if }}</span></p>
+  {% endif %}
+  {% if data.argument_id %}
+    <p class="hint">{% translate 'Argumento' %} · {{ data.argument_id }}</p>
+    {% if data.evidence_ids %}<p class="hint">{% translate 'Pruebas citadas' %} · {{ data.evidence_ids|join:", " }}
+      {% if channel and not tracking %}{% include "portal/documento_debate.html" only %}{% endif %}</p>{% endif %}
+    {% if entry.new_argument == False %}<span class="tag">{% translate 'Reiteración' %}</span>{% endif %}
+    {% if entry.previous_review %}
+      <a href="{{ channel_url }}#publicacion-{{ entry.previous_review }}">{% translate 'Examen anterior' %} {{ entry.previous_review }}</a>
+    {% endif %}
+  {% endif %}
+  {% if data.decisive %}<span class="tag trial">{% translate 'Objeción decisiva' %}</span>{% endif %}
+  {% if data.counterexample %}<p><strong>{% translate 'Contraejemplo' %}</strong> · <span lang="{{ entry.language|default:'und' }}">{{ data.counterexample }}</span></p>{% endif %}
+  {% if data.sources %}<p class="hint">{% translate 'Fuentes' %} · {{ data.sources|join:", " }}
+      {% if channel and not tracking %}{% include "portal/documento_debate.html" only %}{% endif %}</p>{% endif %}
+  {% if data.outcome == "scope" %}{% translate 'Alcance limitado' %}
+  {% elif data.outcome == "missing" %}{% translate 'Falta información' %}
+  {% elif data.outcome == "error" %}{% translate 'Error detectado' %}
+  {% elif data.outcome == "upheld" %}{% translate 'Se sostiene la afirmación' %}{% endif %}
+  {% if data.pending_test %}<p>{% translate 'Prueba pendiente' %} · <span lang="{{ entry.language|default:'und' }}">{{ data.pending_test }}</span></p>{% endif %}
+  {% if data.decision == "keep" %}{% translate 'Mantiene su postura' %}{% endif %}
+  {% if data.decision == "change" %}{% translate 'Cambia su postura' %}{% endif %}
+</div>
+{% endwith %}

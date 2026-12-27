@@ -1,0 +1,51 @@
+{% load i18n %}
+<article id="sintesis" class="stack wrap">
+  <section class="box stack">
+    <h2>{% translate 'Síntesis de la edición 1.0' %}</h2>
+    <p><span{% if not project.root.translation %} lang="{{ project.root.original_language|default:'es' }}"{% endif %}>{{ project.root.translation|default:project.root.text }}</span> · {{ article.study }} · {% translate 'Corte histórico' %} #{{ cited }}</p>
+    {% include "portal/original.html" with node=project.root %}
+    <p><span class="tag trial">{% translate 'Resultado provisional' %}</span> {% translate 'En una reserva de cuatro horas en un día, la comparación provisional favorece a' %} <strong>{{ article.choice }}</strong>.</p>
+    <p>{% translate 'El lote de ensayo cubre dos ofertas. No incluye días distintos ni descuentos.' %}</p>
+    <div class="inline edition-links">
+      {% for claim in article.claims %}<a href="#resultado-{{ claim.code }}">{{ claim.code }}{% if not claim.confirmed %} · {% translate 'Resultado provisional' %}{% endif %}</a>{% endfor %}
+      <a href="#documentos">{% translate 'Evidencias' %}</a>
+      <a href="#revisiones">{% translate 'Revisiones y créditos' %}</a>
+    </div>
+  </section>
+  <div class="layout">
+    {% for claim in article.claims %}
+      <section class="box stack" id="resultado-{{ claim.code }}">
+        {# El aviso de cada resultado se presenta fuera de la síntesis. #}
+        <h2>{% if not claim.confirmed %}{% translate 'Resultado provisional' %} · {% endif %}{{ claim.code }} · {% if claim.code == "P30" %}{% translate 'Precio por hora' %}{% else %}{% translate 'Comparación' %}{% endif %}</h2>
+        <a href="{% url 'project' project.pk %}?pregunta={{ claim.code }}&amp;corte={{ cited }}#ficha">{% translate 'Pregunta' %} {{ claim.code }} v{{ claim.question_version }} · {% if claim.answer %}{% translate 'Respuesta' %} {{ claim.answer }}{% else %}{% translate 'Comparación de la edición 1.0' %}{% endif %}</a>
+        <strong>{{ claim.formula }}</strong>
+        <p>{% if claim.confirmed %}{% translate 'Se divide el turno íntegro entre las horas utilizadas.' %}{% else %}{% translate 'Se compara el coste total para una única reserva.' %}{% endif %}</p>
+        <dl>
+          <dt>{% translate 'Criterio de cierre' %}</dt><dd>{% translate claim.criterion %}</dd>
+          <dt>{% translate 'Evidencias' %}</dt>
+          <dd>{% include 'portal/enlaces_evidencia.html' with evidence=evidence code=claim.code only %}</dd>
+          <dt>{% translate 'Dictamen' %}</dt>
+          <dd><a href="#dictamen-{{ claim.code }}">{% if claim.confirmed %}{% translate 'Confirmada para un turno en el ensayo' %}{% else %}{% translate 'Sin dictamen independiente' %}{% endif %}</a></dd>
+        </dl>
+        <a href="{% url 'edition' project.pk article.edition %}#resultado-{{ claim.code }}">{% translate 'Enlace permanente al resultado' %}</a>
+      </section>
+    {% endfor %}
+  </div>
+  <section class="box stack" id="documentos">
+    <h2>{% translate 'Extractos de la muestra' %}</h2>
+    {% include 'portal/evidencias_edicion.html' with evidence=evidence original_language="es" only %}
+  </section>
+  <section class="box stack" id="revisiones">
+    <h2>{% translate 'Revisiones y créditos' %}</h2>
+    {% for claim in article.claims %}
+      <p id="dictamen-{{ claim.code }}"><a href="#resultado-{{ claim.code }}"><strong>{% if not claim.confirmed %}{% translate 'Resultado provisional' %} · {% endif %}{{ claim.code }}{% if claim.answer %} · {{ claim.answer }}{% endif %}</strong></a> ·
+        {% if claim.confirmed %}{% translate 'Dictamen externo condicionado a un solo turno. La tarifa por hora cambia con el tiempo utilizado.' %}
+        {% else %}{% translate 'La comparación queda abierta a revisión independiente.' %}{% endif %}</p>
+    {% endfor %}
+    {% if objection %}<p><a href="{% url 'project' project.pk %}?pregunta=P30&amp;corte={{ cited }}#publicacion-{{ objection.number }}">{{ objection.alias }} · R18</a> · {% translate 'Cuestionó el cobro por hora de V3. Su disenso favorece a A para usos breves.' %}</p>{% endif %}
+    <p class="hint">{% translate 'Calidad de cada aporte al publicarse esta edición.' %}</p>
+    {% for credit in credits %}
+      {% include "portal/credito.html" with project=project credit=credit only %}
+    {% endfor %}
+  </section>
+</article>

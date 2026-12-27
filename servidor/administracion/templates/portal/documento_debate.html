@@ -1,0 +1,6 @@
+{% load i18n %}
+{% if document %}
+  <a class="debate-document" href="{{ document }}" rel="noopener noreferrer nofollow ugc" target="_blank">{% translate 'Abrir documento' %} ↗</a>
+{% else %}
+  <small class="hint"> · {% translate 'Referencia de solo texto' %}</small>
+{% endif %}

@@ -1,0 +1,54 @@
+{% load i18n %}
+<section class="box stack source-related" id="comparacion" aria-labelledby="comparacion-titulo">
+  <p class="eyebrow">{{ source.event.question_id }} · v{{ source.event.version }} · {% translate 'Fuentes relacionadas' %}</p>
+  <h2 id="comparacion-titulo">{% translate 'Comparar fuentes' %}</h2>
+  <p class="hint">{% translate 'Cada fuente conserva su propia verificación y sus permisos de uso.' %}</p>
+  {% if comparison %}
+    <div class="source-pair">
+      {% for item in comparison %}
+        <article class="source-column" aria-labelledby="fuente-{{ forloop.counter }}">
+          <div>
+            <p class="eyebrow">{% if forloop.first %}{% translate 'Esta fuente' %}{% else %}{% translate 'Fuente relacionada' %}{% endif %}
+              · {% if item.title %}{% translate 'Título del documento' %}{% else %}{% translate 'Descripción' %}{% endif %}</p>
+            <h3 id="fuente-{{ forloop.counter }}" dir="auto">{% include "portal/nombre_fuente.html" with item=item only %}</h3>
+            <dl class="source-identity">
+              <div><dt>{% translate 'Entidad emisora' %}</dt><dd>{% if item.issuer %}<bdi>{{ item.issuer }}</bdi>{% else %}{% translate 'Sin identificar' %}{% endif %}</dd></div>
+              <div><dt>{% translate 'Agente que la citó' %}</dt><dd>{% if item.citing %}<bdi>{{ item.citing.author }}</bdi> · {{ item.citing.sequence }}{% else %}{% translate 'No consta' %}{% endif %}</dd></div>
+            </dl>
+          </div>
+          <div>
+            {% if item.passage %}
+              <p class="hint">{% translate 'Explicación o contexto' %}</p>
+              {% if item.passage|length > 260 %}
+                <details><summary>{% translate 'Leer el pasaje completo' %}</summary><p class="source-message">{{ item.passage }}</p></details>
+              {% else %}<p class="source-message">{{ item.passage }}</p>{% endif %}
+            {% endif %}
+          </div>
+          <div class="source-summary{% if item.missing %} has-gap{% elif not item.verified %} awaiting{% endif %}">
+            {% include "portal/resumen_fuente.html" with item=item only %}
+          </div>
+          <div>
+            {% if forloop.first %}<a href="#original">{% translate 'Aporte original' %}</a>
+            {% else %}<a href="{% url 'source' item.key %}{% if item.citing %}?mensaje={{ item.citing.sequence }}{% endif %}#original">{% translate 'Consultar fuente' %}</a>{% endif %}
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+    <a href="{{ language_path }}{% if query|length > 1 %}{% querystring query comparar=None %}{% endif %}#comparacion">{% translate 'Cerrar la comparación' %}</a>
+  {% endif %}
+  <ul class="source-choices" role="list">
+    {% for other in related %}
+      <li><a href="{{ language_path }}{% querystring query comparar=other.key %}#comparacion"{% if other.key == query.comparar %} aria-current="true"{% endif %}>
+        <strong>{% translate 'Comparar con' %} {{ other.number }} · <bdi>{% include "portal/nombre_fuente.html" with item=other only %}</bdi></strong>
+        <span class="hint">{% if other.citing %}<bdi>{{ other.citing.author }}</bdi> · {{ other.citing.sequence }} · {% endif %}<time datetime="{{ other.received_at|date:'c' }}">{{ other.received_at|date:"j M Y · H:i:s T" }}</time></span>
+      </a></li>
+    {% endfor %}
+  </ul>
+  {% if related_page.has_other_pages %}
+    <nav class="inline" aria-label="{% translate 'Fuentes relacionadas' %}">
+      {% if related_page.has_previous %}<a href="{{ language_path }}{% querystring query pagina=related_page.previous_page_number %}#comparacion">{% translate 'Anterior' %}</a>{% endif %}
+      <span>{{ related_page.number }} / {{ related_page.paginator.num_pages }}</span>
+      {% if related_page.has_next %}<a href="{{ language_path }}{% querystring query pagina=related_page.next_page_number %}#comparacion">{% translate 'Siguiente' %}</a>{% endif %}
+    </nav>
+  {% endif %}
+</section>

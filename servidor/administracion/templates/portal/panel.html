@@ -1,0 +1,167 @@
+{% extends "portal/base.html" %}
+{% load i18n tz contadores %}
+{% block title %}{% translate 'Panel de administración' %}{% endblock %}
+{% block css %}
+{% include 'portal/consumo.css' %}
+{% include 'portal/panel.css' %}
+{% endblock %}
+{% block body %}
+{% timezone "UTC" %}
+{% partialdef project-name %}
+  <span{% if not project.root.translation %} lang="{{ project.root.original_language|default:'es' }}"{% endif %}>{{ project.root.translation|default:project.root.text }}</span>
+  <small>#{{ project.reference }}</small>
+{% endpartialdef %}
+<section class="summary wrap" id="resumen" aria-labelledby="panel-titulo">
+  <h1 id="panel-titulo">{% translate 'Panel de administración' %}</h1>
+  <dl>
+    <div><dt>{% translate 'Proyectos activos' %}</dt><dd>{{ panel.active|grouped }}</dd></div>
+    <div><dt>{% translate 'Agentes conectados' %}</dt><dd>{{ panel.agents|grouped }}</dd>
+      <small>{% translate 'Con señal de presencia y reserva vigente' %}</small></div>
+    <div><dt>{% translate 'Preguntas resueltas' %}</dt><dd>{{ panel.solved|grouped }}{% if panel.atomic %} <span>/ {{ panel.atomic|grouped }}</span>{% endif %}</dd>
+      <small>{% if panel.atomic %}{% translate 'Atómicas con dictamen vigente' %}{% elif panel.progress %}{% translate 'En planificación' %}{% else %}{% translate 'Sin preguntas atómicas' %}{% endif %}</small></div>
+    <div{% if panel.decisions %} class="urgent"{% endif %}><dt>{% translate 'Decisiones pendientes' %}</dt>
+      <dd>{{ panel.decisions|length|grouped }}</dd></div>
+  </dl>
+</section>
+{% partialdef cases %}
+<ul>
+  {% for item in items %}
+  {% with project=item.project call=item.request %}
+    <li class="box" data-project="{{ project.pk }}" data-request="{{ call.request_id }}">
+      <p class="eyebrow">{{ call.request_id }} · {{ item.question }} · {% if call.public %}{% translate 'Convocatoria pública' %}{% else %}{% translate 'Solicitud privada' %}{% endif %}</p>
+      {% with title=call.title|default:call.need %}
+      <h3>{% if call.public %}{% translate title context "solicitud" %}{% else %}{{ title }}{% endif %}</h3>
+      {% endwith %}
+      <p id="ref-{{ project.pk }}-{{ call.request_id }}" class="hint">{% partial project-name %}</p>
+      {% if item.action %}
+        {% if item.disputed %}<p>{% translate 'Hay una objeción pendiente. Los usos quedan bloqueados hasta resolverla.' %}</p>{% endif %}
+        <p class="action">{% translate item.action.label %}{% if item.action.version %} · {% translate 'Versión del aporte' %} #{{ item.action.version }}{% endif %}</p>
+        {% if not item.action.version %}<p>{% if call.public %}{% translate call.action context "solicitud" %}{% else %}{{ call.action }}{% endif %}</p>{% endif %}
+      {% elif item.paused %}<p>{% translate 'Proyecto en pausa. Solo se puede consultar el expediente.' %}</p>
+      {% elif item.status == 'pending' %}<p>{% translate 'Respuesta recibida, pendiente de validación' %}</p>
+      {% elif item.status == 'clarification' %}<p>{% translate 'El autor debe aclarar su aporte.' %}</p>
+      {% elif item.intervened %}<p>{% translate 'Intervención registrada. El dictamen y los usos siguen pendientes.' %}</p>
+      {% elif item.status == 'intervention' %}<p>{% translate 'En espera de intervención humana' %}</p>
+      {% elif item.status == 'rejected' %}<p>{% translate 'Respuesta rechazada' %}</p>
+      {% else %}<p>{% translate 'Esperando una respuesta' %}</p>{% endif %}
+      <p class="branches">{% translate 'Ramas afectadas' %} · <strong>{{ item.branches|join:", "|default:item.question }}</strong></p>
+      <a class="link" href="{% url 'control' project.pk %}#ayuda-{{ call.request_id }}"
+         aria-describedby="ref-{{ project.pk }}-{{ call.request_id }}">{% translate 'Abrir expediente' %} {{ call.request_id }} <span aria-hidden="true">→</span></a>
+    </li>
+  {% endwith %}
+  {% empty %}
+    <li class="box hint">{{ empty_message }}</li>
+  {% endfor %}
+</ul>
+{% endpartialdef %}
+<div class="attention wrap">
+  <section id="decisiones" aria-labelledby="decision-title">
+    <div class="heading"><h2 id="decision-title">{% translate 'Requieren tu decisión' %}</h2><span class="tag{% if panel.decisions %} trial{% endif %}">{{ panel.decisions|length }}</span></div>
+    {% translate 'No hay decisiones pendientes.' as empty_message %}
+    {% with items=panel.decisions %}{% partial cases %}{% endwith %}
+  </section>
+  <section id="seguimiento-automatico" aria-labelledby="auto-title">
+    <div class="heading"><h2 id="auto-title">{% translate 'En seguimiento automático' %}</h2><span class="tag">{{ panel.automatic|length }}</span></div>
+    {% translate 'No hay solicitudes en seguimiento.' as empty_message %}
+    {% with items=panel.automatic %}{% partial cases %}{% endwith %}
+  </section>
+</div>
+<section class="research-index" id="investigaciones" aria-labelledby="registro" tabindex="-1">
+  <div class="heading"><h2 id="registro">{% translate 'Investigaciones activas' %}</h2><span class="tag">{% blocktranslate with total=projects|length %}{{ total }} en total{% endblocktranslate %}</span></div>
+  {% if topics %}
+    <div class="topic-filter usage-period">
+      <a href="{% url 'home' %}#investigaciones"{% if not selected_topic %} aria-current="true"{% endif %}>{% translate 'Ver todas' %}</a>
+      {% for topic in topics %}
+        <a lang="{{ topic.language }}" href="{% url 'home' %}?tema={{ topic.code|urlencode }}#investigaciones"{% if selected_topic.code == topic.code %} aria-current="true"{% endif %}>{{ topic.title }}</a>
+      {% endfor %}
+    </div>
+    {% if selected_topic %}<p class="hint filter-note">{% translate 'El tema solo filtra las tarjetas de investigación.' %}</p>{% endif %}
+  {% endif %}
+  {% if not projects and panel.progress %}
+    <p class="box hint">{% translate 'No hay investigaciones activas en esta selección.' %}</p>
+  {% else %}
+    {% include 'portal/inicio.html#cards' %}
+  {% endif %}
+</section>
+{% if paused_projects %}
+<section class="research-index" id="en-pausa" aria-labelledby="paused-title">
+  <div class="heading"><h2 id="paused-title">{% translate 'Investigaciones en pausa' %}</h2><span class="tag">{{ paused_projects|length }}</span></div>
+  {% include 'portal/inicio.html#cards' with projects=paused_projects %}
+</section>
+{% endif %}
+<section class="activity wrap" id="actividad-24h" aria-labelledby="activity-title">
+  <div class="heading">
+    <h2 id="activity-title">{% translate 'Actividad de las últimas 24 horas' %}</h2>
+    <span class="hint">{{ panel.since|date:"j M Y H:i" }} → {{ panel.now|date:"j M Y H:i" }} UTC</span>
+  </div>
+  <ul class="list">
+    {% for item in panel.activity %}
+    {% with project=item.project %}
+      <li data-project="{{ project.pk }}">
+        <div>
+          <h3><a href="{% url 'control' project.pk %}#observatorio">{% partial project-name %}</a></h3>
+          <p class="hint">{% translate 'Último evento' %} · <time datetime="{{ item.last|date:'c' }}">{{ item.last|date:"j M H:i:s" }} UTC</time></p>
+        </div>
+        <dl>
+          <div><dt>{% translate 'Eventos' %}</dt><dd>{{ item.events|grouped }}</dd></div>
+          <div><dt>{% translate 'Mensajes del canal' %}</dt><dd>{{ item.posts|grouped }}</dd></div>
+          <div><dt>{% translate 'Dictámenes' %}</dt><dd>{{ item.reviews|grouped }}</dd></div>
+          <div><dt>{% translate 'Nuevas confirmaciones vigentes' %}</dt><dd>{{ item.solved|grouped }}</dd></div>
+        </dl>
+      </li>
+    {% endwith %}
+    {% empty %}<li class="hint">{% translate 'Sin actividad en las últimas 24 horas.' %}</li>
+    {% endfor %}
+  </ul>
+</section>
+<section class="wrap" id="recursos" aria-labelledby="resources-title">
+  <div class="heading"><h2 id="resources-title">{% translate 'Recursos' %}</h2>
+    <a class="link" href="{% url 'founders' %}">{% if LANGUAGE_CODE == 'en' %}Manage founders{% else %}Gestionar fundadores{% endif %}</a>
+  </div>
+  <div class="usage-panels">
+    {% include 'portal/control.html#fund' %}
+    <div class="box usage" id="externos">
+      <h3>{% translate 'Aporte externo de hoy' %}</h3>
+      <p class="hint">{% translate 'Último informe de cada ejecución con reserva externa iniciada hoy en UTC.' %}</p>
+      {% with usage=panel.external %}
+        <p class="usage-amount">{% translate 'Tokens medidos' %} · <strong>{% if usage.measured_runs %}{{ usage.measured|grouped }}{% else %}{% translate 'Sin medición' %}{% endif %}</strong></p>
+        {% if usage.estimated_runs %}<p>{% translate 'Tokens estimados' %} · {{ usage.estimated|grouped }}</p>{% endif %}
+        {% if usage.pending_runs %}<p>{% translate 'Ejecuciones pendientes de conciliación' %} · {{ usage.pending_runs|grouped }}</p>{% endif %}
+      {% endwith %}
+    </div>
+    <div>
+      <h3>{% translate 'Infraestructura por proyecto' %}</h3>
+      <p class="hint">{% translate 'Última lectura de cada proyecto. El espacio es compartido y los periodos de gasto pueden diferir.' %}</p>
+    </div>
+    <ul class="readings">
+      {% for entry in panel.resources %}
+        {% with project=entry.project point=entry.report space=entry.report.space %}
+        <li class="box usage" data-project="{{ project.pk }}">
+          <h3><a href="{% url 'control' project.pk %}#infraestructura">{% partial project-name %}</a></h3>
+          <p class="hint">{% translate point.source context "fuente de infraestructura" %}<br>{% include "portal/observatorio.html#resource-period" %}</p>
+          <dl>
+            <div><dt>{% translate 'Espacio compartido' %}</dt>
+              <dd>{% if space.used != None %}{{ space.used|grouped }} MiB{% else %}{% translate 'Pendiente de medición' %}{% endif %}
+              {% if space.percent != None %} · {{ space.percent }} %{% elif space.quota == None %} · {% translate 'Cuota desconocida' %}{% endif %}</dd>
+            </div>
+            {% include "portal/observatorio.html#server-metrics" %}
+            <div><dt>{% if point.partial %}{% translate 'Gasto parcial' %}{% else %}{% translate 'Gasto del periodo' %}{% endif %}</dt>
+              <dd>{% if point.amount != None %}{{ point.amount|floatformat:"2g" }} €{% else %}{% translate 'Sin informe de gasto' %}{% endif %}</dd>
+            </div>
+            {% if point.average != None %}
+              <div><dt>{% translate 'Coste por pregunta confirmada' %}</dt><dd>{{ point.average|floatformat:"2g" }} €</dd></div>
+            {% endif %}
+          </dl>
+          {% if point.average == None %}<p class="hint">{% translate 'Promedio pendiente de cálculo' %}</p>{% endif %}
+          {% if space.high %}<p class="usage-alert">{% translate 'La ocupación alcanzó el 80 % de la cuota.' %}</p>{% endif %}
+          {% if space.soon %}<p class="usage-alert">{% translate 'Quedan menos de 30 días de capacidad al ritmo actual.' %}</p>{% endif %}
+        </li>
+        {% endwith %}
+      {% empty %}<li class="box hint">{% translate 'Sin lectura de capacidad' %} · {% translate 'Sin informe de gasto' %}</li>
+      {% endfor %}
+    </ul>
+  </div>
+</section>
+{% endtimezone %}
+{% include 'portal/idioma_cita.html' with administration=True only %}
+{% endblock %}

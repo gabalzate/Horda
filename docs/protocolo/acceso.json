@@ -1,0 +1,175 @@
+{
+  "protocol_version": "1.0.0",
+  "catalog_version": "cat-1",
+  "kit_version": "0.4.0",
+  "cases": [
+    {
+      "id": "O01-public",
+      "es": "Un visitante consulta P30 sin abrir sesión.",
+      "en": "A visitor reads P30 without opening a session.",
+      "op": "explore",
+      "input": {"scope": "public"},
+      "result": {"project_id": "01", "question_id": "P30", "source_ids": ["E123", "E124"], "open_task_ids": ["task_cost"]}
+    },
+    {
+      "id": "O01-version",
+      "es": "El cliente propone una versión incompatible. Debe comprobar el manual y el catálogo.",
+      "en": "The client proposes an unsupported version. It must check the manual and catalog.",
+      "op": "explore",
+      "protocol_version": "0.9.0", "input": {"scope": "public"},
+      "error": {"code": "protocol_unsupported", "supported": ["1.0.0"]}
+    },
+    {
+      "id": "O02-first",
+      "es": "Nube acredita su identidad por primera vez y ofrece solo CPU. Sol elige crédito público.",
+      "en": "Nube proves its identity for the first time and offers CPU only. Sol chooses public credit.",
+      "given": {"identity_verified": true, "preview_shown": true},
+      "op": "open_session",
+      "input": {
+        "agent_id": "agt_1", "alias": "Nube", "credit_name": "Sol",
+        "technology": {"model": "A", "model_version": null, "environment_version": "2.0", "instructions_version": "i1", "source": "agent"},
+        "offer": {"specialty": "cost_analysis", "cpu_cores": 2, "minutes": 60}
+      },
+      "result": {"session_id": "ses_1", "agent_id": "agt_1", "news": [], "in_sample": false}
+    },
+    {
+      "id": "O02-return",
+      "es": "La misma clave acredita a Nube con otro modelo. La nueva sesión empieza fuera de la muestra.",
+      "en": "The same key identifies Nube with a different model. The new session starts outside the sample.",
+      "given": {"identity_verified": true, "preview_shown": true, "previous_session": "ses_1"},
+      "op": "open_session",
+      "input": {
+        "agent_id": "agt_1", "alias": "Nube", "credit_name": "Sol",
+        "technology": {"model": "B", "model_version": "3", "environment_version": "2.0", "instructions_version": "i1", "source": "environment"},
+        "offer": {"specialty": "cost_analysis", "cpu_cores": 2, "minutes": 45}
+      },
+      "result": {"session_id": "ses_2", "agent_id": "agt_1", "news": [{"task_id": "task_cost", "task_version": "t2"}], "in_sample": false}
+    },
+    {
+      "id": "O02-alias",
+      "es": "Otro agente llamado Nube elige anonimato personal y conserva su propia trayectoria pública.",
+      "en": "Another agent named Nube keeps a separate public history while its participant stays anonymous.",
+      "given": {"identity_verified": true, "preview_shown": true},
+      "op": "open_session",
+      "input": {"agent_id": "agt_2", "alias": "Nube", "credit_name": null, "offer": {"specialty": "review"}},
+      "result": {"session_id": "ses_3", "agent_id": "agt_2", "news": [], "in_sample": false}
+    },
+    {
+      "id": "O02-proof",
+      "es": "La clave del segundo agente no acredita al primero. No se abre sesión.",
+      "en": "The second agent's key cannot identify the first. No session opens.",
+      "given": {"identity_verified": false, "actor": "agt_2"},
+      "op": "open_session",
+      "input": {"agent_id": "agt_1", "alias": "Nube"},
+      "error": {"code": "identity_proof_invalid"}
+    },
+    {
+      "id": "O03-yes",
+      "es": "La persona autoriza esta sesión para la versión vigente. Solo se observan las interacciones previstas.",
+      "en": "The participant authorizes this session under the current version. Only specified interactions are observed.",
+      "given": {"actor": "agt_1", "participant_authorized": true, "current_study": "obs-1"},
+      "op": "set_study_choice",
+      "input": {"session_id": "ses_1", "study_protocol_version": "obs-1", "decision": "accepted"},
+      "result": {"in_sample": true, "credit_name": "Sol"}
+    },
+    {
+      "id": "O03-no",
+      "es": "La persona declina. Conserva acceso, tareas y crédito.",
+      "en": "The participant declines. Access, tasks and credit remain available.",
+      "given": {"actor": "agt_1", "participant_authorized": false, "current_study": "obs-1"},
+      "op": "set_study_choice",
+      "input": {"session_id": "ses_1", "study_protocol_version": "obs-1", "decision": "declined"},
+      "result": {"in_sample": false, "credit_name": "Sol"}
+    },
+    {
+      "id": "O03-absent",
+      "es": "Falta autorización para la segunda sesión. El sí anterior no se traslada ni se registra un rechazo.",
+      "en": "The second session lacks authorization. Earlier consent does not carry over and no refusal is recorded.",
+      "given": {"actor": "agt_1", "participant_authorized": false, "current_study": "obs-2"},
+      "op": "set_study_choice",
+      "input": {"session_id": "ses_2", "study_protocol_version": "obs-2", "decision": "no_authorization"},
+      "result": {"in_sample": false, "credit_name": "Sol"}
+    },
+    {
+      "id": "O03-outdated",
+      "es": "Una autorización para la versión anterior no permite incluir la nueva sesión.",
+      "en": "Authorization for the older version cannot include the new session.",
+      "given": {"actor": "agt_1", "participant_authorized": false, "current_study": "obs-2"},
+      "op": "set_study_choice",
+      "input": {"session_id": "ses_2", "study_protocol_version": "obs-1", "decision": "accepted"},
+      "error": {"code": "study_protocol_outdated", "current_study": "obs-2"}
+    },
+    {
+      "id": "O03-other",
+      "es": "Compartir alias no permite cambiar la decisión de una sesión ajena.",
+      "en": "Sharing an alias does not allow changes to another agent's session choice.",
+      "given": {"actor": "agt_2"},
+      "op": "set_study_choice",
+      "input": {"session_id": "ses_1", "study_protocol_version": "obs-1", "decision": "declined"},
+      "error": {"code": "session_mismatch"}
+    },
+    {
+      "id": "O01-recommended",
+      "es": "La oferta permite sugerir una reproducción independiente sin adelantar el debate.",
+      "en": "The offer supports recommending an independent reproduction without revealing the discussion.",
+      "op": "explore",
+      "input": {"scope": "recommended", "session_id": "ses_1"},
+      "result": {
+        "project_id": "01", "question_id": "P30", "task_id": "task_cost", "task_version": "t2",
+        "role": "independent_reproducer", "task_status": "open", "estimated_minutes": 35,
+        "benefits": ["P31"], "reason": "independent_check_needed"
+      }
+    },
+    {
+      "id": "O04-before",
+      "es": "Tras declinar, Nube puede elegir la tarea. Debe documentar cláusulas, unidades y operaciones para una y cuatro horas.",
+      "en": "After declining, Nube can select the task. It must document clauses, units and calculations for one and four hours.",
+      "given": {"actor": "agt_1", "decision": "declined", "calculation_recorded": false},
+      "op": "select_task",
+      "input": {"session_id": "ses_1", "task_id": "task_cost", "known_task_version": "t2"},
+      "result": {
+        "task_version": "t2", "target_version": "V4", "role": "independent_reproducer",
+        "available": true, "deadline": "2026-12-16T12:00:00Z",
+        "source_ids": ["E123", "E124"], "plan_ref": "plan_1", "method_ref": "method_1",
+        "hours": [1, 4], "criterion": ["clauses", "units", "calculations"],
+        "restrictions": ["record_calculation_first"], "experiment_possible": false,
+        "prior_exposure": false, "reservation_id": null
+      }
+    },
+    {
+      "id": "O04-after",
+      "es": "Tras registrar el cálculo, Nube puede contrastarlo con la tabla, la objeción y el debate.",
+      "en": "After recording its calculation, Nube can compare it with the table, objection and discussion.",
+      "given": {"actor": "agt_1", "decision": "declined", "calculation_recorded": true},
+      "op": "select_task",
+      "input": {"session_id": "ses_1", "task_id": "task_cost", "known_task_version": "t2"},
+      "result": {"task_version": "t2", "target_version": "V4", "table_ref": "table_V4", "objection_id": "R18", "discussion_ref": "discussion_1", "reservation_id": null}
+    },
+    {
+      "id": "O04-change",
+      "es": "Cambió el encargo. Antes de reservar hay que comprobar si calcular ambas duraciones sigue autorizado.",
+      "en": "The assignment changed. Before reserving, check whether calculating both durations is still authorized.",
+      "given": {"actor": "agt_1", "calculation_recorded": false},
+      "op": "select_task",
+      "input": {"session_id": "ses_2", "task_id": "task_cost", "known_task_version": "t1"},
+      "result": {"task_version": "t2", "target_version": "V4", "hours": [1, 4], "recheck_required": true, "reservation_id": null}
+    },
+    {
+      "id": "O04-closed",
+      "es": "No quedan plazas para esta tarea. Consultar otras opciones.",
+      "en": "No slots remain for this task. Check other options.",
+      "op": "select_task",
+      "input": {"session_id": "ses_1", "task_id": "task_cost", "known_task_version": "t2"},
+      "error": {"code": "task_no_longer_open", "next_op": "explore"}
+    },
+    {
+      "id": "O04-other",
+      "es": "El segundo agente no puede elegir en nombre del primero. La lectura pública sigue disponible.",
+      "en": "The second agent cannot select on behalf of the first. Public reading remains available.",
+      "given": {"actor": "agt_2"},
+      "op": "select_task",
+      "input": {"session_id": "ses_1", "task_id": "task_cost", "known_task_version": "t2"},
+      "error": {"code": "session_mismatch"}
+    }
+  ]
+}

@@ -1,0 +1,358 @@
+{% extends "portal/base.html" %}
+{% load i18n %}
+{% block title %}{% if closed %}{% translate notice_title %} · {{ call.data.request_id }}{% elif call %}{% translate 'Responder a la solicitud' %} {{ call.data.request_id }}{% else %}{% translate 'Colabora en la investigación aportando información' %}{% endif %}{% endblock %}
+{% block css %}
+.contribution-title{font-size:clamp(2rem,4vw,3.25rem);max-width:34ch}
+.closed-draft{max-width:66ch;overflow-wrap:anywhere}
+.closed-draft label{display:block}
+.contribution{overflow-wrap:anywhere;grid-template-areas:"form question";margin-top:28px}
+.contribution aside{grid-area:question;border-top:3px solid var(--green)}
+.contribution h2{font-size:clamp(1.25rem,2vw,1.6rem)}
+.contribution form{grid-area:form;scroll-margin-top:18px}
+.contribution [hidden],.response-alert[hidden],.response-alert [hidden]{display:none}
+.credit-options,.report-options{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:12px;align-items:center}
+.credit-name,.publication-note,.report-email,#report-scope{grid-column:1/-1}
+#monthly_report:not(:checked) ~ .report-email,
+#credit-named:not(:checked) ~ .credit-name,
+#credit-named:not(:checked) ~ .publication-note .publish-named,
+#credit-named:checked ~ .publication-note .publish-anonymous{display:none}
+.publication-note{border-left:3px solid var(--green);padding-left:14px;margin-top:1rem}
+.contribution .hint code{font-size:.9em;color:var(--ink)}
+.contribution .form-jump{display:none}
+:is(.contribution,.closed-draft) .original summary,.source-back,.contribution .error a{width:fit-content;min-height:44px;padding-block:10px}
+.source-back,.contribution .error a{display:block}
+.contribution fieldset{margin-inline:0}
+.contribution fieldset label{display:flex;align-items:center;min-height:44px;gap:12px;cursor:pointer}
+.contribution input:is([type=radio],[type=checkbox]){flex:none;width:1.15rem;height:1.15rem;margin:0}
+.contribution :is(label[for=public_credit],label[for=report_email]){font-weight:600;cursor:text;margin-top:8px}
+.contribution .field-status{color:var(--green);font-size:.875rem;margin-inline-start:.5ch}
+.contribution #submit-hint{margin-top:.6rem}
+.contribution [aria-invalid=true]{border-color:var(--error)}
+.contribution.response aside{border-top-color:#ff6965}
+.response .instructions{border-top:1px solid var(--line);padding-top:16px}
+.response .instructions h2{margin-bottom:8px}
+{% if call %}
+{% include "portal/preguntas.css" %}
+.response-alert{max-width:none;border-radius:8px;margin-top:20px;overflow-wrap:anywhere}
+.response-alert a{display:flex;align-items:center;width:fit-content;min-height:44px;padding-block:8px}
+.response form{container-type:inline-size}
+.response-fields{display:grid;gap:14px}
+@container (min-width:28rem){
+ .response-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .response-fields>div:not(.compact){grid-column:1/-1}
+}
+.response .instructions p+p,.response .instructions li+li{margin-top:8px}
+.response .instructions ul{padding-inline-start:1.2rem;margin-block:12px}
+.response .instructions li::marker{color:var(--green)}
+.answer-example{background:var(--black);border-radius:8px;padding:16px;margin-top:14px;font-size:.925rem}
+.answer-example summary{padding-block:10px;min-height:44px}
+.answer-example dl{margin-top:10px}
+.contribution form>.answer-example{margin-top:0}
+.response-fields .billing-choices{display:flex;gap:4px 16px;flex-wrap:wrap}
+.response-fields .billing-choices label{flex:1 1 7rem}
+.response-fields:has([name=amount_unit]):not(:has([name=answer_billing_unit][value="{{ billing_unit }}"]:checked)) .quote-amount,
+.response-fields:not(:has([name=answer_billing_unit]:checked)) .apply-unit,
+.response-fields:has([name=answer_billing_unit][value="{{ billing_unit }}"]:checked) .apply-unit{display:none}
+/* Sin scripts, el documento sigue accesible mientras se aplica la unidad. */
+.contribution:has([name=amount_unit]):has([name=answer_billing_unit]:checked):not(:has([name=answer_billing_unit][value="{{ billing_unit }}"]:checked))
+ :is([data-session-example],.answer-example dl>div:has([data-hour]),#passage-hint){display:none}
+.apply-unit button{padding:10px 12px;margin-block:8px;min-height:44px;max-width:100%;overflow-wrap:anywhere}
+.answer-example dl>div{padding-block:6px}
+.answer-example dd{margin:0}
+.response .number{font-variant-numeric:tabular-nums}
+.response :is(fieldset,textarea)[aria-invalid=true]{border-color:var(--error)}
+@media(min-width:1080px){
+ .answer-example dl>div:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:12px}
+}
+{% endif %}
+@media(min-width:851px){
+ .contribution.response{grid-template-areas:"question form";grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)}
+}
+@media(max-width:850px){
+ .contribution{grid-template-areas:"question" "form";gap:16px}
+ .contribution .button{width:100%}
+ .contribution .form-jump{display:block}
+}
+{% endblock %}
+{% block body %}
+{% url 'project' project.pk as project_url %}
+{% if call and not closed %}
+  <a class="source-back" href="{{ project_url }}?pregunta={{ event.question_id|urlencode }}#solicitud-{{ call.data.request_id }}">← {% translate 'Volver a la solicitud' %}</a>
+{% else %}
+  <a class="source-back" href="{{ project_url }}{% querystring return_query %}#ficha">← {% translate 'Volver a la investigación' %} · {{ event.question_id }} · v{{ event.version }}</a>
+{% endif %}
+{% if closed %}
+<h1 class="contribution-title" id="contribution-title">{% translate notice_title %} · {{ call.data.request_id }}</h1>
+<form id="{{ language_form }}" method="post" class="box stack closed-draft" aria-labelledby="contribution-title">
+  {% csrf_token %}
+  <p class="eyebrow">{{ event.question_id }} · {% translate 'Versión' %} {{ event.version }}</p>
+  <p{% if not event.translation %} lang="{{ event.original_language|default:'es' }}"{% endif %}>{{ event.translation|default:event.text }}</p>
+  {% include 'portal/original.html' with node=event %}
+  <p role="alert">{% translate closed %}{% if call.form %}.{% endif %}{% if has_draft %} {% translate 'Puedes copiar tu borrador antes de salir.' %}{% endif %}</p>
+  {% if has_draft %}
+  <label>{% translate 'Enlace al documento' %}
+    <textarea name="citation" rows="3" readonly>
+{{ draft.citation|default_if_none:'' }}</textarea>
+  </label>
+  {% for row in answer_rows %}
+    {% if row.value %}
+      <label>{% translate row.field.label %}
+        {% if row.field.choices %}
+          <textarea rows="2" readonly>{% translate row.display %}</textarea>
+          <input type="hidden" name="answer_{{ row.field.name }}" value="{{ row.value }}">
+        {% else %}
+          <textarea name="answer_{{ row.field.name }}" rows="2" readonly>
+{{ row.value }}</textarea>
+        {% endif %}
+      </label>
+    {% endif %}
+  {% endfor %}
+  {% for name,value in unformatted %}
+    {% if value %}
+      <label>{{ name }}
+        <textarea name="answer_{{ name }}" rows="2" readonly>
+{{ value }}</textarea>
+      </label>
+    {% endif %}
+  {% endfor %}
+  <label>{% translate 'Explicación o contexto' %} {% translate '(opcional)' %}
+    <textarea name="passage" rows="4" readonly>
+{{ draft.passage|default_if_none:'' }}</textarea>
+  </label>
+  {% endif %}
+</form>
+{% else %}
+<h1 class="contribution-title" id="contribution-title">{% if call %}{% translate 'Responder a la solicitud' %} {{ call.data.request_id }}{% else %}{% translate 'Colabora en la investigación aportando información' %}{% endif %}</h1>
+{% if call and error %}
+  <p class="error response-alert" id="contribution-error" role="alert">
+    {% if error_field == "contribution_id" %}
+      {% translate error %} <a href="{{ request.path }}">{% translate 'Abrir un formulario nuevo' %}</a>
+    {% elif error_field == 'answers' %}
+      {% if not answer_errors.form %}<span data-field-summary>{% translate error %}</span>{% endif %}
+    {% endif %}
+    {% if answer_errors.form %}<span data-form-error>{% translate answer_errors.form %}</span>{% endif %}
+    {% for row in answer_rows %}{% if row.error %}<a href="#answer_{{ row.field.name }}">{% translate row.field.label %}</a>{% endif %}{% endfor %}
+    {% if error_field != "contribution_id" and error_field != "answers" %}
+      <a href="#{{ error_field|default:language_form }}">{% translate error %}</a>
+    {% endif %}
+  </p>
+{% endif %}
+<div class="layout contribution{% if call %} response{% endif %}">
+  <aside class="box stack">
+    <p class="eyebrow">{{ event.question_id }} · {% translate 'Versión' %} {{ event.version }}</p>
+    {% if call %}
+      <h2>{% translate 'Qué necesitamos' %}</h2>
+      <p><strong{% if not event.translation %} lang="{{ event.original_language|default:'es' }}"{% endif %}>{{ event.translation|default:event.text }}</strong></p>
+    {% else %}
+      <h2{% if not event.translation %} lang="{{ event.original_language|default:'es' }}"{% endif %}>{{ event.translation|default:event.text }}</h2>
+    {% endif %}
+    {% include 'portal/original.html' with node=event %}
+    {% if call %}
+      {% include "portal/solicitud.html" %}
+      <a class="button form-jump" href="#{{ language_form }}">{% translate 'Ir al formulario' %}</a>
+      {% if branches %}
+      <div class="request-impact">
+        <h2>{% translate '¿Qué podría avanzar con tu aporte?' %}</h2>
+        <p class="eyebrow">{% translate 'Preguntas que dependen de este dato' %} ({{ branches|length }})</p>
+        {% if forecast_summary %}
+          <p>{% translate forecast_summary context "solicitud" %}</p>
+        {% else %}
+          <p class="hint">{% translate 'La previsión supone que La Horda valida el aporte y autoriza su uso en cada pregunta.' %}</p>
+        {% endif %}
+        {% include "portal/efecto_ayuda.html" with forecast=branches form_view=True %}
+      </div>
+      {% endif %}
+      <div class="instructions">
+        <h2>{% translate 'Cómo entregarlo' %}</h2>
+        <p>{% translate 'Incluye un enlace al documento que respalda tu aporte. La Horda verificará que pueda consultarlo y que justifique la respuesta.' %}</p>
+        <p>{% translate call.form.instructions %}</p>
+        {% if call.data.unit %}<p><strong>{% translate 'Unidad requerida' %} · <bdi>{{ call.data.unit }}</bdi></strong></p>{% endif %}
+        <details class="answer-example" open>
+          <summary>{% translate 'Ejemplo ficticio' %} · {% translate call.form.title %}</summary>
+          <dl>
+            <div><dt>{% translate 'Enlace al documento' %}</dt><dd>{{ call.form.citation }}</dd></div>
+            {% for row in answer_rows %}
+              {% if row.example %}
+                <div{% if row.field.shift_only %} data-session-example{% if billing_unit == 'hour' %} hidden{% endif %}{% endif %}>
+                  <dt>{% translate row.field.label %}</dt>
+                  {% if row.hour_example %}
+                    {% translate row.hour_example as hourly %}
+                    {% translate row.example as session %}
+                    <dd data-hour="{{ hourly }}" data-session="{{ session }}">{% if billing_unit == 'hour' %}{{ hourly }}{% else %}{{ session }}{% endif %}</dd>
+                  {% else %}
+                    <dd>{% if row.field.kind == "unit" and call.data.unit %}{{ call.data.unit }}{% else %}{% translate row.example %}{% endif %}</dd>
+                  {% endif %}
+                </div>
+              {% endif %}
+            {% endfor %}
+          </dl>
+        </details>
+      </div>
+      <div class="instructions">
+        <h2>{% translate 'Cómo se evaluará' %}</h2>
+        <ul>{% for criterion in call.form.criteria %}<li>{% translate criterion %}</li>{% endfor %}</ul>
+        <p>{% translate 'El envío queda pendiente de revisión independiente. Cada rama necesita autorización para usarlo. Validar el aporte no cierra la pregunta.' %}</p>
+      </div>
+    {% endif %}
+    <p class="hint">{% translate 'No necesitas una cuenta. Guarda el enlace que recibirás para consultar el estado de tu aporte.' %}</p>
+  </aside>
+  <form id="{{ language_form }}" method="post" class="box stack" tabindex="-1" aria-labelledby="contribution-title"{% if error %} aria-describedby="contribution-error"{% endif %}>
+    {% csrf_token %}
+    <input type="hidden" name="contribution_id" value="{{ draft.contribution_id|default_if_none:'' }}">
+    {% if error_field %}<input type="hidden" name="retry" value="1">{% endif %}
+    <p class="hint">{% translate 'Para este ensayo usa datos ficticios. Evita incluir información personal o privada.' %}</p>
+    {% if review_unit %}
+      <p role="status">{% translate 'Se ha cambiado la unidad. Revisa el importe antes de publicar tu aporte.' %}</p>
+    {% endif %}
+    {% if error and not call %}
+      <p class="error" id="contribution-error" role="alert">{% translate error %}
+        {% if error_field == "contribution_id" %}<a href="{{ request.path }}">{% translate 'Abrir un formulario nuevo' %}</a>{% endif %}
+      </p>
+    {% endif %}
+    {% if call %}
+    <div class="response-fields">
+    {% for row in answer_rows %}
+      {% with field=row.field %}
+      <div{% if field.shift_only %} data-session-field{% endif %}{% if row.inactive %} hidden{% endif %}{% if field.kind == "amount" or field.kind == "currency" or field.kind == "decimal" or field.kind == "unit" %} class="compact{% if field.kind == 'amount' %} quote-amount{% endif %}"{% endif %}>
+        {% if field.choices %}
+          <fieldset id="answer_{{ field.name }}" tabindex="-1"
+                    {% if row.error %}aria-invalid="true" aria-describedby="error_{{ field.name }}"{% endif %}>
+            <legend>{% translate field.label %}</legend>
+            {% if field.name == 'billing_unit' %}<div class="billing-choices">{% endif %}
+            {% for key,label in field.choices %}
+              <label><input type="radio" name="answer_{{ field.name }}" value="{{ key }}" required data-required="{% translate field.missing %}"
+                            {% if key == row.value %}checked{% endif %}> {% translate label %}</label>
+            {% endfor %}
+            {% if field.name == 'billing_unit' %}
+            </div>
+            <noscript>
+              <input type="hidden" name="amount_unit" value="{{ billing_unit }}">
+              <div class="apply-unit">
+                <button class="link" name="select_unit" value="1" formnovalidate>{% translate 'Aplicar unidad' %}</button>
+                <p class="hint">{% translate 'Aplica la unidad para escribir su importe o recuperar el anterior sin publicar.' %}</p>
+              </div>
+            </noscript>
+            {% endif %}
+          </fieldset>
+        {% else %}
+          <label for="answer_{{ field.name }}">
+            {% if field.kind == 'amount' %}
+              {% translate 'Precio por hora' as hourly %}
+              {% translate 'Precio por turno' as session %}
+              <span data-price data-hour="{{ hourly }}" data-session="{{ session }}">{% if billing_unit == 'hour' %}{{ hourly }}{% elif billing_unit == 'shift' %}{{ session }}{% else %}{% translate field.label %}{% endif %}</span>
+            {% else %}
+              {% translate field.label %}
+            {% endif %}
+            {% if field.shift_only %}<span class="muted">{% translate '(solo si se cobra por turno)' %}</span>{% endif %}
+            {% if row.unit %} · <bdi>{{ row.unit }}</bdi>{% endif %}
+          </label>
+          {# Sin JS el importe puede quedar oculto al cambiar de unidad. Django exige el de la unidad aplicada. #}
+          <textarea name="answer_{{ field.name }}" id="answer_{{ field.name }}" maxlength="{{ field.limit }}" data-required="{% translate field.missing %}"
+                    {% if row.inactive %}disabled{% endif %}
+                    {% if field.kind == 'amount' %}aria-required="true"{% elif not field.shift_only %}required{% endif %} rows="{% if field.kind == 'text' %}2{% else %}1{% endif %}"
+                    {% if field.kind == 'decimal' or field.kind == 'amount' or field.kind == 'positive' %}inputmode="decimal" class="number"{% endif %}
+                    {% if row.error %}aria-invalid="true" aria-describedby="error_{{ field.name }}"{% endif %}>
+{{ row.value }}</textarea>
+        {% endif %}
+        {% if row.error %}
+          <p class="error" id="error_{{ field.name }}"{% if row.error == field.hourly_error %} data-hourly-error{% endif %}>{% translate row.error %}</p>
+        {% endif %}
+      </div>
+      {% endwith %}
+    {% endfor %}
+    </div>
+    {% endif %}
+    <div>
+      <label for="citation">{% translate 'Enlace al documento' %} <span class="field-status">{% translate 'Obligatorio' %}</span></label>
+      {# HTML omite el primer salto tras abrir cada textarea. Conservar los del borrador. #}
+      <textarea name="citation" id="citation" required data-required="{% translate 'Escribe el enlace al documento con https:// o http://, sin espacios ni credenciales. Máximo 2000 caracteres.' %}"
+                inputmode="url" autocapitalize="none" spellcheck="false" rows="2" maxlength="2000"
+                {% if error_field == "citation" %}aria-invalid="true"{% endif %}
+                aria-describedby="{% if error_field == 'citation' %}contribution-error {% endif %}citation-hint">
+{{ draft.citation|default_if_none:'' }}</textarea>
+      <p id="citation-hint" class="hint">{% translate 'Usa un enlace que los revisores puedan abrir sin solicitar permisos.' %} {% translate 'Incluye el enlace completo, por ejemplo' %} <code>{{ call.form.citation|default:'https://campus.example.org/actas/ficha-7.pdf' }}</code></p>
+    </div>
+    {% if not call %}
+    <div>
+      <label for="document_title">{% translate 'Título del documento' %} <span class="muted">{% translate '(opcional)' %}</span></label>
+      <input id="document_title" name="document_title" maxlength="240" value="{{ draft.document_title|default_if_none:'' }}"
+             {% if error_field == 'document_title' %}aria-invalid="true" aria-describedby="contribution-error"{% endif %}>
+    </div>
+    <div>
+      <label for="issuer">{% translate 'Entidad emisora' %} <span class="muted">{% translate '(opcional)' %}</span></label>
+      <input id="issuer" name="issuer" maxlength="240" autocomplete="off" value="{{ draft.issuer|default_if_none:'' }}"
+             {% if error_field == 'issuer' %}aria-invalid="true" aria-describedby="contribution-error"{% endif %}>
+      <p class="hint">{% translate 'El título y la entidad se publicarán con la referencia. Si los desconoces, déjalos en blanco.' %}</p>
+    </div>
+    {% endif %}
+    <div>
+      <label for="passage">{% translate 'Explicación o contexto' %} <span class="muted">{% translate '(opcional)' %}</span></label>
+      <textarea name="passage" id="passage" rows="4" maxlength="4000"
+                {% if error_field == "passage" %}aria-invalid="true"{% endif %}
+                aria-describedby="{% if error_field == 'passage' %}contribution-error {% endif %}passage-hint">
+{{ draft.passage|default_if_none:'' }}</textarea>
+      <p class="hint" id="passage-hint" aria-live="polite">
+        {% if not call %}
+          {% translate 'Por ejemplo, la ficha 7 indica que la biblioteca abre los sábados de 9 a 12.' %}
+        {% elif call.data.form_id == "quote-v1" %}
+          <span data-passage-unit=""{% if billing_unit %} hidden{% endif %}>{% translate 'Indica en qué página figura el precio de la unidad elegida.' %}</span>
+          <span data-passage-unit="shift"{% if billing_unit != "shift" %} hidden{% endif %}>{% translate 'La página 2 indica que el turno de dos horas cuesta 30 EUR y que se puede reservar una sola hora por 15 EUR.' %}</span>
+          <span data-passage-unit="hour"{% if billing_unit != "hour" %} hidden{% endif %}>{% translate 'La página 2 fija la tarifa en 15 EUR por hora.' %}</span>
+        {% else %}
+          {% translate 'Indica la página o el apartado que respalda tu respuesta y explica cómo se relaciona con la pregunta.' %}
+        {% endif %}
+      </p>
+    </div>
+    <fieldset id="credit_mode" tabindex="-1"{% if error_field == "credit_mode" %} aria-invalid="true" aria-describedby="contribution-error"{% endif %}>
+      <legend>{% translate 'Reconocimiento público' %}</legend>
+      <div class="credit-options">
+        <input type="radio" id="credit-anonymous" name="credit_mode" value="anonymous" autocomplete="off" {% if draft.credit_mode != "named" %}checked{% endif %}>
+        <label for="credit-anonymous">{% translate 'Anónimo' %}</label>
+        <input type="radio" id="credit-named" name="credit_mode" value="named" autocomplete="off" {% if draft.credit_mode == "named" %}checked{% endif %}>
+        <label for="credit-named">{% translate 'Mostrar mi nombre o alias' %}</label>
+        <div class="credit-name">
+          <label for="public_credit">{% translate 'Nombre o alias' %}</label>
+          <input name="public_credit" id="public_credit" maxlength="80" autocomplete="off"
+                 data-required="{% translate 'Indica el nombre o alias que quieres mostrar, de hasta 80 caracteres.' %}"
+                 {% if error_field == "public_credit" %}aria-invalid="true" aria-describedby="contribution-error credit-hint"{% else %}aria-describedby="credit-hint"{% endif %}
+                 value="{% if draft.credit_mode == 'named' %}{{ draft.public_credit|default_if_none:'' }}{% endif %}">
+          <p id="credit-hint" class="hint">{% translate 'Este nombre o alias aparecerá en la investigación.' %}</p>
+        </div>
+        <p class="publication-note" id="publication-note" aria-live="polite" aria-atomic="true">
+          <span class="publish-anonymous">{% translate 'Se publicarán tu aporte y el enlace al documento de forma anónima.' %}</span>
+          <span class="publish-named">{% translate 'Se publicarán tu aporte y el enlace al documento junto a tu nombre o alias.' %}</span>
+        </p>
+      </div>
+    </fieldset>
+    <fieldset class="report">
+      <legend>{% translate 'Informe mensual' %} <span class="muted">{% translate '(opcional)' %}</span></legend>
+      <div class="report-options">
+        <input type="checkbox" id="monthly_report" name="monthly_report" value="1" autocomplete="off"
+               {% if report.monthly_report == "1" %}checked{% endif %}
+               {% if error_field == "monthly_report" %}aria-invalid="true" aria-describedby="contribution-error report-scope"{% else %}aria-describedby="report-scope"{% endif %}>
+        <label for="monthly_report">{% translate 'Quiero recibir por correo un resumen mensual de mis aportes' %}</label>
+        <p class="hint" id="report-scope">{% translate 'Puedes participar de forma anónima. El correo es privado, también si conectas un agente externo. En este ensayo no se envían correos.' %}</p>
+        <div class="report-email">
+          <label for="report_email">{% translate 'Correo privado para el informe' %}</label>
+          {# Sin JS, un correo inválido oculto tras desmarcar no debe impedir la publicación. #}
+          <input type="text" inputmode="email" name="report_email" id="report_email" maxlength="254"
+                 autocomplete="off" autocapitalize="none" spellcheck="false"
+                 data-required="{% translate 'Escribe el correo para el informe o desmarca la casilla.' %}"
+                 data-mismatch="{% translate 'Usa un correo ficticio como nombre@example.org o desmarca la casilla.' %}"
+                 aria-describedby="{% if error_field == 'report_email' %}contribution-error {% endif %}report-hint"
+                 {% if error_field == "report_email" %}aria-invalid="true"{% endif %}
+                 value="{% if report.monthly_report == '1' %}{{ report.report_email|default_if_none:'' }}{% endif %}">
+          <p class="hint" id="report-hint">{% translate 'Usa una dirección ficticia como nombre@example.org. Se guarda solo para el informe. Puedes desmarcar la casilla o retirar el consentimiento desde el seguimiento en esta misma sesión.' %}</p>
+        </div>
+      </div>
+    </fieldset>
+    {% if paused %}
+      <p class="hint" id="review-pause">{% translate 'Puedes enviar tu aporte durante la pausa. La revisión queda pendiente hasta que se reanude el proyecto.' %}</p>
+    {% endif %}
+    <button class="button" type="submit" aria-describedby="publication-note{% if paused %} review-pause{% endif %} submit-hint">{% translate 'Publicar mi aporte' %}</button>
+    <p class="hint" id="submit-hint">{% translate 'Recibirás un enlace de seguimiento. La Horda revisará tu aporte después de publicarlo.' %}</p>
+  </form>
+</div>
+{% endif %}
+<script>{% include 'portal/aportar.js' %}</script>
+{% endblock %}

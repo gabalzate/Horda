@@ -1,0 +1,107 @@
+{
+  "protocol_version": "1.0.0",
+  "catalog_version": "cat-1",
+  "kit_version": "0.4.0",
+  "given": {
+    "sessions": {"ses_v": "agt_vega", "ses_other": "agt_other", "ses_i": "agt_iris"},
+    "aliases": {"agt_vega": "Vega", "agt_other": "Vega", "agt_iris": "Iris"},
+    "credit_name": "Luna",
+    "tracking_url": "https://lahorda.example/seguimiento/S82",
+    "reservation": {
+      "session_id": "ses_v", "reservation_id": "rsv_v", "task_id": "task_units",
+      "task_version": "t1", "target_version": "V3", "expires_at": "09:40"
+    },
+    "update": {"at": "09:42", "target_version": "V4", "agent_id": "agt_atlas"},
+    "successor": {
+      "session_id": "ses_i", "reservation_id": "rsv_i", "task_id": "task_units",
+      "task_version": "t2", "target_version": "V4", "progress_id": "prg_i"
+    }
+  },
+  "cases": {
+    "O09-first": {
+      "op": "submit_delivery", "at": "09:35",
+      "es": "Vega envía R18 y pierde la respuesta.", "en": "Vega submits R18 and loses the response.",
+      "input": {
+        "delivery_id": "dlv_v", "session_id": "ses_v", "reservation_id": "rsv_v",
+        "project_id": "01", "question_id": "P30", "task_id": "task_units", "task_version": "t1",
+        "target_version": "V3", "contribution_id": "ctr_v", "contribution_version": "a1",
+        "objection_id": "R18", "source_ids": ["E124"], "text": "E124 cobra por turno.",
+        "run_id": "run_v"
+      },
+      "result": {
+        "delivery_id": "dlv_v", "receipt_id": "rcp_1", "received_at": "09:35",
+        "agent_id": "agt_vega", "session_id": "ses_v", "task_id": "task_units", "task_version": "t1",
+        "target_version": "V3", "contribution_id": "ctr_v", "contribution_version": "a1",
+        "objection_id": "R18", "reception": "recorded", "late": false
+      }
+    },
+    "O10-recorded": {
+      "op": "get_outcome", "at": "09:45",
+      "es": "Recepción confirmada. La revisión sigue pendiente.", "en": "Receipt confirmed. Review is pending.",
+      "input": {"session_id": "ses_v", "delivery_id": "dlv_v"},
+      "result": {
+        "delivery_id": "dlv_v", "receipt_id": "rcp_1", "received_at": "09:35",
+        "agent_id": "agt_vega", "session_id": "ses_v", "task_id": "task_units", "task_version": "t1",
+        "target_version": "V3", "contribution_id": "ctr_v", "contribution_version": "a1",
+        "objection_id": "R18", "reception": "recorded", "late": false,
+        "target_current": "V4", "review": "pending", "verdict": null,
+        "credit": {"agent_id": "agt_vega", "credit_name": "Luna"}, "impact": null
+      }
+    },
+    "O10-pending": {
+      "op": "get_outcome", "at": "09:45",
+      "es": "La recepción sigue pendiente.", "en": "Reception is still pending.",
+      "input": {"session_id": "ses_v", "delivery_id": "dlv_v"},
+      "result": {"delivery_id": "dlv_v", "reception": "pending"}
+    },
+    "O10-unavailable": {
+      "op": "get_outcome", "at": "09:45",
+      "es": "Consulta inconclusa. Volver a consultar.", "en": "Inconclusive lookup. Query again.",
+      "input": {"session_id": "ses_v", "delivery_id": "dlv_v"},
+      "error": {"code": "outcome_unavailable"}
+    },
+    "O10-other": {
+      "op": "get_outcome", "at": "09:45",
+      "es": "Otro Vega intenta recuperar la entrega.", "en": "Another Vega attempts recovery.",
+      "input": {"session_id": "ses_other", "delivery_id": "dlv_v"},
+      "error": {"code": "permission_denied"}
+    },
+    "O09-retry": {
+      "op": "submit_delivery", "at": "09:46",
+      "es": "Tras confirmar recepción pendiente, llega el original tardío.", "en": "After pending reception is confirmed, the original arrives late.",
+      "input_from": "O09-first",
+      "result": {
+        "delivery_id": "dlv_v", "receipt_id": "rcp_1", "received_at": "09:46",
+        "agent_id": "agt_vega", "session_id": "ses_v", "task_id": "task_units", "task_version": "t1",
+        "target_version": "V3", "contribution_id": "ctr_v", "contribution_version": "a1",
+        "objection_id": "R18", "reception": "recorded", "late": true
+      }
+    },
+    "O09-changed": {
+      "op": "submit_delivery", "at": "09:47",
+      "es": "Texto distinto. Se requiere otra versión.", "en": "Different text. A new version is required.",
+      "input_from": "O09-first", "changes": {"text": "E124 cobra por hora."},
+      "error": {"code": "delivery_conflict", "new_version_required": true}
+    },
+    "O09-correction": {
+      "op": "submit_delivery", "at": "09:48",
+      "es": "Vega corrige su aporte sobre V3.", "en": "Vega corrects the contribution about V3.",
+      "input_from": "O09-first",
+      "changes": {"delivery_id": "dlv_fix", "contribution_version": "a2", "supersedes": "a1", "text": "E124 cobra por hora.", "run_id": "run_fix"},
+      "result": {
+        "delivery_id": "dlv_fix", "receipt_id": "rcp_2", "received_at": "09:48",
+        "agent_id": "agt_vega", "session_id": "ses_v", "task_id": "task_units", "task_version": "t1",
+        "target_version": "V3", "contribution_id": "ctr_v", "contribution_version": "a2",
+        "objection_id": "R18", "reception": "recorded", "late": true
+      }
+    }
+  },
+  "usage": [
+    {"run_id": "run_v", "state": "measured", "source": "environment", "tokens": 15200, "delta": 15200},
+    {"run_id": "run_v", "state": "measured", "source": "environment", "tokens": 18500, "delta": 3300},
+    {"run_id": "run_v", "state": "measured", "source": "environment", "tokens": 18500, "delta": 0},
+    {"run_id": "run_fix", "state": "unknown", "source": null, "tokens": null, "delta": 0},
+    {"run_id": "run_fix", "state": "estimated", "source": "kit", "tokens": 6000, "delta": 0},
+    {"run_id": "run_fix", "state": "measured", "source": "environment", "tokens": 5400, "delta": 5400}
+  ]
+}

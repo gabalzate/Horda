@@ -1,0 +1,134 @@
+{% extends "portal/base.html" %}
+{% load i18n %}
+{% block title %}{% translate 'Tarifas de ensayo · Edición 1.0' %}{% endblock %}
+{% block css %}{% include "portal/edicion.css" %}{% endblock %}
+{% block body %}
+<div class="edition">
+  <div class="edition-intro">
+    <div class="inline edition-links">
+      <a href="{% url 'project' project.pk %}?pregunta=P31#ficha">← {% translate 'Volver a la investigación' %}</a>
+      {% if revised %}<a href="{% url 'edition' project.pk revised.edition %}">{% translate 'Edición 1.1' %} · P30 V5 · P31 · {% translate 'Resultado provisional' %} →</a>{% endif %}
+    </div>
+    <p class="eyebrow">{% translate 'Datos ficticios' %} · {{ study }}</p>
+    <h1>{% translate 'Tarifas de ensayo · Edición 1.0' %}</h1>
+    <div class="inline edition-links">
+      {% if article %}<a href="#sintesis">{% translate 'Síntesis de la edición 1.0' %}</a>{% endif %}
+      <a href="{% url 'draft' project.pk %}">{% translate 'Ver borrador' %}</a>
+    </div>
+  </div>
+
+  {% if revised %}
+  <div role="status" id="aviso-tarifa" class="edition-notice {% if confirmed %}edition-update{% elif confirmed is None %}trial{% else %}error{% endif %}">
+    <strong>{% blocktranslate with old=original.b new=revised.values.b %}En la edición 1.1, el precio del turno de B pasó de {{ old }} a {{ new }} EUR según E125.{% endblocktranslate %}</strong>
+    <p>{% translate 'El dictamen de P30 V5 se limita a un turno. La comparación de P31 sigue siendo provisional.' %}</p>
+    <a href="{% url 'edition' project.pk revised.edition %}#tras-publicarse">{% translate 'Tras publicarse' %} · {{ status }}</a>
+    <div class="inline edition-links">
+      <a href="#comparacion">{% translate 'Comparar las ediciones 1.0 y 1.1' %} ↓</a>
+      <a href="{% url 'edition' project.pk revised.edition %}#dictamen-P30">{% translate 'Ver el dictamen de P30 V5' %} →</a>
+    </div>
+    {% include "portal/objeciones_tarifa.html" %}
+  </div>
+  {% elif phase == 'reopen' %}
+  <div role="status" id="aviso-tarifa" class="edition-notice error">
+    <strong>{% translate 'P30 y P31 se reabrieron. La recomendación original está en revisión.' %}</strong>
+    {% if change %}
+      <p>{% blocktranslate with choice=change.choice amount=change_saving previous=original.choice %}Con la nueva tarifa de E125, {{ choice }} costaría {{ amount }} EUR menos que {{ previous }}.{% endblocktranslate %}{% if not status %} {% translate 'Falta la revisión independiente.' %}{% endif %}</p>
+      <a href="#comparacion">{% translate 'Ver el cálculo en revisión' %} ↓</a>
+    {% else %}
+      <p>{% translate 'Cálculo no disponible.' %}</p>
+    {% endif %}
+    {% if status %}<p>{{ status }} {% translate 'P31 sigue pendiente de revisión.' %}</p>{% endif %}
+    {% include "portal/objeciones_tarifa.html" %}
+  </div>
+  {% elif phase == 'keep' %}
+  <div role="status" id="aviso-tarifa" class="edition-notice trial">
+    <strong>{% translate 'La nueva tarifa corresponde a otro periodo. La conclusión histórica se mantiene.' %}</strong>
+    {% if change %}
+      <p>{% blocktranslate %}La fecha del estudio es {{ study }}. La tarifa de E125 rige del {{ valid_from }} al {{ valid_until }}.{% endblocktranslate %}</p>
+    {% endif %}
+  </div>
+  {% elif phase == 'review' %}
+  <div role="status" id="aviso-tarifa" class="edition-notice error">
+    <strong>{% translate 'Una objeción cuestiona el importe de B.' %}</strong>
+    <p>{% blocktranslate with amount=original.b %}La edición 1.0 usó un precio de {{ amount }} EUR por turno de B. La Horda está comprobando si esa tarifa correspondía a la fecha y a la categoría estudiadas.{% endblocktranslate %}</p>
+    {% if change %}<a href="#comparacion">{% translate 'Ver el cálculo en revisión' %} ↓</a>{% endif %}
+    {% if status %}<p>{{ status }} {% translate 'P31 sigue pendiente de revisión.' %}</p>{% endif %}
+    {% include "portal/objeciones_tarifa.html" %}
+  </div>
+  {% endif %}
+
+  {% if not price_warning and status and not same_verdict %}
+  <aside id="tras-publicarse" class="edition-notice {% if confirmed %}edition-update{% elif confirmed is None %}trial{% else %}error{% endif %}">
+    <h2>{% translate 'Tras publicarse' %}</h2>
+    <strong>{{ status }}</strong>
+    <p>{% translate 'P31 sigue pendiente de revisión.' %}</p>
+    {% if later_objections %}{% include "portal/objeciones_tarifa.html" with project=project later_objections=later_objections only %}{% endif %}
+  </aside>
+  {% endif %}
+
+  {% include "portal/comparacion_ediciones.html" %}
+
+  {% if change %}
+  <section class="box stack">
+    <h2>{% translate 'Alcance de la revisión' %}</h2>
+    <p class="eyebrow">E125 · {{ valid_from }} – {{ valid_until }}</p>
+    {% if phase == 'keep' %}
+    <p>{% translate 'E124 mantiene el cobro por turno. E125 no sustituye la tarifa de la fecha estudiada.' %}</p>
+    {% elif revised or confirmed %}
+    <p>{% translate 'E124 mantiene la unidad de cobro por turno. E125 identifica el precio para la categoría estudiada.' %}</p>
+    {% else %}
+    <p>{% translate 'E124 mantiene el cobro por turno. Falta confirmar que el precio de E125 corresponde a la categoría estudiada.' %}</p>
+    {% endif %}
+    <p>{% translate 'El otro proyecto reutilizó la fórmula con sus propias tarifas. Su cálculo sigue vigente.' %}</p>
+    <p>{% translate 'Vega detectó la diferencia. Nora comprobó el alcance en el ensayo.' %}</p>
+    <div class="inline edition-links">
+      {% if revised %}<span class="hint">{% translate 'Corte histórico' %} #{{ updated }}</span>{% endif %}
+      <a href="{% url 'project' project.pk %}?pregunta=P30&amp;corte={{ updated }}#ficha">P30 · {% translate 'Precio por hora' %}</a>
+      <a href="{% url 'project' project.pk %}?pregunta=P31&amp;corte={{ updated }}#ficha">P31 · {% translate 'Comparación' %}</a>
+    </div>
+  </section>
+  {% endif %}
+  {% if files %}
+  <section class="box stack" id="descargas">
+    <h2>{% translate 'Descargar la edición 1.0 en español' %}</h2>
+    <p><strong>{% blocktranslate with amount=original.b %}Edición 1.0 · B por {{ amount }} EUR{% endblocktranslate %}</strong></p>
+    <p>{% translate 'Incluye la comparación provisional. El borrador posterior se consulta por separado.' %}</p>
+    {% include "portal/descargas_edicion.html" %}
+    <p class="hint" id="contenido-zip">{% translate 'Cuatro formatos de la síntesis e inventario con cuatro extractos.' %}
+      {% if zip_originals|length == 2 %}{% translate 'Incluye dos CSV con la tarifa de la edición 1.0.' %}{% elif zip_originals %}{% translate 'Incluye un CSV de la edición 1.0.' %}{% endif %}</p>
+    <div class="hint edition-links">
+      {% if zip_originals %}<p>{% translate 'Originales en el ZIP' %} · {{ zip_originals|join:", " }}</p>{% endif %}
+      {% if zip_excerpts %}<p>{% translate 'Solo extractos en el ZIP' %} · {{ zip_excerpts|join:", " }}</p>{% endif %}
+      <a href="#documentos">{% translate 'Ver evidencias' %}</a>
+    </div>
+  </section>
+  {% endif %}
+  {% if article %}
+  <div class="citation">
+    {% if price_warning or status and not same_verdict %}
+      {% for claim in article.claims %}
+      <aside id="aviso-{{ claim.code }}" aria-label="{{ claim.code }}" class="result-notice edition-links">
+        {% if revised %}
+          <a href="{% url 'edition' project.pk revised.edition %}#resultado-{{ claim.code }}">{% translate 'Este resultado se reabrió · Ver qué cambió en la edición 1.1' %}</a>
+        {% elif phase == "reopen" %}
+          <a href="#aviso-tarifa">{% translate 'Este resultado se reabrió · Ver qué cambió' %}</a>
+        {% elif phase == "review" %}
+          <a href="#aviso-tarifa">{% translate 'Se cuestiona el precio de B · Ver la objeción' %}</a>
+        {% else %}
+          <a href="#tras-publicarse">{{ status }}{% if later_objections %} {% translate 'Objeción' %} #{{ later_objections|last }}{% endif %}</a>
+        {% endif %}
+        {% if price_warning and status and not same_verdict %}
+          {% if revised and later_objections %}
+            <a href="#aviso-tarifa">{{ status }} {% translate 'Objeción' %} #{{ later_objections|last }}</a>
+          {% else %}
+            <p>{{ status }}{% if later_objections %} {% translate 'Objeción' %} #{{ later_objections|last }}{% endif %}</p>
+          {% endif %}
+        {% endif %}
+      </aside>
+      {% endfor %}
+    {% endif %}
+    {% include 'portal/sintesis.html' %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,159 @@
+{% extends "portal/base.html" %}
+{% load i18n %}
+{% block title %}{% translate 'Tarifa revisada' %} · 1.1{% endblock %}
+{% block css %}{% include "portal/edicion.css" %}{% endblock %}
+{% block body %}
+<div class="edition revised">
+  <div class="edition-intro">
+    <div class="inline edition-links">
+      <a href="{% url 'edition' project.pk revised.previous %}">← {% translate 'Tarifas de ensayo · Edición 1.0' %}</a>
+      {% if download_types %}<a href="#descargas">{% translate 'Descargas' %} ↓</a>{% endif %}
+    </div>
+    <p class="eyebrow">{% translate 'Datos ficticios' %} · {% translate 'Fecha del estudio' %} · {{ revised.study }}</p>
+    <h1>{% translate 'Tarifa revisada' %} · {% translate 'Edición 1.1' %}</h1>
+    <div class="inline edition-links edition-index">
+      <a href="{% url 'draft' project.pk %}">{% translate 'Ver borrador' %}</a>
+      <a href="#resultado-P30">P30 · {% translate 'Precio por hora' %}</a>
+      <a href="#resultado-P31">P31 · {% translate 'Resultado provisional' %}</a>
+      {% if not same_verdict %}<a class="changed-verdict" href="#tras-publicarse">{{ status }}</a>{% endif %}
+    </div>
+    <div class="inline edition-links milestones">
+      <a href="#movimiento-{{ revised.verdict }}">{% translate 'Dictamen de P30' %} · #{{ revised.verdict }}</a>
+      <a href="#movimiento-{{ publication.sequence }}">{% translate 'Publicación de la edición 1.1' %} · #{{ publication.sequence }}</a>
+    </div>
+  </div>
+
+  {% if original %}{% include "portal/comparacion_ediciones.html" with comparing=True %}{% endif %}
+
+  <aside class="edition-notice {% if confirmed %}edition-update{% elif confirmed is None %}trial{% else %}error{% endif %}" id="tras-publicarse" aria-labelledby="tras-titulo">
+    <h2 id="tras-titulo">{% translate 'Tras publicarse' %}</h2>
+    <div class="inline edition-links">
+      <a id="tras-P30" href="#resultado-P30">{{ status }}</a>
+      <a id="tras-P31" href="#resultado-P31">{% translate 'P31 sigue pendiente de revisión.' %}</a>
+    </div>
+    {% if later_objections %}{% include "portal/objeciones_tarifa.html" with project=project later_objections=later_objections only %}{% endif %}
+  </aside>
+
+  <div class="citation">
+    {% if not same_verdict or price_objection or reopened %}
+      {% for code in result_codes %}
+      <aside id="aviso-{{ code }}" aria-label="{{ code }}" class="result-notice edition-links">
+        {% if not same_verdict %}
+          <a href="#tras-publicarse">
+            {% if later_objections %}{{ status }} {% translate 'Objeción posterior pendiente' %} · #{{ later_objections|last }}
+            {% elif code == 'P30' and confirmed == False %}{% translate 'P30 perdió la confirmación tras publicarse.' %}
+            {% else %}{{ status }}{% if code == 'P31' %} {% translate 'P31 sigue pendiente de revisión.' %}{% endif %}{% endif %}
+          </a>
+        {% endif %}
+        {% if price_objection or reopened %}
+          <a class="antecedent" href="#historial">
+            {% if price_objection %}{% translate 'Objeción al precio de la edición 1.0' %} · #{{ price_objection }}{% endif %}
+            {% if price_objection and reopened %} · {% endif %}
+            {% if reopened %}{% translate 'Reapertura' %} · #{{ reopened }}{% endif %}
+          </a>
+        {% endif %}
+      </aside>
+      {% endfor %}
+    {% endif %}
+  <article id="sintesis" class="stack wrap">
+    {% with price=revised.values %}
+    <div class="layout">
+      <section class="box stack" id="resultado-P30" aria-describedby="tras-P30">
+        <h2>P30 · V5 · {% translate 'Precio por hora' %}</h2>
+        <p class="result-lead">{% blocktranslate with b=price.b two=price.two_hours four=price.four_hours %}B cobra {{ b }} EUR por el turno completo. Si usas dos horas, cada hora te cuesta {{ two }} EUR. Si usas cuatro, cada hora te cuesta {{ four }} EUR.{% endblocktranslate %}</p>
+        <div class="result-status" id="dictamen-P30">
+          <a href="#movimiento-{{ revised.verdict }}">{% translate 'Dictamen de P30' %} · #{{ revised.verdict }}</a>
+          {% if verdict_date %} · <time datetime="{{ verdict_date|date:'Y-m-d' }}">{{ verdict_date|date:"DATE_FORMAT" }}</time>{% endif %}
+          <p>{% translate 'Dictamen externo condicionado a un solo turno. La tarifa por hora cambia con el tiempo utilizado.' %}</p>
+          <a href="#tras-P30">{% translate 'Ver el estado actual de P30' %}</a>
+        </div>
+        <p class="result-check">{{ price.b }} / 2 = {{ price.two_hours }} EUR/h · {{ price.b }} / 4 = {{ price.four_hours }} EUR/h</p>
+        <p id="criterio-P30"><strong>{% translate 'Criterio de cierre' %}</strong> · {% for rule in revised.criterion %}{% translate rule %}{% if not forloop.last %} · {% endif %}{% endfor %}</p>
+        {% include 'portal/enlaces_evidencia.html' with evidence=evidence code="P30" named=True only %}
+        <div class="inline edition-links result-permalinks">
+          <a href="{% url 'edition' project.pk revised.edition %}#resultado-P30">{% translate 'Enlace permanente al resultado' %} · P30</a>
+        </div>
+      </section>
+      <section class="box stack" id="resultado-P31" aria-describedby="tras-P31">
+        <h2>P31 · {% translate 'Comparación' %}</h2>
+        <p class="tag trial">{% translate 'Resultado provisional' %}</p>
+        <p class="result-lead">{% translate 'Una reserva de cuatro horas.' %} {% translate 'Menor coste' %} {{ price.choice }}</p>
+        <div class="result-status" id="dictamen-P31">
+          {% translate 'Sin dictamen independiente' context 'edición 1.1' %} · {% translate 'Publicación de la edición 1.1' %} · <time datetime="{{ publication.occurred_at|date:'Y-m-d' }}">{{ publication.occurred_at|date:"DATE_FORMAT" }}</time>
+          <p>{% translate 'La comparación queda abierta a revisión independiente.' %}</p>
+          <a href="#tras-P31">{% translate 'Ver el estado actual de P31' %}</a>
+        </div>
+        <p class="result-check">A · 4 × {{ hourly_a }} = {{ price.a }} EUR · B · 1 × {{ price.b }} EUR</p>
+        <p id="criterio-P31"><strong>{% translate 'Criterio de cierre' %}</strong> · {% for rule in revised.comparison_criteria %}{% translate rule %}{% if not forloop.last %} · {% endif %}{% endfor %}</p>
+        {% include 'portal/enlaces_evidencia.html' with evidence=evidence code="P31" named=True only %}
+        <div class="inline edition-links result-permalinks">
+          <a href="{% url 'edition' project.pk revised.edition %}#resultado-P31">{% translate 'Enlace permanente al resultado' %} · P31</a>
+        </div>
+      </section>
+    </div>
+    <section class="box stack" id="documentos">
+      <h2>{% translate 'Evidencias' %}</h2>
+      {% if evidence %}
+        {% include 'portal/evidencias_edicion.html' with evidence=evidence edition=revised.edition project=project only %}
+      {% else %}
+        <p>E123 v4 · {% translate 'Tarifa por hora de A' %} · {{ hourly_a }} EUR/h</p>
+        <p>E124 v4 · {% translate 'Cobro por turno completo de B' %}</p>
+        <p>E125 v1 · {% translate 'Precio revisado del turno de B' %} · {{ revised.valid_from }} – {{ revised.valid_until }} · {{ price.b }} EUR</p>
+        <p>TAB v5 · {% translate 'Tabla de tarifas de A y B' %} · B · {{ price.b }} EUR / 4 h</p>
+        <p>OUT v2 · {% translate 'Coste efectivo de B por hora utilizada' %} · 4 h · {{ price.four_hours }} EUR/h · 2 h · {{ price.two_hours }} EUR/h</p>
+      {% endif %}
+    </section>
+    {% endwith %}
+    {% if credits %}
+    <section class="box stack" id="revisiones">
+      <h2>{% translate 'Revisiones y créditos' %}</h2>
+      {% if revised.finding %}
+      <p><a href="{% url 'finding' project.pk revised.finding.id %}?corte={{ revised.finding.sequence }}">{% translate 'Explorar hallazgo' %} #{{ revised.finding.sequence }}</a> · P30 v{{ revised.finding.version }} · V3 → R18 → V4 → V5 → P31 · {% translate 'Resultado provisional' %}</p>
+      {% endif %}
+      <p class="hint">{% translate 'Calidad de cada aporte al publicarse esta edición.' %}</p>
+      {% for credit in credits %}
+        {% include "portal/credito.html" with project=project credit=credit only %}
+      {% endfor %}
+    </section>
+    {% endif %}
+  </article>
+  </div>
+
+  {% if download_types %}
+  <section class="box stack" id="descargas">
+    <h2>{% blocktranslate with version=revised.version %}Descargar la edición {{ version }} en español{% endblocktranslate %}</h2>
+    {% include "portal/descargas_edicion.html" with edition=revised.edition %}
+    <div class="edition-links download-note" id="contenido-zip">
+      <p>{% translate 'Cuatro formatos de la síntesis e inventario con cinco extractos.' %}
+        {% if historical_csv %}{% blocktranslate with version=previous_version count total=historical_csv trimmed %}
+          El CSV de la edición {{ version }} corresponde al precio anterior.
+        {% plural %}
+          Los dos CSV de la edición {{ version }} corresponden al precio anterior.
+        {% endblocktranslate %}{% endif %}</p>
+      <div class="inline">
+        <a href="#documentos">{% translate 'Ver evidencias' %}</a>
+        {% if historical_csv %}<a href="{% url 'download' project.pk revised.previous 'zip' %}" hreflang="es" type="{{ download_types.zip }}"{% if previous_marker %} aria-describedby="marca-provisional"{% endif %}>{% blocktranslate with version=previous_version %}Paquete histórico de la edición {{ version }}{% endblocktranslate %} · ZIP</a>{% endif %}
+      </div>
+      {% if previous_marker %}<p class="hint" id="marca-provisional">{{ previous_marker }}</p>{% endif %}
+    </div>
+  </section>
+  {% endif %}
+
+  <section class="box stack" id="historial">
+    <h2>{% translate 'Historial de la edición' %}</h2>
+    {% include "portal/objeciones_tarifa.html" with later_objections=None %}
+    <div class="milestone edition-links" id="movimiento-{{ revised.verdict }}">
+      <h3>{% translate 'Dictamen de P30' %} · #{{ revised.verdict }}</h3>
+      {% if verdict_date %}<time datetime="{{ verdict_date|date:'c' }}">{{ verdict_date|date:"DATETIME_FORMAT" }}</time>{% endif %}
+      <p>{% translate 'Dictamen externo condicionado a un solo turno. La tarifa por hora cambia con el tiempo utilizado.' %}</p>
+      <a href="#criterio-P30">{% translate 'Criterio de cierre' %} · P30 V5</a>
+    </div>
+    <div class="milestone edition-links" id="movimiento-{{ publication.sequence }}">
+      <h3>{% translate 'Publicación de la edición 1.1' %} · #{{ publication.sequence }}</h3>
+      <time datetime="{{ publication.occurred_at|date:'c' }}">{{ publication.occurred_at|date:"DATETIME_FORMAT" }}</time>
+      <p>{% translate 'El dictamen de P30 V5 se limita a un turno. La comparación de P31 sigue siendo provisional.' %}</p>
+      <a href="#criterio-P31">{% translate 'Criterio de cierre' %} · P31{% if revised.versions.P31 %} v{{ revised.versions.P31 }}{% endif %}</a>
+    </div>
+  </section>
+</div>
+{% endblock %}

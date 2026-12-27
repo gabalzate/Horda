@@ -1,0 +1,12 @@
+#ajustes{margin-top:1rem;border-top:1px solid var(--line)}
+#ajustes>summary{min-height:44px;padding-block:10px;cursor:pointer}
+#ajustes fieldset{min-width:0;margin:0;padding:0;border:0}
+#ajustes legend{padding:0;margin:1rem 0 .5rem;color:var(--green);font-weight:600}
+#ajustes .ajuste+.ajuste{margin-top:.75rem}
+#ajustes input{display:block;width:100%;min-height:44px;box-sizing:border-box}
+#ajustes .error{margin:.25rem 0 0}
+#ajustes .ajuste-plantilla{display:block}
+#ajustes .ajuste-fijo{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0 1rem;margin:0}
+#ajustes .ajuste-fijo .muted{font-weight:400}
+#actualizar,#restaurar{width:100%;min-height:44px;margin-top:.75rem}
+#ajustes legend{max-width:100%}

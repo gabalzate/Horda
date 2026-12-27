@@ -1,0 +1,48 @@
+{% extends "portal/edicion.html" %}
+{% load i18n %}
+{% block title %}P1 · {% translate 'Edición' %} {{ article.version }} · {% translate 'Resultado simulado' %}{% endblock %}
+{% block body %}
+{% url 'project' project.pk as tree %}
+<div class="edition">
+  <div class="edition-intro">
+    <div class="inline edition-links">
+      <a href="{{ tree }}?pregunta=P1#ficha">← {% translate 'Volver a la investigación' %}</a>
+      <a href="{% url 'draft' project.pk %}">{% translate 'Ver borrador' %}</a>
+    </div>
+    <p class="eyebrow">{% translate 'Datos ficticios' %} · P1 v{{ article.question_version }} · {% translate 'Edición' %} {{ article.version }}</p>
+    <h1{% if not project.root.translation %} lang="es"{% endif %}>{{ project.root.translation|default:project.root.text }}</h1>
+    {% include "portal/original.html" with node=project.root only %}
+  </div>
+  <section class="box stack" id="resultado-P1">
+    <h2>{% translate 'Resultado simulado' %} · {{ article.period }}</h2>
+    <p>{% translate 'Precio por hora' %} · <strong>{{ article.price }} EUR / {{ article.hours }} h = {{ article.hourly }} EUR/h</strong></p>
+    <p>{% blocktranslate with amount=article.discarded %}Se descarta la estimación de {{ amount }}{% endblocktranslate %}.</p>
+    <a href="{{ article.verdict }}">{% translate 'Dictamen simulado' %} · {{ article.reviewer }} · #{{ article.cut }}</a>
+    <p class="trial">{% translate 'Qué falta comprobar' %} · {% translate 'Confirmar la tarifa vigente' context 'objetivo del ensayo' %}</p>
+    <p>{% translate 'En investigación' %} · {% translate 'Sin dictamen independiente' %}</p>
+  </section>
+  <section class="box stack" id="evidencias">
+    <h2>{% translate 'Evidencias' %}</h2>
+    {% for item in article.evidence %}
+      <p><a href="{% url 'source' item.source %}">{% if forloop.first %}{{ article.contribution_version }} · {% translate 'Fuente citada' %}{% else %}H04 · {% translate 'Fuente de la objeción' %}{% endif %}</a> · <span lang="es">{{ item.passage }}</span></p>
+    {% endfor %}
+  </section>
+  <section class="box stack" id="creditos">
+    <h2>{% translate 'Seguimiento' %}</h2>
+    {% for person in article.previous %}
+      <p>{% translate 'Relevo' %} · <a href="{{ person.tracking }}">{{ person.alias }}{% if person.name %} · {{ person.name }}{% endif %}</a></p>
+    {% endfor %}
+    <p><a href="{{ article.contributor.tracking }}#comprobante-{{ article.receipt }}">{% translate 'Comprobante' %} {{ article.contribution_version }} · {{ article.contributor.alias }}{% if article.contributor.name %} · {{ article.contributor.name }}{% endif %}</a></p>
+    {% for person in article.credits %}
+      <p>
+        <a href="{{ tree }}?pregunta=P1&amp;corte={{ article.cut }}#publicacion-{{ person.number }}">{% if person.role == 'original' %}{% translate 'Aporte original' %}{% else %}{% translate 'Objeción' %}{% endif %} #{{ person.number }}</a> ·
+        <a href="{% url 'tracking' project.pk person.tracking %}">{{ person.alias }}{% if person.name %} · {{ person.name }}{% endif %}</a>
+      </p>
+    {% endfor %}
+  </section>
+  <div class="citation">
+    <a href="{% url 'edition' project.pk edition %}">{% translate 'Enlace permanente' %} · La Horda · P1 · {% translate 'Edición' %} {{ article.version }}</a>
+    <a href="{{ tree }}?pregunta=P1&amp;corte={{ cited }}#ficha">{% translate 'Corte histórico' %} #{{ cited }}</a>
+  </div>
+</div>
+{% endblock %}

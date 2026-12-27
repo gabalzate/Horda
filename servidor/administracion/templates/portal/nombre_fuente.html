@@ -1,0 +1,1 @@
+{% load i18n %}{% if item.title %}{{ item.title }}{% elif item.document %}{% blocktranslate with host=item.host %}Documento enlazado en {{ host }}{% endblocktranslate %}{% elif item.description|length > 160 %}{{ item.description|truncatechars:56 }}{% else %}{{ item.description }}{% endif %}

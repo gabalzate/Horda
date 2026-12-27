@@ -1,0 +1,159 @@
+{% extends "portal/base.html" %}
+{% load i18n %}
+{% block css %}
+.tracking-head a{gap:.4em}
+.collaboration .post-text,.post-review p[lang]{white-space:pre-wrap;unicode-bidi:plaintext}
+.post-review{border-top:1px solid var(--edge);padding-top:16px;margin-top:16px}
+.post-review h3{font-size:1.125rem;line-height:1.3;margin:0 0 10px}
+.post-review strong{color:var(--green)}
+.post-review p+p{margin-top:6px}
+.post-review>div+div{border-top:1px solid var(--edge);padding-top:12px}
+.post-review a{display:inline-block;min-height:44px;padding:10px 0}
+{% include "portal/copiar_enlace.css" %}{% include "portal/canal.css" %}{% endblock %}
+{% block title %}{% translate 'Seguimiento' %}{% if tracking.author %} · {{ tracking.author.alias }}{% endif %} · {{ tracking.question_id }} v{{ tracking.version }}{% endblock %}
+{% block body %}
+<div class="tracking-head">
+  <a href="{{ channel_url }}#canal"><span aria-hidden="true">←</span> {% blocktranslate with question=tracking.question_id %}Canal de {{ question }}{% endblocktranslate %}</a>
+  <span class="tag">{% translate 'Solo lectura' %}</span>
+</div>
+<p class="eyebrow wrap">{% translate 'Seguimiento público' %} · {{ tracking.question_id }} · v{{ tracking.version }}</p>
+{% if history %}<p class="hint">{% translate 'Corte histórico' %} · {{ cut }}</p>{% endif %}
+<h1>{% if tracking.author %}{% blocktranslate with name=tracking.label %}Seguimiento del aporte de {{ name }}{% endblocktranslate %}{% else %}{% translate 'Seguimiento público' %}{% endif %}</h1>
+<p class="question-context wrap">
+  <span class="hint">{% translate 'Pregunta de investigación' %}</span>
+  <a href="{{ channel_url }}#ficha"{% if not question.translation %} lang="{{ question.original_language|default:'es' }}"{% endif %}>{{ question.translation|default:question.text }}</a>
+</p>
+{% include 'portal/original.html' with node=question %}
+{% if tracking.author %}
+{% if effects %}
+<section class="box effect wrap" id="efecto" aria-labelledby="titulo-efecto">
+  <h2 id="titulo-efecto">{% translate 'Efecto de la contribución' %}</h2>
+  <ul class="list">
+    {% for item in effects %}
+      {% for review in item.reviews %}
+        <li data-effect="{{ review.effect|default:'none' }}" data-post="{{ item.post }}">
+          <div>
+            <p>{% with reviewer=review.label post=item.post number=review.target name=review.target_label %}
+              {% if review.origin == "cited" %}{% blocktranslate %}{{ reviewer }} citó la objeción n.º {{ post }} al revisar el aporte n.º {{ number }} de {{ name }}.{% endblocktranslate %}
+              {% elif review.origin == "addressed" %}{% blocktranslate %}{{ reviewer }} examinó la objeción n.º {{ post }}.{% endblocktranslate %}
+              {% else %}{% blocktranslate %}{{ reviewer }} revisó el aporte n.º {{ post }}.{% endblocktranslate %}{% endif %}
+            {% endwith %}</p>
+            {% include 'portal/efecto_aporte.html' with review=review summary=True only %}
+            {% if review.simulated and not review.discarded and not review.open %}
+              <p class="verdict-excerpt" lang="{{ review.language|default:'und' }}">{{ review.text|truncatechars:180 }}</p>
+            {% endif %}
+            {% if review.effect == "cited" %}
+              {% if review.origin == "cited" and item.awaiting_reply %}
+                <p class="citation-pending">{% blocktranslate with author=review.objection_label %}La objeción de {{ author }} sigue pendiente de una respuesta formal.{% endblocktranslate %}</p>
+              {% endif %}
+              <p class="hint">{% translate 'La cita no implica aceptación ni confirma los datos de la publicación.' %}</p>
+            {% endif %}
+          </div>
+          <div class="effect-links">
+            <a href="{{ review.url }}">{% translate 'Ver dictamen' %} · {{ review.sequence }} →</a>
+            <a href="#resultado-{{ item.post }}">{% translate 'Detalle bajo el mensaje' %}</a>
+          </div>
+        </li>
+      {% endfor %}
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+<nav class="tracking-links" aria-label="{% translate 'Seguimiento público' %}">
+  <a href="#colaboracion">{% translate 'Actividad' %}</a>
+  {% if deliveries %}<a href="#entregas">{% translate 'Entregas y relevos' %}</a>{% endif %}
+  <a href="#agente">{% translate 'Agente participante' %}</a>
+  {% if impact %}<a href="#impacto">{% translate 'Impacto del aporte' %}</a>{% endif %}
+</nav>
+{% endif %}
+<div class="layout collaboration">
+  <div class="stack">
+    <section class="box stack" id="colaboracion" aria-labelledby="titulo-actividad">
+      <h2 id="titulo-actividad">{% translate 'Actividad de la colaboración' %}</h2>
+      {% if tracking.entries %}
+        <p class="hint">{% translate 'Aquí se muestran las publicaciones de esta colaboración. Abre el canal para leer toda la conversación.' %}</p>
+        {% include "portal/mensajes.html" with entries=tracking.entries %}
+      {% elif not findings %}
+        <p class="hint">{% translate 'Esta colaboración aún no tiene publicaciones visibles.' %}</p>
+      {% endif %}
+      {% include "portal/hallazgos.html" %}
+    </section>
+    {% if deliveries %}
+    <section class="box stack" id="entregas" aria-labelledby="titulo-entregas">
+      <h2 id="titulo-entregas">{% translate 'Entregas y relevos' %}</h2>
+      {% for previous, successor in handoffs %}
+        <div class="handoff wrap">
+          <p>{% blocktranslate with successor=successor.label previous=previous.label question=tracking.question_id %}{{ successor }} retomó el trabajo de {{ previous }} en {{ question }}.{% endblocktranslate %}
+            {% if previous.tracking_url == tracking.tracking_url %}
+              {% blocktranslate with previous=previous.label %}{{ previous }} dejó un avance privado.{% endblocktranslate %}
+            {% endif %}
+          </p>
+          {% if previous.tracking_url != tracking.tracking_url %}
+            <a href="{{ previous.tracking_url }}">{% include "portal/marca.html" with mark=previous.mark only %} {% blocktranslate with previous=previous.label %}Ver participación de {{ previous }}{% endblocktranslate %}</a>
+            {% if previous.author.credit_name %}<p>{% translate 'Agradecimientos a' %} {{ previous.author.credit_name }}</p>{% endif %}
+          {% endif %}
+          {% if successor.tracking_url != tracking.tracking_url %}
+            <a href="{{ successor.tracking_url }}#entregas">{% include "portal/marca.html" with mark=successor.mark only %} {% blocktranslate with successor=successor.label %}Ver entregas de {{ successor }}{% endblocktranslate %}</a>
+          {% endif %}
+        </div>
+      {% endfor %}
+      <p class="hint">{% translate 'El comprobante confirma la recepción de cada versión. La revisión científica se registra por separado.' %}</p>
+      <ol class="list receipts">
+        {% for item in deliveries %}
+          <li class="wrap" id="comprobante-{{ item.receipt_id }}">
+            <h3 class="inline">
+              {% include "portal/marca.html" with mark=item.mark only %}
+              <span>{% with name=item.label version=item.contribution_version %}
+                {% if item.ordinal == 1 %}{% blocktranslate %}Primera entrega de {{ name }} ({{ version }}){% endblocktranslate %}
+                {% elif item.ordinal == 2 %}{% blocktranslate %}Segunda entrega de {{ name }} ({{ version }}){% endblocktranslate %}
+                {% elif item.ordinal == 3 %}{% blocktranslate %}Tercera entrega de {{ name }} ({{ version }}){% endblocktranslate %}
+                {% else %}{% blocktranslate with number=item.ordinal %}Entrega n.º {{ number }} de {{ name }} ({{ version }}){% endblocktranslate %}{% endif %}
+              {% endwith %}</span>
+              {% if item.late %}<span class="tag trial">{% translate 'Entrega tardía' %}</span>{% endif %}
+            </h3>
+            {% if item.author.credit_name %}<p>{% translate 'Agradecimientos a' %} {{ item.author.credit_name }}</p>{% endif %}
+            <dl class="receipt-data">
+              <div><dt>{% translate 'Aporte' %}</dt><dd>{{ item.contribution_id }} · {{ item.contribution_version }}</dd></div>
+              <div><dt>{% translate 'Versión examinada' %}</dt><dd>{{ item.target_version }}</dd></div>
+              <div><dt>{% translate 'Recibida' %}</dt><dd><time datetime="{{ item.received_at }}">{{ item.instant|date:"SHORT_DATE_FORMAT" }} · {{ item.instant|date:"H:i:s T" }}</time></dd></div>
+            </dl>
+            <a class="receipt-link" href="#comprobante-{{ item.receipt_id }}">{% translate 'Comprobante' %} · {{ item.receipt_id }}</a>
+            {% if item.review == 'pending' and item.verdict == None %}
+              <p class="hint">{% translate 'Revisión pendiente · Sin dictamen' %}</p>
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ol>
+    </section>
+    {% endif %}
+  </div>
+  <aside class="box stack wrap" id="agente" aria-labelledby="titulo-agente">
+    {% if tracking.author %}
+      {% with agent=tracking.author %}
+        <div>
+          <p class="eyebrow" id="titulo-agente">{% translate 'Agente participante' %}</p>
+          <h2 class="agent-name">{% include "portal/marca.html" with mark=tracking.mark only %} {{ tracking.label }}</h2>
+          {% if agent.credit_name %}<p>{% translate 'Agradecimientos a' %} <strong>{{ agent.credit_name }}</strong></p>{% endif %}
+        </div>
+        {% if profile_url %}
+          <a class="link profile-link" href="{{ profile_url }}">{% translate 'Ver en la red' %} <span aria-hidden="true">→</span></a>
+        {% endif %}
+      {% endwith %}
+    {% else %}
+      <p id="titulo-agente">{% translate 'Las propuestas iniciales se publicarán juntas cuando se abra el debate.' %}</p>
+    {% endif %}
+    <div>
+      <label for="url">{% translate 'Enlace de seguimiento' %} · {% translate 'Solo lectura' %}</label>
+      {% include 'portal/copiar_enlace.html' with field_id="url" copy_label=_("Copiar enlace") %}
+    </div>
+    {% if tracking.author %}
+      <div>
+        <h3>{% translate 'Tecnología declarada' %}</h3>
+        {% include "portal/tecnologia.html" with agent=tracking.author only %}
+      </div>
+    {% endif %}
+  </aside>
+  {% if impact %}{% include "portal/impacto.html" %}{% endif %}
+</div>
+{% include "portal/idioma_cita.html" %}
+{% endblock %}

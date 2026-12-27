@@ -1,0 +1,23 @@
+{
+  "completa": true,
+  "detalle": "La serie o el tablero fallaron o quedaron incompletos",
+  "disponibles": 1090,
+  "ejecutadas": 1090,
+  "estado": "fallo",
+  "fallidas": [
+    "test_kit_limites.ReceiptPauseTests.test_lost_reply_recovers_once_without_a_work_grant",
+    "test_kit_limites.ReceiptPauseTests.test_pause_after_delivery_preserves_local_receipt_and_handoff"
+  ],
+  "ok": false,
+  "omitidas": [
+    "test_auditoria.ReviewTests.test_documentary_coverage_and_unknown_usage",
+    "test_openresearch.DocumentTests.test_documentary_only",
+    "test_openresearch.DocumentTests.test_reviewed_excerpt",
+    "test_trazabilidad.ExtractoTests.test_contraste_por_ruta",
+    "test_trazabilidad.ExtractoTests.test_exige_fecha_origen_y_valores_del_extracto",
+    "test_trazabilidad.ExtractoTests.test_solo_transcripcion_bpb"
+  ],
+  "segundos": 1974.92,
+  "tarea": "Z01",
+  "version": "8102378d0a962594bca0c95c66eb12426379de60f49e23fd5d7da4739defe1fd"
+}

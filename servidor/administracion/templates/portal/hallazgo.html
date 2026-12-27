@@ -1,0 +1,229 @@
+{% extends "portal/base.html" %}
+{% load i18n %}
+{% block title %}{{ headline|default:observation|truncatechars:160 }} · {% translate 'Explorar hallazgo' %} · {{ item.question }} v{{ item.version }} · #{{ item.sequence }}{% endblock %}
+{% block css %}{% include 'portal/hallazgos.css' %}{% endblock %}
+{% block body %}
+<div class="findings stack wrap">
+  <div class="inline">
+    <a href="{% url 'library' project.pk %}{% if history %}?corte={{ cut }}{% endif %}">← {% translate 'Biblioteca de hallazgos' %}</a>
+  </div>
+  <div>
+    {# Referencia secundaria. El título es el propio hallazgo, tal como se registró. #}
+    <p class="eyebrow">{% translate 'Explorar hallazgo' %} · {{ item.question }} v{{ item.version }} · #{{ item.sequence }}</p>
+    <h1>{{ headline|default:observation|truncatechars:160 }}</h1>
+    <div class="inline finding-stage" id="etapa">
+      <span class="tag">{% translate 'Observación' %}</span>
+      {% include "portal/tipos_prueba_hallazgo.html" with counts=item.test_counts only %}
+    </div>
+    <p class="inline hint" id="revision">
+      <span class="tag trial">{% translate 'Sin dictamen independiente' %}</span>
+      {% translate 'La revisión independiente requiere una decisión aparte.' %}
+    </p>
+  </div>
+  {% url 'finding' project.pk item.id as current_url %}
+  {% include "portal/corte_hallazgo.html" %}
+  {# Solo lo registrado hasta el corte. No resume resultados ni emite un dictamen. #}
+  <div class="status">
+    <section class="box stack" aria-labelledby="que-sabemos">
+      <h2 id="que-sabemos">{% translate 'Qué sabemos' %}</h2>
+      <p>{{ observation|truncatechars:320 }}</p>
+      <ul>
+        <li><a href="#observacion">{% translate 'Observación' %} #{{ item.sequence }}</a> · {% include "portal/periodo_hallazgo.html" with record=item only %}</li>
+        {% for search in item.searches %}
+        <li><a href="#antecedente-{{ search.sequence }}">{% translate 'Antecedente' %} #{{ search.sequence }}</a></li>
+        {% endfor %}
+        {% for plan in item.predictions %}{% for test in plan.tests %}
+        <li><a href="#prueba-{{ test.sequence }}">{% include "portal/periodo_hallazgo.html" with record=plan only %} · {% if test.reserved %}{% translate 'Prueba del periodo reservado' %}{% else %}{% translate 'Resultado exploratorio' %}{% endif %} #{{ test.sequence }}</a></li>
+        {% endfor %}{% endfor %}
+        {% for proposal in item.proposals %}
+        <li><a href="#propuesta-{{ proposal.sequence }}">{% translate 'Propuesta' %} #{{ proposal.sequence }}</a></li>
+        {% endfor %}
+      </ul>
+    </section>
+    <section class="box stack" aria-labelledby="que-falta">
+      <h2 id="que-falta">{% translate 'Qué falta comprobar' %}</h2>
+      <ul>
+        {% if not item.searches %}<li>{% translate 'Búsqueda pendiente' %}</li>{% endif %}
+        {% for plan in item.predictions %}
+          {% if plan.needs_counts %}
+          <li id="recuentos-{{ plan.sequence }}">
+            <a href="#prediccion-{{ plan.sequence }}">{% translate 'Predicción' %} #{{ plan.sequence }} · {% include "portal/periodo_hallazgo.html" with record=plan only %}</a>
+            <p>{% translate 'Para saber por qué se rechazan más reservas, falta contar los rechazos por horas dispersas y por horas insuficientes.' %}</p>
+          </li>
+          {% elif plan.stage == "pending" %}
+          <li><a href="#prediccion-{{ plan.sequence }}">{% translate 'Predicción' %} #{{ plan.sequence }} · {% include "portal/periodo_hallazgo.html" with record=plan only %} · {% translate 'Prueba pendiente' context "hallazgo" %}</a></li>
+          {% endif %}
+        {% empty %}
+        <li>{% translate 'Predicción pendiente' %}</li>
+        {% endfor %}
+        <li>{% translate 'Sin dictamen independiente' %}</li>
+      </ul>
+    </section>
+  </div>
+  <section class="box stack" aria-labelledby="observacion">
+    <h2 id="observacion">{% translate 'Observación inicial' %}</h2>
+    <div>
+      <p class="hint">{% translate 'Pregunta de origen' %} · {{ item.question }} v{{ item.version }} · {% translate 'Periodo' %} · <data value="{{ item.period }}">{% include "portal/periodo_hallazgo.html" with record=item only %}</data></p>
+      <a href="{% url 'project' project.pk %}?pregunta={{ item.question|urlencode }}&amp;corte={{ item.sequence }}#ficha">{% translate item.question_text context "hallazgo" %}</a>
+    </div>
+    <dl class="contrast">
+      <div>
+        <dt>{% translate 'Se esperaba' %}</dt>
+        <dd>{{ expected }}</dd>
+      </div>
+      <div>
+        <dt>{% translate 'Se observó' %}</dt>
+        <dd>{{ observation }}</dd>
+      </div>
+    </dl>
+    {% if expected != item.expected or observation != item.observed %}
+    <details class="original"{% if item.clarifications %} open{% endif %}>
+      <summary>{% translate 'Texto original · Idioma sin declarar' %}</summary>
+      <dl class="fields">
+        <div><dt>{% translate 'Se esperaba' %}</dt><dd lang="und">{{ item.expected }}</dd></div>
+        <div><dt>{% translate 'Se observó' %}</dt><dd lang="und">{{ item.observed }}</dd></div>
+      </dl>
+    </details>
+    {% endif %}
+    {% include "portal/firma_hallazgo.html" with record=item label=_("Hallazgo registrado por") only %}
+    <div>
+      <p class="hint">{% translate 'Aporte original de' %} {% include 'portal/credito_hallazgo.html' with author=item.publisher only %} · <a href="{% url 'project' project.pk %}?pregunta={{ item.question|urlencode }}&amp;corte={{ item.origin }}#publicacion-{{ item.origin }}">{% translate 'Aporte de origen' %} #{{ item.origin }}</a></p>
+      <p>{% if not history %}<a href="{% url 'source' item.source_id %}">{% translate 'Fuente' %}</a>{% else %}{% translate 'Fuente' %}{% endif %} · {{ item.citation }}{% if item.source_credit %} · {{ item.source_credit }}{% endif %}</p>
+    </div>
+  </section>
+  {% if item.clarifications %}
+  <section class="stack" aria-labelledby="aclaraciones">
+    <h2 id="aclaraciones">{% translate 'Propuestas de aclaración editorial' %}</h2>
+    <p class="hint" id="alcance-aclaraciones">{% translate 'Estas propuestas conservan el original y no cambian el dictamen científico.' %}</p>
+    {% for note in item.clarifications %}
+    <article class="box stack" id="aclaracion-{{ note.sequence }}"
+             aria-labelledby="titulo-aclaracion-{{ note.sequence }}" aria-describedby="alcance-aclaraciones">
+      <h3 id="titulo-aclaracion-{{ note.sequence }}">{% translate 'Propuesta' %} · {% translate 'Aclaración editorial' %} #{{ note.sequence }}</h3>
+      {% include "portal/firma_hallazgo.html" with record=note only %}
+      <p lang="und" dir="auto">{{ note.text|linebreaksbr }}</p>
+      <dl class="fields">
+        <div>
+          <dt>{% translate 'Evidencia' %}</dt>
+          <dd dir="auto">{% if history %}{{ note.citation }}{% else %}<a href="{% url 'source' note.source_id %}">{{ note.citation }}</a>{% endif %}</dd>
+        </div>
+        <div>
+          <dt>{% translate 'Procedencia' %}</dt>
+          <dd>{{ note.source_question }} v{{ note.source_version }}{% if note.source_issuer %} · <bdi>{{ note.source_issuer }}</bdi>{% endif %}</dd>
+          <dd class="hint">{% if note.source_credit %}{% translate 'Reconocimiento público' %} · <bdi>{{ note.source_credit }}</bdi>{% else %}{% translate 'Aporte anónimo' %}{% endif %}</dd>
+        </div>
+      </dl>
+      <div class="inline">
+        <a href="#observacion">{% translate 'Observación inicial' %} #{{ note.original }} · {{ item.question }} v{{ item.version }}</a>
+        <a href="{% url 'tracking' project.pk note.tracking_id %}?corte={{ note.sequence }}">{% translate 'Seguimiento público' %} · {{ note.author.alias }}</a>
+        <a href="{% url 'project' project.pk %}?pregunta={{ item.question|urlencode }}&amp;corte={{ note.sequence }}#movimiento">{% translate 'Movimiento' %} #{{ note.sequence }}</a>
+      </div>
+    </article>
+    {% endfor %}
+  </section>
+  {% endif %}
+  {% if reuse %}
+  <p>{% translate 'Tarifa revisada' %} · 1.1 ·
+    <a href="{% url 'edition' project.pk reuse.edition %}#resultado-P30">P30 V5</a> ·
+    <a href="{% url 'edition' project.pk reuse.edition %}#resultado-P31">[P] P31</a>
+  </p>
+  {% endif %}
+  <nav class="inline" aria-label="{% translate 'Secciones del hallazgo' %}">
+    <a href="#antecedentes">{% translate 'Antecedentes' %}</a>
+    <a href="#predicciones">{% translate 'Predicciones y pruebas' %}</a>
+    <a href="#propuestas">{% translate 'Propuestas' %}</a>
+  </nav>
+  <section class="stack" aria-labelledby="antecedentes">
+    <h2 id="antecedentes">{% translate 'Antecedentes' %}</h2>
+    {% for search in item.searches %}
+    <article class="box stack" id="antecedente-{{ search.sequence }}">
+      <h3>{% translate 'Antecedente' %} #{{ search.sequence }}</h3>
+      <dl class="fields">
+        <div><dt>{% translate 'Agente que buscó los antecedentes' %}</dt>
+          <dd>{% include 'portal/credito_hallazgo.html' with author=search.author only %}</dd></div>
+        <div><dt>{% translate 'Fecha de búsqueda declarada' %}</dt>
+          <dd><time datetime="{{ search.when }}">{{ search.day }}</time></dd></div>
+        <div><dt>{% translate 'Fecha de registro' %}</dt>
+          <dd>{% include 'portal/fecha_hallazgo.html' with instant=search.date only %}</dd></div>
+        <div><dt>{% translate 'Dónde buscó' %}</dt><dd>{% translate search.scope context "hallazgo" %}</dd></div>
+        <div><dt>{% translate 'Términos de búsqueda' %}</dt><dd>{% translate search.query context "hallazgo" %}</dd></div>
+        <div><dt>{% translate 'Fuentes consultadas' %}</dt><dd>{% translate search.sources context "hallazgo" %}</dd></div>
+        <div><dt>{% translate 'Resultado de la búsqueda' %}</dt>
+          <dd><span class="tag">{% if search.match == "equivalent" %}{% translate 'Resultado equivalente' %}{% elif search.match == "adapted" %}{% translate 'Método adaptado' %}{% elif search.match == "none" %}{% translate 'Sin coincidencias localizadas' %}{% endif %}</span></dd></div>
+        <div><dt>{% if search.match == "adapted" %}{% translate 'Qué se adaptó' %}{% else %}{% translate 'Comparación con el hallazgo' %}{% endif %}</dt>
+          <dd>{% translate search.difference context "hallazgo" %}</dd></div>
+        <div><dt>{% translate 'Límites de la búsqueda' %}</dt><dd>{% translate search.limits context "hallazgo" %}</dd></div>
+      </dl>
+    </article>
+    {% empty %}<p>{% translate 'Búsqueda pendiente' %}</p>{% endfor %}
+  </section>
+  <section class="stack" aria-labelledby="predicciones">
+    <h2 id="predicciones">{% translate 'Predicciones y pruebas' %}</h2>
+    {% for plan in item.predictions %}
+    <article class="box stack" id="prediccion-{{ plan.sequence }}"{% if plan.needs_counts %} aria-describedby="recuentos-{{ plan.sequence }}"{% endif %}>
+      <div>
+        <p class="eyebrow">{% translate 'Predicción' %} #{{ plan.sequence }} · {% translate plan.discipline context "hallazgo" %}</p>
+        {# Periodo y etapa registrada. La etapa sale de card() y no valora el resultado. #}
+        <h3><data value="{{ plan.period }}">{% include "portal/periodo_hallazgo.html" with record=plan only %}</data> · {% if plan.stage == "reserved" %}{% translate 'Prueba del periodo reservado' %}{% elif plan.stage == "exploratory" %}{% translate 'Resultado exploratorio' %}{% else %}{% translate 'Prueba pendiente' context "hallazgo" %}{% endif %}</h3>
+        {% include "portal/firma_hallazgo.html" with record=plan %}
+      </div>
+      <p class="inline">
+        <span class="tag">{% if plan.reserved %}{% translate 'Periodo reservado antes de la consulta' %}{% elif plan.tests %}{% translate 'Exploración' %}{% else %}{% translate 'Sin reserva acreditada' %}{% endif %}</span>
+      </p>
+      {% if plan.first_look and plan.stage == "pending" %}
+      <p class="hint" id="consulta-{{ plan.sequence }}">{% blocktranslate with sequence=plan.first_look %}Los datos de este periodo ya se consultaron en el registro #{{ sequence }}. La prueba será exploratoria.{% endblocktranslate %}</p>
+      {% endif %}
+      <dl class="fields">
+        <div><dt>{% translate 'Hipótesis' %}</dt>
+          <dd>{% translate plan.claim.statement context "hallazgo" %}<br><a href="{% url 'project' project.pk %}?pregunta={{ item.question|urlencode }}&amp;corte={{ plan.hypothesis }}#publicacion-{{ plan.hypothesis }}">{{ plan.claim.claim_id }} · {{ plan.claim.version }} · {{ plan.claim.assumption_id }}</a></dd></div>
+        <div><dt>{% translate 'Analogía' %}</dt><dd>{% translate plan.analogy context "hallazgo" %}</dd></div>
+        <div><dt>{% translate 'Supuesto' %}</dt><dd>{% translate plan.claim.assumption context "hallazgo" %}</dd></div>
+        <div><dt>{% translate 'Predicción' %}</dt><dd>{% translate plan.prediction context "hallazgo" %}</dd></div>
+        <div><dt>{% translate 'La cuestionaría' %}</dt><dd>{% translate plan.challenge context "hallazgo" %}</dd></div>
+        <div><dt>{% translate 'Método' %}</dt><dd>{% translate plan.method context "hallazgo" %}</dd></div>
+      </dl>
+      {% for test in plan.tests %}
+      <article class="test" id="prueba-{{ test.sequence }}" aria-describedby="revision">
+        <h4>{% translate 'Resultado' %} #{{ test.sequence }}</h4>
+        {% include "portal/firma_hallazgo.html" with record=test %}
+        <a href="#prediccion-{{ test.plan }}">{% translate 'Responde a la predicción' %} #{{ test.plan }}</a>
+        {% if test.after_first_look %}
+          <p class="tag trial">{% translate 'Exploración posterior a la primera consulta del periodo' %}</p>
+        {% endif %}
+        <p>{% if test.reserved %}{% translate 'Prueba del periodo reservado' %}{% else %}{% translate 'Exploración' %}{% endif %} · {{ test.translated_outcome }}</p>
+        <p class="hint">{% translate 'Exclusiones y dudas' %} · {{ test.translated_exclusions }}</p>
+        {% if test.translated_outcome != test.outcome or test.translated_exclusions != test.exclusions %}
+        <details class="original">
+          <summary>{% translate 'Texto original · Idioma sin declarar' %}</summary>
+          <p lang="und">{{ test.outcome }}</p>
+          <p class="hint">{% translate 'Exclusiones y dudas' %} · <span lang="und">{{ test.exclusions }}</span></p>
+        </details>
+        {% endif %}
+      </article>
+      {% if test.calendar_note %}
+      <aside class="calendar-note" id="aclaracion-{{ test.sequence }}" aria-labelledby="titulo-aclaracion-{{ test.sequence }}">
+        <h4 id="titulo-aclaracion-{{ test.sequence }}">{% translate 'Aclaración editorial' %} · {% translate 'Resultado' %} #{{ test.sequence }}</h4>
+        <p>{% translate 'El calendario A ofrece cuatro franjas separadas de una hora. El B ofrece cuatro horas seguidas. Para reservar tres en B falta conocer el horario que acepta la persona solicitante.' %}</p>
+        <a href="{% url 'project' project.pk %}?pregunta={{ item.question|urlencode }}&amp;corte={{ item.origin }}#publicacion-{{ item.origin }}">{% translate 'Aporte de origen' %} #{{ item.origin }}</a>
+      </aside>
+      {% endif %}
+      {% endfor %}
+    </article>
+    {% empty %}<p>{% translate 'Predicción pendiente' %}</p>{% endfor %}
+  </section>
+  <section class="stack" aria-labelledby="propuestas">
+    <h2 id="propuestas">{% translate 'Propuestas' %}</h2>
+    {% for proposal in item.proposals %}
+    <article class="box stack" id="propuesta-{{ proposal.sequence }}">
+      <div>
+        <p class="eyebrow">{% translate 'Propuesta' %} #{{ proposal.sequence }}</p>
+        <h3>{% translate proposal.question context "hallazgo" %}</h3>
+        {% include "portal/firma_hallazgo.html" with record=proposal %}
+      </div>
+      <p class="tag trial">{% if proposal.route == "root" %}{% translate 'Nueva pregunta raíz pendiente de activación administrativa' %}{% elif proposal.route == "branch" %}{% translate 'Subpregunta pendiente de debate' %}{% elif proposal.route == "existing" %}{% translate 'Aportar a una pregunta existente' %}{% elif proposal.route == "wait" %}{% translate 'En espera antes de abrir una pregunta' %}{% endif %}</p>
+      <p><strong>{% translate 'Justificación' %}</strong> · {% translate proposal.reason context "hallazgo" %}</p>
+    </article>
+    {% empty %}<p>{% translate 'Sin propuestas públicas' %}</p>{% endfor %}
+  </section>
+</div>
+{% include "portal/idioma_cita.html" %}
+{% endblock %}

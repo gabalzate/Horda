@@ -1,0 +1,196 @@
+{% extends "portal/base.html" %}
+{% load i18n %}
+{% block title %}{% translate 'Nueva investigación' %}{% endblock %}
+{% block css %}
+.back-to-panel{display:inline-block;min-height:44px;padding-block:10px}
+#activation{grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);overflow-wrap:anywhere;margin-top:24px}
+#activation label{display:block}
+#ajustes select,#copiar{width:100%;max-width:100%;min-height:44px;box-sizing:border-box}
+#copiar{margin-top:.5rem}
+#activation [aria-invalid]{border-color:var(--error)}
+#activation-error a{display:flex;align-items:center;color:inherit;min-height:44px}
+#activation-error a+a,#copy-draft{margin-top:.5rem}
+#copy-draft{white-space:normal}
+#activation .new-topic.stack{margin-top:1rem;padding-top:1rem;border-top:1px solid var(--line)}
+#activation:not(:has(#topic option[value="{{ new_topic }}"]:checked)) .new-topic{display:none}
+#resumen{container-type:inline-size}
+#resumen h3{color:var(--green);font-size:1rem;margin-bottom:.5rem}
+#resumen dl>div{display:grid;grid-template-columns:minmax(0,1fr) fit-content(44%);align-items:baseline;gap:0 1rem;padding:.22rem 0}
+#resumen dd{margin:0;font-size:.9375rem;text-align:end}
+#resumen .muted{font-weight:400}
+#resumen summary{min-height:44px;padding-block:10px}
+#resumen pre{white-space:pre-wrap;overflow-wrap:anywhere}
+#resumen details{border-block:1px solid var(--line)}
+#activar{width:100%;margin-top:.75rem}
+@media(max-width:56rem){
+  #activation{grid-template-columns:minmax(0,1fr)}
+}
+@container (max-width:17rem){
+  #resumen dl>div{display:block}
+  #resumen dd{text-align:start}
+}
+{% include "portal/configuracion.css" %}
+{% endblock %}
+{% block body %}
+<a class="back-to-panel" href="{% url 'home' %}">← {% translate 'Panel de administración' %}</a>
+<h1>{% translate 'Nueva investigación' %}</h1>
+<form id="{{ language_form }}" class="layout" method="post" action="{% url 'new_project' %}" autocomplete="off">
+  {% csrf_token %}
+  <input type="hidden" name="activation_id" value="{{ activation_id }}">
+  <div class="box stack">
+    <p class="eyebrow">{% translate 'Proyecto de ensayo' %}</p>
+    {% if error %}
+      <input type="hidden" name="retry" value="1">
+      <p class="error{% if error_field == 'topic_title' or error_field == 'topic_title_en' %} new-topic{% endif %}"
+         role="alert" id="activation-error">
+        {% if error_field == 'activation_id' %}
+          {% translate error %}
+          {% if changes %}
+            <br>{% translate 'Proyecto creado → Tu borrador' %}
+            {% for name, label, saved, draft in changes %}
+              <a href="#{{ name }}">{{ label }} · {{ saved }} → {{ draft }}</a>
+            {% endfor %}
+            <button id="copy-draft" class="button" type="submit" name="copy_draft" value="1" formnovalidate>{% translate 'Abrir un formulario nuevo con este borrador' %}</button>
+          {% else %}
+            <a href="{% url 'new_project' %}">{% translate 'Abrir un formulario nuevo' %}</a>
+          {% endif %}
+        {% else %}
+          <a href="#{{ error_field }}">{% translate error %}</a>
+        {% endif %}
+        {% if settings_link %}<a href="#{{ settings_link }}">{% translate 'Revisa los ajustes señalados.' %}</a>{% endif %}
+      </p>
+    {% endif %}
+    <div>
+      <label for="question">{% translate '¿Qué quieres investigar?' %}</label>
+      <textarea id="question" rows="4" name="question" maxlength="2000" required
+                {% if error_field == 'question' %}aria-invalid="true" aria-describedby="activation-error public"{% else %}aria-describedby="public"{% endif %}>
+{{ question }}</textarea>
+      <p class="hint" id="public">{% translate 'La pregunta y el contexto serán públicos al crear el proyecto. Usa solo datos ficticios.' %}</p>
+    </div>
+    <div>
+      <label for="context">{% translate 'Contexto' %} <span class="muted">{% translate '(opcional)' %}</span></label>
+      <textarea id="context" rows="4" name="context" maxlength="16000"{% if error_field == 'context' %} aria-invalid="true" aria-describedby="activation-error"{% endif %}>
+{{ context }}</textarea>
+    </div>
+    <div>
+      <label for="topic">{% translate 'Investigación general' %} <span class="muted">{% translate '(opcional)' %}</span></label>
+      <select id="topic" name="topic" {% if error_field == 'topic' %}aria-invalid="true" aria-describedby="activation-error placement"{% else %}aria-describedby="placement"{% endif %}>
+        <option value=""{% if not topic %} selected{% endif %}>{% translate 'Sin clasificar' %}</option>
+        {% if missing_topic %}<option value="{{ topic }}" selected>{% translate 'Tema no disponible' %}</option>{% endif %}
+        {% if topics %}<optgroup label="{% translate 'Temas existentes' %}">
+          {% for item in topics %}<option value="{{ item.code }}" lang="{{ item.language }}"{% if topic == item.code %} selected{% endif %}>{{ item.title }}</option>
+          {% endfor %}</optgroup>{% endif %}
+        <option value="{{ new_topic }}"{% if topic == new_topic %} selected{% endif %}>{% translate 'Crear un tema nuevo' %}</option>
+      </select>
+      <p class="hint" id="placement">
+        {% translate 'Preguntas de investigación' as questions_heading %}
+        {% translate 'Investigaciones generales' as topics_heading %}
+        {% blocktranslate trimmed %}
+          En la portada, tu proyecto aparecerá en «{{ questions_heading }}».
+          Si eliges o creas un tema, también lo verás al abrir ese tema en «{{ topics_heading }}».
+        {% endblocktranslate %}
+      </p>
+      <div class="new-topic stack">
+        <div>
+          <label for="topic_title">{% translate 'Nombre del tema nuevo' %}</label>
+          {# El servidor valida el nombre al crear. Un required oculto impediría activar sin tema. #}
+          <input id="topic_title" name="topic_title" maxlength="160" value="{{ topic_title }}" aria-required="true"
+                 {% if error_field == 'topic_title' %}aria-invalid="true" aria-describedby="activation-error new-hint"{% else %}aria-describedby="new-hint"{% endif %}>
+          <p id="new-hint" class="hint">{% translate 'El nombre será público al crear el proyecto. Solo se usa si eliges «Crear un tema nuevo».' %}</p>
+        </div>
+        <div>
+          <label for="topic_title_en">{% translate 'Nombre en inglés' %} <span class="muted">{% translate '(opcional)' %}</span></label>
+          <input id="topic_title_en" name="topic_title_en" lang="en" maxlength="160" value="{{ topic_title_en }}"{% if error_field == 'topic_title_en' %} aria-invalid="true" aria-describedby="activation-error"{% endif %}>
+        </div>
+      </div>
+    </div>
+    {% translate 'Por definir' as pending %}
+    {# Opcional: la pregunta basta para crear el proyecto. Se abre con ajustes escritos o con avisos. #}
+    <details id="ajustes"{% if settings_open %} open{% endif %}>
+      <summary>{% translate 'Ajustar la configuración' %} <span class="muted">{% translate '(opcional)' %}</span></summary>
+      {% if variants or error_field == "variant" %}
+        <label for="variant">{% translate 'Reutilizar la configuración de otro proyecto' %}</label>
+        <select id="variant" name="variant" aria-describedby="{% if error_field == 'variant' %}activation-error {% endif %}variant-help"{% if error_field == 'variant' %} aria-invalid="true"{% endif %}>
+          <option value="">{% translate 'Elige una opción' %}</option>
+          {% for source in variants %}
+            <option value="{{ source.pk }}"{% if source.pk == selected_variant %} selected{% endif %}>{{ source.pk|slice:":8" }} · v{{ source.root.rule_version }} · {{ source.root.text|truncatechars:90 }}</option>
+          {% endfor %}
+        </select>
+        <button type="submit" class="button" id="copiar" name="reuse" value="1" formnovalidate
+                formaction="{% url 'new_project' %}#ajustes">{% translate 'Copiar ajustes' %}</button>
+        <p class="hint" id="variant-help">{% translate 'La copia sustituye los ajustes de este formulario. Conserva la pregunta, el contexto y el tema.' %}</p>
+      {% endif %}
+      <p class="hint">{% translate 'Deja los campos en blanco para conservar la plantilla. Pulsa «Actualizar resumen» para revisar tus ajustes antes de crear el proyecto.' %}</p>
+      {% for heading, items in settings_groups %}
+        <fieldset>
+          <legend>{{ heading }}</legend>
+          {% for item in items %}
+            <div class="ajuste">
+              {% if item.option.editable %}
+                {% with name=item.option.name %}
+                <label for="{{ name }}">{{ item.label }}</label>
+                {% if item.option.choices %}
+                <select id="{{ name }}" name="{{ name }}"
+                        aria-describedby="{% if item.error %}{{ name }}-error {% endif %}{{ name }}-help"{% if item.error %} aria-invalid="true"{% endif %}>
+                  {% for value, label in item.option.choices %}
+                    <option value="{{ value }}"{% if item.raw == value %} selected{% endif %}>{% translate label %}</option>
+                  {% endfor %}
+                </select>
+                {% else %}
+                <input id="{{ name }}" name="{{ name }}" value="{{ item.raw }}"
+                       {% if item.option.kind == 'integer' %}inputmode="numeric"{% else %}maxlength="{{ item.option.limit }}"{% endif %}
+                       aria-describedby="{% if item.error %}{{ name }}-error {% endif %}{{ name }}-help"{% if item.error %} aria-invalid="true"{% endif %}>
+                {% endif %}
+                {% if item.error %}<p class="error" id="{{ name }}-error">{{ item.error }}</p>{% endif %}
+                <p class="hint" id="{{ name }}-help">{{ item.help }}
+                </p>
+                {% endwith %}
+              {% else %}
+                <p class="ajuste-fijo"><span>{{ item.label }}</span>
+                  <strong{% if item.value is None %} class="muted"{% endif %}>{{ item.value|default_if_none:pending }}</strong></p>
+                <p class="hint">{{ item.help }}</p>
+              {% endif %}
+            </div>
+          {% endfor %}
+        </fieldset>
+      {% endfor %}
+      <button type="submit" class="button" id="actualizar" name="preview" value="1" formnovalidate
+              formaction="{% url 'new_project' %}#resumen">{% translate 'Actualizar resumen' %}</button>
+      <button type="submit" class="button" id="restaurar" name="restore" value="1" formnovalidate
+              aria-describedby="restaurar-ayuda">{% translate 'Restaurar la plantilla' %}</button>
+      <p class="hint" id="restaurar-ayuda">{% translate 'Vacía los ajustes y conserva la pregunta, el contexto y el tema.' %}</p>
+    </details>
+  </div>
+  <section class="box stack" id="resumen" aria-labelledby="summary-title">
+    <h2 id="summary-title">{% translate 'Resumen de la configuración' %}</h2>
+    {% translate 'Por definir' as pending %}
+    {% for heading, rows in settings_groups %}
+      <section>
+        <h3>{{ heading }}</h3>
+        <dl>
+          {% for item in rows %}
+            <div><dt>{{ item.label }}</dt><dd{% if item.value is None %} class="muted"{% endif %}>{{ item.value|default_if_none:pending }}</dd></div>
+          {% endfor %}
+        </dl>
+      </section>
+    {% endfor %}
+    <details>
+      <summary>{% translate 'Detalle técnico' %} (JSON)</summary>
+      <p class="hint">{% translate 'Los valores pendientes aparecen como null. No autorizan gasto.' %}</p>
+      <pre class="small">{{ parameters }}</pre>
+    </details>
+    <div>
+      <p class="hint" id="before-activation" data-consumo="{{ consumption }}">
+        {% if consumption == "automatic" %}{% translate 'La previsión automática quedará pendiente hasta que haya tareas con estimaciones.' %}{% endif %}
+        {% translate 'Puedes empezar con una sola pregunta. Si creas un tema nuevo, escribe su nombre. Los valores pendientes no autorizan gasto.' %}
+        {% translate 'Crear el proyecto no inicia el trabajo de los agentes.' %}
+        {% translate 'Iniciar la investigación en P1 requiere un permiso del administrador para este proyecto y su versión.' %}
+        {% get_current_language as current_language %}
+        {% if current_language == "en" %}The local simulation and real mode need separate permissions. After creating the project, only the owner can connect Atlas and Nara, set limits and authorize real mode from P1.{% else %}El ensayo local y el modo real requieren permisos distintos. Tras crear el proyecto, solo el titular puede conectar a Atlas y Nara, fijar los límites y autorizar el modo real desde P1.{% endif %}
+        {% if pending_limit %}{% translate 'El límite diario de tokens se fijará al conectar a los fundadores.' %}{% endif %}
+      </p>
+      <button type="submit" class="button" id="activar" aria-describedby="before-activation">{% translate 'Crear proyecto' %}</button>
+    </div>
+  </section>
+</form>
+{% endblock %}

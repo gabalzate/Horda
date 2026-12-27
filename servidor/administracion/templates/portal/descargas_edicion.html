@@ -1,0 +1,9 @@
+{% load i18n %}
+<div class="inline edition-links">
+  <a href="{% url 'download' project.pk edition 'pdf' %}" hreflang="es" type="{{ download_types.pdf }}"{% if revision_marker %} aria-describedby="marca-provisional-revision"{% endif %}>PDF</a>
+  <a href="{% url 'download' project.pk edition 'md' %}" hreflang="es" type="{{ download_types.md }}"{% if revision_marker %} aria-describedby="marca-provisional-revision"{% endif %}>Markdown</a>
+  <a href="{% url 'download' project.pk edition 'tex' %}" hreflang="es" type="{{ download_types.tex }}"{% if revision_marker %} aria-describedby="marca-provisional-revision"{% endif %}>LaTeX</a>
+  <a href="{% url 'download' project.pk edition 'json' %}" hreflang="es" type="{{ download_types.json }}"{% if revision_marker %} aria-describedby="marca-provisional-revision"{% endif %}>JSON</a>
+  <a class="button" aria-describedby="contenido-zip{% if revision_marker %} marca-provisional-revision{% endif %}" href="{% url 'download' project.pk edition 'zip' %}" hreflang="es" type="{{ download_types.zip }}">{% translate 'Paquete de evidencias' %} · ZIP</a>
+</div>{% if revision_marker %}
+<p class="hint" id="marca-provisional-revision">{{ revision_marker }}</p>{% endif %}

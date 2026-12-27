@@ -1,0 +1,16 @@
+{% load i18n %}
+{% if review.effect or summary and review.simulated %}
+  <p class="inline effect-grade" data-effect="{{ review.effect|default:'none' }}">
+    {% if review.effect == "cited" %}<span class="tag">{% translate 'Citada' %}</span>
+    {% elif review.effect == "accepted" %}<span class="tag">{% translate 'Aceptada' %}</span>
+    {% elif review.effect == "incorporated" %}<span class="tag">{% translate 'Incorporada a una solución' %}</span>
+    {% elif review.effect == "decisive" %}<span class="tag">{% translate 'Determinante para resolver la pregunta' %}</span>{% endif %}
+    {% if summary and review.simulated %}<span class="hint">{% translate 'Dictamen simulado' %}</span>{% endif %}
+  </p>
+{% endif %}
+{% if review.discarded or review.open %}
+  <dl class="verdict-facts">
+    {% if review.discarded %}<div><dt>{% translate 'Estimación descartada' %}</dt><dd lang="{{ review.language|default:'und' }}">{{ review.discarded }}</dd></div>{% endif %}
+    {% if review.open %}<div><dt>{% translate 'Dato pendiente' %}</dt><dd{% if review.open_label == review.open %} lang="{{ review.language|default:'und' }}"{% endif %}>{{ review.open_label|default:review.open }}</dd></div>{% endif %}
+  </dl>
+{% endif %}

@@ -1,0 +1,26 @@
+{% load i18n %}{% if action == "message" %}{% translate 'Mensaje' %}
+{% elif action == "contribution" and sourced %}{% translate 'Aporte con fuente' %}
+{% elif action == "contribution" %}{% translate 'Aporte' %}
+{% elif action == "objection" or action == "refutar" %}{% translate 'Objeción' %}
+{% elif action == "proposal" %}{% translate 'Propuesta' %}
+{% elif action == "ampliar" %}{% translate 'Ampliación sugerida' %}
+{% elif action == "corregir" %}{% translate 'Corrección sugerida' %}
+{% elif action == "accepted" %}{% translate 'Corrección aceptada' %}
+{% elif action == "review" %}{% translate 'Dictamen simulado' %}
+{% elif action == "dispute.hypothesis" %}{% translate 'Hipótesis' %}
+{% elif action == "dispute.objection" %}{% translate 'Objeción a la hipótesis' %}
+{% elif action == "dispute.review" %}{% translate 'Examen de objeciones' %}
+{% elif action == "dispute.position" %}{% translate 'Postura' %}
+{% elif action == "debate.answer" %}{% translate 'Respuesta a la objeción' %}
+{% elif action == "calculo" %}{% translate 'Objeción al cálculo' %}
+{% elif action == "metodo" %}{% translate 'Objeción al método' %}
+{% elif action == "sin_clasificar" %}{% translate 'Objeción sin clasificar' %}
+{% elif action == "pendiente" %}{% translate 'Pendiente de respuesta' %}
+{% elif action == "en_evaluacion" %}{% translate 'En evaluación' %}
+{% elif action == "resuelta" %}{% translate 'Resuelta' %}
+{% elif action == "descartada" %}{% translate 'Descartada con justificación' %}
+{% elif action == "sin_evaluar" %}{% translate 'Sin evaluar' %}
+{% elif action == "baja" %}{% translate 'Convergencia cuestionada' %}
+{% elif action == "parcial" %}{% translate 'Convergencia parcial' %}
+{% elif action == "alta" %}{% translate 'Convergencia confirmada' %}
+{% else %}{% translate 'Intervención' %}{% endif %}

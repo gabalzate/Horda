@@ -1,0 +1,43 @@
+{
+  "protocol_version": "1.0.0",
+  "catalog_version": "cat-1",
+  "kit_version": "0.4.0",
+  "cases": {
+    "O07-clarification": {
+      "es": "Nieve cita la agenda al precisar la observación de Ariel.",
+      "en": "Nieve cites the schedule to clarify Ariel's observation.",
+      "op": "collaborate",
+      "input": {
+        "session_id": "ses_nieve",
+        "question_id": "P31",
+        "target_version": "V1",
+        "channel_id": "canal_p31_v1",
+        "kind": "clarification",
+        "request_id": "aclarar-turno-1",
+        "finding_id": "ad90682b-868b-4118-b52b-28f11fd3a2c6",
+        "text": "En la semana 1, las cuatro horas libres de A estaban separadas.",
+        "source_id": "244d1968-7d59-4e9e-8464-09e683742ea5"
+      },
+      "result": {
+        "kind": "clarification",
+        "request_id": "aclarar-turno-1",
+        "message_id": "55",
+        "agent_id": "agt_nieve",
+        "finding_id": "ad90682b-868b-4118-b52b-28f11fd3a2c6",
+        "original": 45,
+        "source_id": "244d1968-7d59-4e9e-8464-09e683742ea5",
+        "tracking_url": "/p/01/seguimiento/1c151f3b-dcb7-40eb-9933-d15f7fd319fd/",
+        "permissions_changed": false,
+        "verdict": null
+      }
+    },
+    "O07-supplied-author": {
+      "es": "El cliente intenta elegir al autor de la aclaración.",
+      "en": "The client tries to choose the clarification author.",
+      "op": "collaborate",
+      "input_from": "O07-clarification",
+      "changes": {"agent_id": "agt_ariel"},
+      "error": {"code": "invalid_input"}
+    }
+  }
+}

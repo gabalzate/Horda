@@ -1,0 +1,34 @@
+{% load i18n l10n %}
+{% partialdef actividad %}
+<a data-question="{{ code|default:'' }}" aria-controls="actividad-viva"
+   href="{% url 'control' project.pk %}{% querystring query pregunta=code %}#actividad-viva"
+   {% if selected == code %}aria-current="true"{% endif %}>{% if code %}{{ code }}{% else %}{% translate 'Todas' %}{% endif %}</a>
+{% endpartialdef %}
+<a class="node wrap" data-question="{{ item.question_id }}" href="{% querystring query pregunta=item.question_id %}#ficha"
+   {% if not duplicate and selected.question_id == item.question_id %}id="fila" aria-current="true"{% endif %}>
+  <span class="code">{{ item.question_id }}</span>
+  <span class="copy">
+    <strong{% if not item.translation %} lang="{{ item.original_language|default:'es' }}"{% endif %}>{{ item.translation|default:item.text|truncatechars:130 }}</strong>
+    {% if branch.parent %}<small class="tree-parent">{% translate 'Forma parte de' %} {{ branch.parent }}</small>{% endif %}
+    {% if item.translation %}<small>{% include "portal/idioma.html" with language=item.original_language %} · {{ item.question_id }}</small>{% endif %}
+    <span class="inline">{% include "portal/estado_pregunta.html" with show_review=True %}
+      {% if item.atomic %}<span class="hint">{% translate 'Atómica' %}</span>
+      {% elif item.total and view == 'arbol' %}
+        <span class="coverage hint">
+          {% blocktranslate with solved=item.solved count total=item.total %}{{ solved }} de {{ total }} pregunta atómica resuelta{% plural %}{{ solved }} de {{ total }} preguntas atómicas resueltas{% endblocktranslate %}
+          <progress aria-label="{% translate 'Cobertura' %} · {{ item.question_id }}" value="{{ item.solved|unlocalize }}" max="{{ item.total|unlocalize }}"></progress>
+        </span>
+      {% elif item.total %}<span class="hint">{% blocktranslate with solved=item.solved total=item.total %}{{ solved }}/{{ total }} resueltas{% endblocktranslate %}</span>
+      {% elif item.children and view == 'arbol' %}<span class="hint">{% translate 'Por definir las preguntas atómicas' %}</span>{% endif %}
+      {% if item.requests and not item.calls %}
+        <span class="hint">
+          {% if item.children and view == 'arbol' %}{{ item.requests|length }} {% if item.requests|length == 1 %}{% translate 'solicitud' %}{% else %}{% translate 'solicitudes' %}{% endif %} · {% endif %}
+          {{ item.requests|join:", " }}
+        </span>
+      {% endif %}
+      {% if branch.context %}<span class="hint">{% translate 'Contexto' %}</span>{% endif %}
+      {% if duplicate %}<span class="hint">{% translate 'Compartida' %}</span>{% endif %}
+    </span>
+    {% if item.missing %}<span class="hint">{% translate 'Espera a' %} {% for key in item.missing %}{{ key }}{% if not forloop.last %} {% translate 'y' %} {% endif %}{% endfor %}</span>{% endif %}
+  </span>
+</a>

@@ -1,0 +1,1 @@
+{% load i18n %}{% if record.week %}{% blocktranslate with number=record.week %}Semana {{ number }}{% endblocktranslate %}{% elif record.period == "junio" %}{% translate "junio" context "periodo de hallazgo" %}{% else %}{{ record.period }}{% endif %}

@@ -1,0 +1,174 @@
+.edition{--block-gap:clamp(20px,2.2vw,30px);container-type:inline-size}
+.edition,.edition #sintesis,.citation{
+  display:grid;grid-template-columns:minmax(0,1fr);gap:var(--block-gap);
+  overflow-wrap:anywhere
+}
+.edition>*,.edition #sintesis>*{margin:0}
+.edition #sintesis .layout{grid-template-columns:repeat(auto-fit,minmax(min(100%,24rem),1fr));align-items:stretch}
+.edition #sintesis .layout strong{display:block;margin-top:12px}
+.edition #sintesis :is(dt,dd){margin-bottom:6px}
+.edition .edition-intro>.inline:first-child{justify-content:space-between;margin-bottom:16px}
+.edition h1{font-size:clamp(1.9rem,4vw,3.4rem);max-width:none}
+.edition :is(h2,h3){text-wrap:pretty}
+.edition .edition-links{gap:8px 24px}
+.edition-links a:not(.button),.cost-comparison>a,.edition-notice a{
+  display:inline-flex;align-items:center;min-height:44px;min-width:44px
+}
+.edition-notice{
+  display:grid;gap:6px;border-inline-start:4px solid currentColor;padding:18px 22px;border-radius:10px
+}
+.edition-update{background:var(--raised);color:var(--green)}
+.edition-notice p{max-width:none;color:var(--ink)}
+.edition-notice a{color:inherit;font-weight:650;justify-self:start}
+.cost-comparison{scroll-margin-top:20px}
+.cost-comparison h2{margin:6px 0 16px}
+.cost-comparison table{width:100%;table-layout:fixed;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.cost-comparison :is(th,td){
+  padding:12px 16px;border-block:1px solid var(--line);text-align:end;line-height:1.35
+}
+.cost-comparison th:first-child{text-align:start}
+.cost-comparison :is(thead th,small){font-weight:550;color:var(--muted)}
+.cost-comparison small{display:block;margin-top:3px;font-size:.85em}
+.cost-comparison tbody{font-size:clamp(1rem,1.6vw,1.22rem)}
+.cost-comparison tfoot{background:var(--mint);color:var(--green);font-weight:700}
+.cost-comparison tfoot strong{font-size:1.4em}
+.alternative-price tfoot td:last-child{background:var(--warning);color:var(--warm)}
+.other-period :is(th,td):last-child{
+  background:var(--raised);color:var(--muted);border-inline-start:1px dashed var(--edge)
+}
+.other-period+.hint{margin-top:10px}
+.cost-comparison>a{margin-top:12px}
+.cost-detail{margin-top:20px;font-variant-numeric:tabular-nums}
+.cost-detail p:first-child{font-weight:650}
+.cost-detail .inline{max-width:none;gap:4px 20px;margin-top:10px}
+.cost-detail strong{flex-basis:15rem}
+.edition #documentos p{max-width:none}
+.edition #documentos small{display:block;margin-top:4px}
+.edition #documentos code{font:inherit}
+@media(max-width:560px){
+  .edition .box{padding:16px}
+  .cost-comparison table{font-size:.9rem}
+  .cost-comparison :is(th,td){padding:10px 4px}
+  .cost-comparison tbody{font-size:.95rem}
+  .cost-detail strong{flex-basis:100%}
+  .edition-notice{padding:14px}
+  .edition .edition-links{gap:4px 16px}
+}
+
+/* Los avisos de vigencia se distinguen de las cifras que se pueden citar. */
+.edition :is([id^="resultado-"],[id^="evidencia-"],[id^="movimiento-"],#tras-publicarse,#descargas){
+  scroll-margin-top:1rem
+}
+.edition :target:not(a){outline:2px solid var(--green);outline-offset:4px}
+.edition .result-notice,.offer-change{
+  padding:12px 16px;border-inline-start:4px solid currentColor;border-radius:10px;
+  background:var(--warning);color:var(--warm)
+}
+.edition .result-notice{padding-block:6px;font-size:.95rem;line-height:1.35}
+.edition:has(.edition-notice.error) .result-notice{background:var(--danger);color:var(--error)}
+.edition:has(.edition-update) .result-notice{background:var(--mint);color:var(--green)}
+.edition .result-notice a,.offer-change a{color:inherit;font-weight:650;text-wrap:balance}
+.edition .result-notice a.antecedent{display:flex;color:var(--ink);font-weight:500}
+.revised .result-notice:has(:only-child.antecedent){background:var(--raised);color:var(--muted)}
+.offer-change{margin-bottom:20px}
+.offer-change strong{font-size:1.15rem}
+.offer-change p{max-width:none;color:var(--ink);margin-top:4px}
+.offer-change a,.result-status a{
+  display:inline-flex;align-items:center;min-height:44px
+}
+.revised .cost-comparison tfoot td:nth-child(2){background:var(--raised);color:var(--ink)}
+.revised .cost-comparison tfoot td:last-child{background:var(--warning);color:var(--warm)}
+.revised .result-lead{font-size:clamp(1.05rem,1.8vw,1.28rem);font-weight:650}
+.revised .result-status{color:var(--muted)}
+.revised .result-status p{margin-block:4px}
+.revised .result-check{font-variant-numeric:tabular-nums;text-wrap:balance}
+.revised .tag{display:inline-block;max-width:100%;line-height:1.55}
+.revised #sintesis .layout p strong{display:inline;margin:0}
+.revised .result-sources{display:grid;gap:0;margin-top:6px}
+.revised .result-permalinks,.milestone,.edition #documentos>div+div{
+  border-top:1px solid var(--line);padding-top:12px
+}
+.revised .download-note .inline{gap:4px 24px}
+.revised .milestone time{display:block;color:var(--muted);margin:6px 0}
+/* Los avisos son hermanos del artículo. La cuadrícula los sitúa sobre
+   su resultado, incluso al apilar las tarjetas y sin JavaScript. */
+@supports (grid-template-rows:subgrid){
+  .citation:has(.result-notice){
+    --results:[notice30] auto [p30] auto [notice31] auto [p31] auto;
+    grid-template-rows:auto var(--results) [sources] auto auto;
+    column-gap:24px
+  }
+  .revised .citation:has(.result-notice){grid-template-rows:var(--results) [sources] auto auto}
+  .citation:has(.result-notice) #sintesis{
+    grid-area:1/1/-1/-1;grid-template-columns:subgrid;grid-template-rows:subgrid;gap:inherit
+  }
+  .citation:has(.result-notice) #sintesis>section{grid-column:1/-1}
+  .citation:has(.result-notice) #sintesis .layout{display:contents}
+  .result-notice{z-index:1}
+  #aviso-P30{grid-area:notice30/1}
+  #aviso-P31{grid-area:notice31/1}
+  .citation:has(.result-notice) #resultado-P30{grid-area:p30/1}
+  .citation:has(.result-notice) #resultado-P31{grid-area:p31/1}
+  .citation:has(.result-notice) #documentos{grid-row:sources}
+  .citation:has(.result-notice) #revisiones{grid-row:-2}
+  .citation:has(.result-notice) #sintesis [id^="resultado-"]{scroll-margin-top:min(12rem,46vh)}
+  /* La 1.1 reúne el cambio actual y los dos antecedentes al entrar por el resultado. */
+  .revised .citation:has(.result-notice) #sintesis [id^="resultado-"]{scroll-margin-top:min(13rem,64vh)}
+  @container (min-width:calc(48rem + 24px)){
+    .citation:has(.result-notice){
+      --results:[notice30 notice31] auto [p30 p31] auto;
+      grid-template-columns:repeat(2,minmax(0,1fr))
+    }
+    #aviso-P31,.citation:has(.result-notice) #resultado-P31{grid-column:2}
+    .edition .citation:has(.result-notice) #sintesis [id^="resultado-"]{scroll-margin-top:9rem}
+  }
+}
+.revised .citation:not(:has(.result-notice)) #resultado-P30{scroll-margin-top:min(14rem,45vh)}
+.revised .edition-index{margin-bottom:4px}
+.revised #tras-publicarse.error~.citation a[href="#tras-P30"],.revised:has(#tras-publicarse.error) a.changed-verdict{
+  color:var(--error);background:var(--danger);padding:6px 12px;border-radius:8px;font-weight:650
+}
+
+/* El borrador mantiene juntas las cifras de cada pregunta y separa el corte histórico. */
+.draft{--block-gap:clamp(16px,1.4vw,22px)}
+.draft h1{margin-bottom:0}
+.draft-question,.draft-card,.draft-history{display:grid;gap:12px}
+.draft-question a,.draft-sources a{
+  display:inline-block;min-height:44px;padding-block:10px
+}
+.draft-question summary{min-height:44px;padding-block:10px}
+.draft-question a,.draft-question summary{width:fit-content;max-width:100%}
+.draft-pending{list-style:none;padding:0}
+.draft-pending li,.draft-sources{
+  display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:0 16px
+}
+.draft-pending li{border-top:1px solid var(--line);padding-block:6px}
+.draft-pending a{flex:1 1 26rem}
+.draft-alert{background:var(--warning);color:var(--warm);padding:12px 16px;border-radius:10px}
+.draft-cards{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),1fr));
+  gap:14px clamp(16px,2vw,24px)
+}
+.draft-card{grid-template-rows:auto auto 1fr auto}
+@supports (grid-template-rows:subgrid){
+  .draft-card{grid-row:span 4;grid-template-rows:subgrid}
+}
+.draft-card h2{font-size:clamp(1.3rem,2vw,1.7rem);line-height:1.22}
+.draft-figures{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;
+  gap:6px 12px;font-variant-numeric:tabular-nums
+}
+.draft-figures dd{
+  margin:0;text-align:end;font-family:var(--mono);font-size:1.125rem;font-weight:700;white-space:nowrap
+}
+/* Reservar en el total el ancho de «/h» para alinear las unidades y los dígitos. */
+#estado-P30 dd:first-of-type{padding-inline-end:2ch}
+.draft-figures dt{font-size:1rem}
+.draft-refs{font-size:.92rem;border-top:1px solid var(--line);padding-top:6px}
+.draft-refs a{max-width:100%}
+.draft-sources{
+  justify-content:start;font-size:.92rem;max-width:none;color:var(--muted);font-variant-numeric:tabular-nums
+}
+.draft-history{background:var(--raised);border-inline-start:4px solid var(--edge);gap:6px}
+.draft-history h2{font-size:1.25rem}
+.draft-history p{max-width:none}
