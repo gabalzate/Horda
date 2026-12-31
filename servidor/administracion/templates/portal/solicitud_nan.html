@@ -5,7 +5,18 @@
 {% elif nan_state == 'expired' %}{% if en %}Request expired. Request a new connection.{% else %}Solicitud caducada. Solicita otra conexión.{% endif %}
 {% elif nan_state == 'stopped' %}{% if en %}Private session stopped.{% else %}Sesión privada detenida.{% endif %}
 {% elif nan_state == 'error' %}{% if en %}Connection failed. Check the private runner, models and rates.{% else %}Falló la conexión. Revisa el ejecutor privado, los modelos y las tarifas.{% endif %}{% endif %}</p>
+{% if missing_caps %}<p role="alert">{% if en %}Before connecting, save a cumulative token limit for:{% else %}Antes de conectar, guarda un máximo acumulado de tokens para:{% endif %} {{ missing_caps|join:", " }}.</p>{% endif %}
+{% if session_error %}<p role="alert">{{ session_error }}</p>{% endif %}
 {% if nan_state != 'checking' and nan_state != 'ready' and nan_state != 'pending' %}
+{% if session_profiles %}<form class="stack" method="post" action="{% url 'request_nan' project.pk %}">{% csrf_token %}
+<h3>{% if en %}New session · Assign tokens per session{% else %}Nueva sesión · Asignar tokens por sesión{% endif %}</h3>
+<p>{% if en %}Edit allocations in the saved plan. For additional models, set the cumulative model limit separately, including Gemma 4.{% else %}Cambia las asignaciones en el plan guardado. Para modelos adicionales, configura también el máximo acumulado por modelo, incluido Gemma 4.{% endif %}</p>
+<input type="hidden" name="session_budget" value="1">
+{% for row in session_profiles %}<label>{{ row.name }} · {{ row.model }} <input type="number" required min="1" name="{{ row.name }}" readonly value="{{ row.tokens }}"></label>{% endfor %}
+<label><input required type="checkbox" name="token_test" value="1">{% if en %}I accept possible charges. Prices and automatic recharge are unverified. Tokens are not a monetary cap.{% else %}Asumo los posibles cargos. Precios y recarga automática sin verificar. Los tokens no son un tope monetario.{% endif %}</label>
+<label><input required type="checkbox" name="consent" value="CONSULTAR">{% if en %}Query my account and model catalog{% else %}Consultar mi cuenta y catálogo de modelos{% endif %}</label>
+<label><input required type="checkbox" name="create" value="1">{% if en %}Create missing selected identities{% else %}Crear las identidades seleccionadas que falten{% endif %}</label>
+<button>{% if en %}Check connections{% else %}Comprobar conexiones{% endif %}</button></form>{% endif %}
 <form class="stack" method="post" action="{% url 'request_nan' project.pk %}">{% csrf_token %}
 {% for profile in real.profiles %}<p>{{ profile.name }} · {{ profile.model }}</p>{% endfor %}
 {% if nan_token_test %}<label><input required type="checkbox" name="token_test" value="1">{% if en %}I accept possible charges. Provider prices are unverified and automatic recharge is unknown. Token limits are not a monetary cap.{% else %}Asumo los posibles cargos. Los precios del proveedor no están verificados y se desconoce si hay recarga automática. Los límites de tokens no son un tope monetario.{% endif %}</label>{% endif %}

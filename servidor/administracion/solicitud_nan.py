@@ -90,6 +90,14 @@ def solicitar(request, project_id):
         if not created:
             if _vigente(row):
                 return HttpResponse("Solicitud en curso. / Request in progress.", status=409)
+            if row.session_budget:
+                # Una parada del ejecutor no termina la sesión. La solicitud
+                # pertenece al titular, incluso si el POST viene de otro proyecto.
+                from servidor.agentes.models import SessionBudget
+                from servidor.agentes.presupuesto_sesion import _ciclo
+                anterior = SessionBudget.objects.filter(project_id=row.project_id, owner_id=row.owner_id).last()
+                if anterior and _ciclo(anterior) in ('activa', 'pausada'):
+                    return HttpResponse('Finaliza la sesión anterior. / End the previous session.', status=409)
             row.project, row.individual, row.models, row.state = project, limits, models, 'pending'
             row.token_test = testing
             row.session_budget = session

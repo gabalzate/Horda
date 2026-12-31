@@ -387,7 +387,36 @@ def _ronda_disponible(project, graph):
     opening = rows.filter(kind="round.start").first()
     return (opening is not None and (opening.data.get("visible_from") or 0) <= graph.cut
             and not graph.nodes["P1"]["decision"]
-            and not rows.filter(kind__in=("round.initial", "round.reveal")).exists())
+            and not rows.filter(kind="round.reveal").exists()
+            and (not rows.filter(kind="round.initial").exists() or _sesion_previa(project, rows, graph)))
+
+
+def _sesion_previa(project, rows, graph):
+    """Solo originales acreditados de sesiones terminadas, nunca una ronda ajena."""
+    from servidor.agentes import planificacion, presupuesto_sesion
+    from servidor.agentes.models import SessionBudget
+    if not planificacion.receipts_match(rows):
+        return False
+    config = _config_row(graph)
+    if not _config_valida(project, config):
+        return False
+    profiles = {uid: config.data['models'][n] for n, uid in config.data['profiles'].items()}
+    for ack in rows.filter(kind='planning.receipt'):
+        attempt = _intentos_raiz(project).filter(request_id=ack.data['request_id'], holder_id=ack.actor_id,
+            state='completado', reconciled_at__isnull=False).defer('response').first()
+        if not attempt or ack.actor_id not in profiles:
+            return False
+        x = attempt.execution_id
+        grant = rows.filter(kind=PERMIT, pk=x, actor_id=project.root.author_id,
+                            data__session_budget=True, data__cost_consent='tokens-v2').first()
+        if (not grant or not _revocado(grant) or grant.sequence != attempt.permission_sequence
+                or not any(uid == ack.actor_id and grant.data['models'][n] == profiles[uid]
+                           for n, uid in grant.data['identities'].items())):
+            return False
+        budget = SessionBudget.objects.filter(project_id=project.pk, execution=x).first()
+        if not budget or presupuesto_sesion._ciclo(budget) not in ('finalizada', 'revocada'):
+            return False
+    return rows.filter(kind='planning.receipt').exists()
 
 
 def _config_valida(project, row):
@@ -769,6 +798,9 @@ def _alcance_disponible(project, graph, user, now, book, limits, allow_children)
     if reason:
         raise NotAuthorized(reason)
     scope = _alcance(project, config, limits, allow_children, binding)
+    if (scope.get('session_budget') is not True and
+            timeline(project.pk, event_id=project.root_id, until=graph.cut).filter(kind='round.initial').exists()):
+        raise NotAuthorized('round_closed')
     if scope.get('session_budget') is True:
         from servidor.agentes import prueba_tokens
         if prueba_tokens.fecha_lista(scope, user, book.now, bloquear=True) is None:
@@ -854,6 +886,12 @@ def _comprobar_continuacion(project, actor, stamp, retry, auto_retry):
             if not rows.filter(kind=REVOKE, sequence__gt=grant.sequence, data__execution_id=grant.pk.hex,
                                occurred_at__lt=stamp).exists():
                 raise NotAuthorized('request_conflict')
+    if timeline(project.pk, event_id=project.root_id).filter(kind='round.initial').exists():
+        if not retry or not auto_retry or not attempts:
+            raise NotAuthorized('request_conflict')
+        if any(a.state != 'completado' or a.reconciled_at is None for a in attempts):
+            raise NotAuthorized('request_conflict')
+        return
     if not requiere_continuacion(project):
         if retry:
             raise NotAuthorized("request_conflict")

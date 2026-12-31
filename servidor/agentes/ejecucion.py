@@ -287,7 +287,10 @@ def convocar_real(project, graph, scope, *, user):
         from .models import FounderAttempt
         if automatic:
             attempts = continuacion_real.historial(project, rows, scope, previous)
-            if not any(not rows.filter(kind='round.initial', actor_id=a.holder_id).exists()
+            relevo = (scope.get('session_budget') is True and scope.get('retry_proposal') is True
+                      and rows.filter(kind='round.initial').exists()
+                      and not FounderAttempt.objects.filter(execution_id=scope['execution_id']).exists())
+            if not relevo and not any(not rows.filter(kind='round.initial', actor_id=a.holder_id).exists()
                        and a.receipt is None for a in attempts):
                 raise PermissionError('Falta un intento anterior medido sin original')
         else:

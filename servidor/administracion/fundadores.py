@@ -875,9 +875,12 @@ def _fund_codes(project, user, rejected, link_code):
 
 def _limits_differ(fund, binding, data):
     """Contraste directo de los topes, las identidades y los modelos con el libro."""
-    return (fund.get("daily_tokens") != data["daily_tokens"] or binding.get("models") != data["models"]
+    session = binding.get('session_budget') is True
+    daily = POR_IDENTIDAD if session else fund.get('daily_tokens')
+    source = binding if session else fund
+    return (daily != data["daily_tokens"] or binding.get("models") != data["models"]
             or any(fund["identities"].get(name) != uid for name, uid in data["profiles"].items())
-            or any(fund["individual"].get(uid) != limit for uid, limit in data["individual"].items()))
+            or any(source["individual"].get(uid) != limit for uid, limit in data["individual"].items()))
 
 
 def _contrast(project, saved, link):
@@ -926,16 +929,44 @@ def _identities_differ(project, user, saved):
         return False
 
 
-def _fund_limits(config, models):
+def _fund_limits(project_id, config, binding, models, now):
     """El fondo contiene las cinco identidades y unos topes positivos para los perfiles que trabajan."""
     daily, individual, identities = (config.get(key) for key in ("daily_tokens", "individual", "identities"))
-    return (activacion_real._identidades_validas(identities) and models.keys() <= identities.keys()
-            and activacion_real._topes_del_fondo(daily, individual, (identities[name] for name in models)))
+    if not activacion_real._identidades_validas(identities) or not models.keys() <= identities.keys():
+        return False
+    selected = {identities[name] for name in models}
+    if binding.get('session_budget') is True:
+        from servidor.agentes import prueba_tokens
+        individual = binding.get('individual')
+        if (type(individual) is not dict or individual.keys() != selected
+                or not activacion_real._topes_del_fondo(POR_IDENTIDAD, individual, selected)
+                or not isinstance(binding.get('solicitud_sesion_id'), str)):
+            return False
+        return prueba_tokens.solicitud_vigente(
+            project_id, models, now, config['period_start'], config['period_end'],
+            state='ready', session_budget=True, requested_at=binding['solicitud_sesion_id'],
+            individual={name: individual[identities[name]] for name in models})
+    return activacion_real._topes_del_fondo(daily, individual, selected)
 
 
 def _modelos_vinculados(binding):
     models = binding.get('models') if isinstance(binding, dict) else None
-    return models if activacion_real.plan_real.par_valido(models, activacion_real._modo_perfiles()) else {}
+    if activacion_real.plan_real.par_valido(models, activacion_real._modo_perfiles()):
+        return models
+    from .solicitud_nan import token_enabled, _vigente
+    from .models import WebLaunchRequest
+    from .preferencias_fundadores import NAMES
+    project_id = binding.get('project_id') if isinstance(binding, dict) else None
+    if (not token_enabled(project_id) or not isinstance(models, dict)
+            or not {'Atlas', 'Nara'} < models.keys() <= set(NAMES)
+            or not all(isinstance(m, str) and m in MODELS for m in models.values())):
+        return {}
+    project = Project.objects.select_related('root').filter(pk=project_id).first()
+    if not project or not project.root.author_id.startswith('admin-'):
+        return {}
+    row = WebLaunchRequest.objects.filter(project=project, owner_id=project.root.author_id[6:], state='ready').first()
+    return models if (row and getattr(row, 'session_budget', False) and row.token_test
+                      and row.models == models and _vigente(row)) else {}
 
 
 def _current_binding(project_id, config, binding, models, now):
@@ -950,7 +981,8 @@ def _current_binding(project_id, config, binding, models, now):
 def _fund_linked(project_id, config, binding, models, now):
     """Una tarifa pendiente no explica que falten créditos, topes, identidades o vínculo."""
     return (activacion_real._saldo_incluido(config.get("included_micros")) and config.get("included_only") is True
-            and _fund_limits(config, models) and _current_binding(project_id, config, binding, models, now))
+            and _current_binding(project_id, config, binding, models, now)
+            and _fund_limits(project_id, config, binding, models, now))
 
 
 def _rates_valid(binding, models):
@@ -1137,7 +1169,7 @@ def _real_presence(project, user, profiles, read_profiles=None, read_link=None):
             expected = _modelos_vinculados(binding) if binding else activacion_real.plan_real.modelos_proyecto(project.pk)
             if models != expected or any(cards[name]["model"] is None for name in online):
                 return "unchecked"
-            status = "done" if online == {"Atlas", "Nara"} else "partial"
+            status = "done" if online == expected.keys() else "partial"
             # Solo antes del alta del fondo basta la acreditación local. Si el vínculo
             # desapareció entre lecturas, no podemos corroborar ni siquiera un perfil.
             if binding is None:
@@ -1312,7 +1344,7 @@ def real_info(project, user, balance=None, read_profiles=None, read_link=None):
     rejected = "" if own and (closed or reason != "round_closed") else reason
     public = _public_code(reason, own, reported=reported)
     # Tanto los topes como el inicio requieren una lectura completa del estado y de las fichas.
-    online = reported and presence == "done" and len(profiles) == 2
+    online = reported and presence == "done" and len(profiles) == len({p['name'] for p in profiles})
     ready = online and state["ready"] and not reason
     # El resumen se lee después del diagnóstico, para que un cambio posterior del fondo prevalezca.
     summary = balance()
@@ -1348,7 +1380,7 @@ def real_info(project, user, balance=None, read_profiles=None, read_link=None):
         contradicted=_contradicted(summary, link), unverified=_unverified(summary, link),
         reason_text=_real_reason(public) if public else "",
         profiles=[dict(item, limit=limits.get(item["name"])) for item in profiles or ()
-                  if item["name"] in REAL_MODELS and item["model"] in MODELS
+                  if item["name"] in expected and item["model"] in MODELS
                   and item["model"] == expected.get(item["name"])],
         presence_checked=presence != "unchecked", online=online,
         guide=guide, permit=dict(permit.data, execution_id=permit.pk.hex) if permit else None)
@@ -1373,7 +1405,14 @@ def _intention_changed(project, user, intention, scope):
     binding = activacion_real._vinculo(fundadores._Book(None), project.pk, config)
     current = activacion_real._alcance(project, config, {field: scope[field] for field in SCOPE_ESTIMATES},
                                        scope["allow_children"], binding)
-    plan = activacion_real.plan_real.plan_proyecto(project, activacion_real._modo_perfiles())
+    from .models import WebLaunchRequest
+    from .solicitud_nan import token_enabled, _vigente
+    row = (WebLaunchRequest.objects.filter(project=project, owner=user, state='ready').first()
+           if token_enabled(project.pk) else None)
+    if row and getattr(row, 'session_budget', False) and _vigente(row):
+        plan = activacion_real.plan_real.plan_sesion(project)
+    else:
+        plan = activacion_real.plan_real.plan_proyecto(project, activacion_real._modo_perfiles())
     activacion_real._fijar_plan(current, plan)
     return activacion_real._digest(intention.data) != activacion_real._digest(current)
 
@@ -1608,11 +1647,15 @@ def _page(request, project, *, error=None, status=200, real_error=None, real_own
     from .arranque_ejecutor import estado
     owner = bool(project and project.root.author_id == require_administrator(user))
     executor = estado(user, project) if owner else 'unavailable'
+    session_context = _session_context(project, user) if owner and token_enabled(project.pk) else {}
     return render(request, "portal/fundadores.html", dict(
+        **session_context,
         executor_state=executor, can_start_executor=executor == 'off',
         nan_token_test=token_enabled(project.pk if project else None),
         auto_retry_available=bool(confirm and confirm.get('token_test') and latest.data.get('question_id') == 'P1'
                                   and project.settings_snapshot.get('trial', {}).get('simulated_agents') is True),
+        resume_originals=bool(confirm and latest.data.get('session_budget') is True and
+                              timeline(project.pk, event_id=project.root_id).filter(kind='round.initial').exists()),
         retry_proposal=bool(confirm and project and activacion_real.requiere_continuacion(project)),
         nan_state=estado_web(user, project),
         connection_requested=bool(selected and selected[0] == project.pk),
@@ -1721,6 +1764,75 @@ def _real_scope(request, extra=(), *, prepare=False):
                 allow_children="real_children" in data)
 
 
+def _session_context(project, user):
+    from .models import WebLaunchRequest
+    from .preferencias_fundadores import NAMES
+    from . import plan_real
+    from .solicitud_nan import _vigente
+    row = WebLaunchRequest.objects.filter(project=project, owner=user).first()
+    session = None
+    if row and getattr(row, 'session_budget', False):
+        from servidor.agentes.presupuesto_sesion import resumen
+        session = resumen(project, user=user)
+    reader = getattr(plan_real, 'plan_sesion', None)
+    try:
+        plan = (reader(project) or {}) if reader else {}
+    except ValueError:
+        plan = {}
+    errors = {
+              'connection_denied': ('Conexión no autorizada. Revisa el permiso anterior y los máximos por modelo.',
+                                    'Connection denied. Check the previous permit and per-model limits.'),
+              'connection_failed': ('No se completó la conexión. Comprueba el ejecutor y la selección guardada.',
+                                    'Connection failed. Check the runner and saved selection.'),
+              'recovery_denied': ('No se pudo reanudar. Comprueba la vigencia del permiso y la identidad de los agentes.',
+                                  'Resume denied. Check permit validity and agent identities.'),
+              'recovery_failed': ('Falló la recuperación. Revisa las reservas pendientes antes de volver a iniciar.',
+                                  'Recovery failed. Check pending reservations before starting again.'),
+              'models': ('Revisa los modelos guardados.', 'Check the saved models.'),
+              'connection': ('Revisa la conexión privada.', 'Check the private connection.')}
+    code = getattr(row, 'error_code', '') if row and row.state == 'error' else ''
+    from servidor.agentes.catalogo import REAL_PROFILES
+    from .limites_modelos import limites_titular
+    topes = limites_titular(user)
+    faltan = sorted({perfil['model'] for perfil in plan.values()} - set(REAL_PROFILES.values()) - set(topes))
+    reinicio = (row.requested_at.isoformat() if session and session['estado'] in ('activa', 'pausada')
+                and row.state == 'stopped' else '')
+    return dict(session_summary=session, session_restart=reinicio, missing_caps=faltan, session_ready=bool(row and row.state == 'ready' and
+                getattr(row, 'session_budget', False) and _vigente(row)),
+                session_error=errors.get(code, ('Comprueba la conexión y el plan.', 'Check the connection and plan.'))[get_language() == 'en'] if code else '',
+                session_profiles=[dict(name=n, model=plan[n]['model'], tokens=str(plan[n]['tokens'])) for n in NAMES if n in plan]
+                if {'Atlas', 'Nara'} <= plan.keys() else [])
+
+
+@never_cache
+@require_POST
+@csrf_protect
+def control_sesion(request, project_id):
+    from django.http import HttpResponse
+    project = _owned(request, project_id)
+    try:
+        data = _real_fields(request, {'ejecucion', 'revision', 'accion'}, {'nombre', 'tokens'})
+        action = data['accion']
+        from .preferencias_fundadores import NAMES
+        name = data.get('nombre')
+        if (request.GET or not data['ejecucion'] or action not in ('pausar', 'reanudar', 'ajustar', 'retirar', 'incorporar', 'finalizar')
+                or (name is not None and name not in NAMES) or (name and action == 'finalizar')
+                or (not name and action not in ('pausar', 'reanudar', 'finalizar'))
+                or ('tokens' in data) != (action == 'ajustar')):
+            raise ValueError
+        revision = _amount(data['revision'])
+        tokens = _amount(data['tokens']) if 'tokens' in data else None
+    except (ValueError, MalformedRequest):
+        return HttpResponse(status=400)
+    from servidor.agentes.presupuesto_sesion import cambiar
+    try:
+        cambiar(project, user=request.user, ejecucion=data['ejecucion'], revision=revision,
+                accion=action, nombre=name, tokens=tokens)
+    except (ValueError, PermissionError, Rejected):
+        return HttpResponse('Refresh the session.' if get_language() == 'en' else 'Actualiza la sesión.', status=409)
+    return redirect(reverse('project_founders', args=[project.pk]) + '#sesion-investigacion')
+
+
 def _real_done(project):
     return redirect(reverse("project_founders", args=[project.pk]) + "#modo-real")
 
@@ -1787,7 +1899,8 @@ def connect_real(request, project_id):
                    for item in activacion_real.presencia(project.pk, user=request.user)}
     except (*REAL_ERRORS, *BOOK_ERRORS):
         present = {}
-    if present.keys() != {"Atlas", "Nara"}:
+    if (not {'Atlas', 'Nara'} <= present.keys()
+            or present.keys() != activacion_real.plan_real.modelos_proyecto(project.pk).keys()):
         # Una lista incompleta puede deberse a un fallo de lectura. _real_alert solo anuncia una
         # desconexión si la lectura que muestra la página también la confirma.
         return _page(request, project, real_error="profiles_offline", real_own=True, status=409)
@@ -1933,7 +2046,17 @@ def start_real(request, project_id):
     project = _owned(request, project_id)
     scope = None
     try:
-        scope = _real_scope(request, {"intention_id", "cost_consent"})
+        fields = {"intention_id", "cost_consent"}
+        by_session = 'session_budget' in request.POST
+        if by_session:
+            from .solicitud_nan import token_enabled
+            if (not token_enabled(project.pk) or request.POST.getlist('session_budget') != ['1']
+                    or request.POST.getlist('cost_consent') != ['tokens-v2']):
+                raise MalformedRequest
+            fields.add('session_budget')
+        scope = _real_scope(request, fields)
+        if by_session:
+            scope['session_budget'] = True
         if request.POST.getlist("cost_consent") not in (["launch-v1"], ["tokens-v1"], ["tokens-v2"]):
             raise MalformedRequest
         scope["cost_consent"] = request.POST["cost_consent"]

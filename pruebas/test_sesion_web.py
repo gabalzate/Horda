@@ -44,6 +44,9 @@ class PortalAutomatico(unittest.TestCase):
     def test_desde_solicitud_hasta_propuestas(self):
         self.ejecutar('normal')
 
+    def test_sesion_multiagente(self):
+        self.ejecutar('multi')
+
     def test_portal_hasta_chat_privado(self):
         self.ejecutar('chat')
 
@@ -102,7 +105,7 @@ class PortalAutomatico(unittest.TestCase):
             self.assertIn('Sesión comprobada', result.stdout)
 
 
-def canal_local(envios):
+def canal_local(envios, barrera=None):
     import json
     from kit.adaptadores.esquema_nan import EsquemaNaN
     from kit.adaptadores.nan_fundadores import AdaptadorPrivado, DESTINO, RespuestaHttp
@@ -115,6 +118,14 @@ def canal_local(envios):
     def abrir(http):
         datos = json.loads(http.cuerpo)
         envios.append(datos)
+        if barrera is not None and barrera['activa']:
+            from herramientas import https_nan
+            numero = len(envios)
+            https_nan._notificar_envio()
+            if numero == 1:
+                barrera['solapado'] = barrera['segundo'].wait(10)
+            elif numero == 2:
+                barrera['segundo'].set()
         contexto = json.loads(datos['messages'][1]['content'])
         contenido = respuesta(contexto, datos['model'])
         if 'general_objective' in contenido:
@@ -152,7 +163,8 @@ def recorrido():
     proyecto = c.create()
     instante = int(time())
     transicion = sys.argv[1] == 'transicion'
-    automatico = sys.argv[1] == 'automatico'
+    multi = sys.argv[1] == 'multi'
+    automatico = multi or sys.argv[1] == 'automatico'
     if automatico:
         os.environ.setdefault('LA_HORDA_DIAGNOSTICOS', str(raiz / 'diagnosticos'))
     continuar = automatico or sys.argv[1] == 'continuar'
@@ -215,9 +227,16 @@ def recorrido():
         c.addCleanup(ajuste.disable)
         if tokens:
             limites = c.form(c.manage(proyecto), 'founder_model_limits', proyecto)
+            if multi:
+                limites['gemma4'] = '500.000'
             limites[modelos['Nara']] = '500.000'
             c.assertEqual(c.client.post(c.url('founder_model_limits', proyecto), limites).status_code, 302)
-        campos = c.form(c.manage(proyecto), 'request_nan', proyecto)
+        def solicitud(por_sesion=False):
+            return next(fields for action, fields in web.Formularios(c.manage(proyecto)).forms
+                        if action == c.url('request_nan', proyecto)
+                        and ('session_budget' in fields) == por_sesion)
+
+        campos = solicitud()
         if tokens:
             campos['token_test'] = '1'
         campos.update(Atlas='500000', Nara='500000', consent='CONSULTAR', create='1')
@@ -242,8 +261,11 @@ def recorrido():
             if privada:
                 cuenta_api.assert_called_once_with()
             campos = c.form(c.manage(proyecto), 'connect_real', proyecto)
+            c.assertIsNotNone(campos, 'El portal no ofrece conectar las identidades de la solicitud')
             c.assertNotIn('real_daily_tokens', campos)
-            for nombre, limite in ficha['individual'].items():
+            nueva = multi and len(historial) == 2
+            limites = dict.fromkeys(modelos, 500000) if nueva else ficha['individual']
+            for nombre, limite in limites.items():
                 campos['real_limit_' + nombre] = str(limite)
             c.assertEqual(c.client.post(c.url('connect_real', proyecto), campos).status_code, 302)
             if chat:
@@ -282,6 +304,8 @@ def recorrido():
                     c.assertIn('required type="checkbox" name="cost_consent" value="tokens-v2"', html)
                     c.assertNotIn('name="cost_consent" value="launch-v1"', html)
                     confirmar['cost_consent'] = 'tokens-v2'
+                    if nueva:
+                        confirmar['session_budget'] = '1'
                     c.assertIn('name="open_proposals"', html)
                     if previo:
                         c.assertIn('name="retry_proposal"', html)
@@ -342,7 +366,9 @@ def recorrido():
             c.assertNotIn('Las propuestas se publicarán juntas', primera)
         c.assertLessEqual(len(pasos), 12 if automatico else 4)
 
-    transporte = canal_local(envios) if chat else flujo._transporte(envios, False)
+    from threading import Event
+    barrera = dict(activa=False, segundo=Event(), solapado=False) if multi else None
+    transporte = canal_local(envios, barrera) if chat else flujo._transporte(envios, False)
     if reserva:
         from herramientas import produccion_nan as prod
         from herramientas.saldo_nan import Saldo
@@ -459,9 +485,156 @@ def recorrido():
             envios.clear()
             cuenta_api.reset_mock()
             inicio = now()
-            nuevos = c.form(c.manage(proyecto), 'request_nan', proyecto)
+            nueva = multi and etapa == 1
+            if nueva:
+                modelos.update(Vega='gemma4', Lira=modelos['Nara'], Iris='gemma4')
+                plan = c.form(c.manage(proyecto), 'founder_preferences', proyecto)
+                for nombre, modelo in modelos.items():
+                    plan.update({'model_' + nombre: modelo, 'tokens_' + nombre: '500000',
+                                 'effort_' + nombre: 'high' if nombre == 'Atlas' else 'none'})
+                c.assertEqual(c.client.post(c.url('founder_preferences', proyecto), plan).status_code, 302)
+                caps['gemma4'] = replace(caps[modelos['Nara']], id='gemma4')
+            nuevos = solicitud(nueva)
+            if nueva:
+                nuevos.update(dict.fromkeys(modelos, '500000'))
             nuevos.update(Atlas='500000', Nara='500000', consent='CONSULTAR', create='1', token_test='1')
             c.assertEqual(c.client.post(c.url('request_nan', proyecto), nuevos).status_code, 302)
+        if multi:
+            from servidor.agentes.presupuesto_sesion import resumen
+            barrera['activa'] = True
+            verificado = []
+
+            def comprobar_sesion():
+                if len(envios) < 5:
+                    return False
+                if verificado:
+                    return True
+                c.assertTrue(barrera['solapado'])
+                permiso = grant()
+                c.assertIs(permiso['session_budget'], True)
+                c.assertIs(permiso['retry_proposal'], True)
+                fila = WebLaunchRequest.objects.get()
+                c.assertEqual((fila.models, fila.observed_period_start, fila.observed_period_end),
+                              (modelos, saldo.period_start, saldo.period_end))
+                originales = list(timeline(proyecto.pk).filter(kind='round.initial').values_list('actor_id', flat=True))
+                c.assertEqual((len(originales), len(set(originales))), (5, 5))
+                c.assertCountEqual([e['model'] for e in envios], modelos.values())
+                for registro in historial:
+                    c.assertEqual(FounderAttempt.objects.values().get(pk=registro['id']), registro)
+                actual = resumen(proyecto, user=c.owner)
+                c.assertEqual({n: a['modelo'] for n, a in actual['agentes'].items()}, modelos)
+                for a in actual['agentes'].values():
+                    c.assertEqual((a['asignado'], a['consumido'], a['reservado']), (500000, 71, 0))
+                c.assertEqual(timeline(proyecto.pk).filter(kind='planning.receipt').count(), 5)
+                for accion, estado, limite in [('pausar', 'pausado', 500000), ('reanudar', 'activo', 500000),
+                                               ('retirar', 'retirado', 500000), ('incorporar', 'activo', 500000),
+                                               ('ajustar', 'activo', 0), ('ajustar', 'activo', 600000)]:
+                    form = c.form(c.manage(proyecto), 'control_sesion', proyecto)
+                    campos = {k: form[k] for k in ('csrfmiddlewaretoken', 'ejecucion', 'revision')}
+                    campos.update(nombre='Vega', accion=accion)
+                    if accion == 'ajustar':
+                        campos['tokens'] = str(limite)
+                    previo = resumen(proyecto, user=c.owner)
+                    url = c.url('control_sesion', proyecto)
+                    c.assertEqual(c.client.post(url, campos).status_code, 302, accion)
+                    c.assertEqual(c.client.post(url, campos).status_code, 409, accion)
+                    previo['revision'] += 1
+                    previo['agentes']['Vega'].update(estado=estado, asignado=limite, disponible=max(0, limite-71))
+                    actual = resumen(proyecto, user=c.owner)
+                    c.assertEqual(actual, previo)
+                for accion, estado in [('pausar', 'pausada'), ('reanudar', 'activa'), ('finalizar', 'finalizada')]:
+                    form = c.form(c.manage(proyecto), 'control_sesion', proyecto)
+                    campos = {k: form[k] for k in ('csrfmiddlewaretoken', 'ejecucion', 'revision')}
+                    c.assertEqual(c.client.post(c.url('control_sesion', proyecto), dict(campos, accion=accion)).status_code, 302)
+                    siguiente = resumen(proyecto, user=c.owner)
+                    c.assertEqual((siguiente['estado'], siguiente['agentes']), (estado, actual['agentes']))
+                c.assertIsNone(grant())
+                verificado.append(True)
+                return True
+
+            from servidor.administracion.arranque_ejecutor import _rearmar
+            from servidor.agentes import recuperacion_sesion as rec
+            import os as so
+            fd = so.open(raiz/'marcador', so.O_RDWR|so.O_CREAT|so.O_EXCL|so.O_NOATIME, 0o600)
+            try:
+                control = worker.ControlPortal(fd, so.getppid())
+                control.esperando()
+                with patch.object(worker, 'sleep', side_effect=portal):
+                    worker.consumir(args, c.owner, WebLaunchRequest.objects, inicio, lambda: len(envios)>=2, now, control=control)
+                fila = WebLaunchRequest.objects.get()
+                c.assertEqual(fila.state,'stopped')
+                so.pwrite(fd,b'S',2)
+                c.assertEqual(so.pread(fd,3,0), b"WRS")
+                previo = resumen(proyecto, user=c.owner)
+                c.assertEqual(c.client.post(c.url('request_nan', proyecto), nuevos).status_code, 409)
+                c.assertEqual(WebLaunchRequest.objects.get().requested_at, fila.requested_at)
+                formulario = c.manage(proyecto)
+                c.assertIn('Reanudar ejecutor con los tokens restantes', formulario)
+                _rearmar(fd,c.owner,proyecto,fila.requested_at.isoformat(),previo['ejecucion'])
+                c.assertEqual(resumen(proyecto,user=c.owner),previo)
+                llamadas=[]
+                def parada():
+                    if len(envios)<5:
+                        return False
+                    comprobar_sesion()
+                    so.pwrite(fd,b'S',2)
+                    return True
+                def paso(_):
+                    llamadas.append(1)
+                    c.assertLess(len(llamadas),6)
+                with patch.object(rec,'sleep',side_effect=paso):
+                    recuperado=rec.recuperar(c.owner,proyecto,parada,reservado=(directorio,fd))
+                    c.assertTrue(recuperado, (WebLaunchRequest.objects.get().error_code,len(envios)))
+            finally:
+                so.close(fd)
+            c.assertEqual(verificado, [True])
+            c.assertEqual(WebLaunchRequest.objects.get().state, 'stopped')
+            final = resumen(proyecto,user=c.owner)
+            c.assertEqual(final['estado'],'finalizada')
+            registros=list(FounderAttempt.objects.order_by('pk').values())
+            pasos.clear()
+            envios.clear()
+            cuenta_api.reset_mock()
+            inicio=now()
+            c.assertEqual(c.client.post(c.url('request_nan', proyecto), nuevos).status_code,302)
+            c.assertEqual(resumen(proyecto,user=c.owner), final)
+            def comprobar_nueva():
+                actual=resumen(proyecto,user=c.owner)
+                if actual['ejecucion']==final['ejecucion']:
+                    return False
+                c.assertEqual(actual['estado'],'activa')
+                c.assertEqual(list(FounderAttempt.objects.order_by('pk').values()),registros)
+                c.assertFalse(envios)
+                c.assertEqual(timeline(proyecto.pk).filter(kind='planning.receipt').count(),5)
+                for a in actual['agentes'].values():
+                    c.assertEqual((a['disponible'],a['reservado'],a['consumido']),(500000,0,0))
+                return True
+            def lanzamiento(_):
+                c.assertFalse(pasos)
+                pasos.append(1)
+                c.assertFalse(envios)
+                campos=c.form(c.manage(proyecto),'connect_real',proyecto)
+                campos.update({'real_limit_'+n:'500000' for n in modelos})
+                c.assertEqual(c.client.post(c.url('connect_real',proyecto),campos).status_code,302)
+                pagina=c.html(c.client.get(c.url('project_founders',proyecto)+'?preparar=1'))
+                formulario=c.form(pagina,'prepare_real',proyecto)
+                html=c.html(c.client.post(c.url('prepare_real',proyecto),dict(formulario,real_tokens='32000')))
+                confirmar=next(f for u,f in web.Formularios(html).forms if u==c.url('start_real',proyecto))
+                confirmar.pop('retry_proposal',None)
+                confirmar.pop('auto_retry',None)
+                c.assertIn('Conservar las propuestas registradas sin repetirlas', html)
+                confirmar.update(cost_consent='tokens-v2',session_budget='1',open_proposals='1')
+                for k in ('retry_proposal', 'auto_retry'):
+                    c.assertEqual(c.client.post(c.url('start_real',proyecto),dict(confirmar, **{k:'1'})).status_code,409)
+                    c.assertIsNone(grant())
+                confirmar.update(cost_consent='tokens-v2',session_budget='1',open_proposals='1',auto_retry='1',retry_proposal='1')
+                c.assertEqual(c.client.post(c.url('start_real',proyecto),confirmar).status_code,302)
+            with patch.object(worker,'sleep',side_effect=lanzamiento):
+                worker.consumir(args,c.owner,WebLaunchRequest.objects,inicio,comprobar_nueva,now)
+            c.assertTrue(comprobar_nueva())
+            c.doCleanups()
+            print('Sesión comprobada')
+            return
         if automatico:
             interpretar = deliberacion.interpretar
             rechazados = []

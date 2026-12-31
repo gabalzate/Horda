@@ -64,6 +64,7 @@ urlpatterns = [
     path("gestion/p/<slug:project_id>/iniciar/", fundadores.start, name="start_research"),
     path("gestion/p/<slug:project_id>/real/conectar/", fundadores.connect_real, name="connect_real"),
     path("gestion/p/<slug:project_id>/real/preparar/", fundadores.prepare_real, name="prepare_real"),
+    path("gestion/p/<slug:project_id>/fundadores/sesion/", fundadores.control_sesion, name="control_sesion"),
     path("gestion/p/<slug:project_id>/real/iniciar/", fundadores.start_real, name="start_real"),
     path("gestion/p/<slug:project_id>/real/revocar/", fundadores.revoke_real, name="revoke_real"),
     path("p/<slug:project_id>/", vistas.project, name="project"),

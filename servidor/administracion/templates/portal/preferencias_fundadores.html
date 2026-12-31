@@ -13,7 +13,7 @@
     {% for row in request.founder_plan %}
       <fieldset><legend>{{ row.name }}</legend>
         {% if row.fixed %}<p>{% if en %}Default model{% else %}Modelo predeterminado{% endif %}: <code>{{ row.fixed }}</code></p>
-        {% else %}<p>{% if en %}Not in the real execution pair{% else %}No forma parte de la pareja de ejecución real{% endif %}</p>{% endif %}
+        {% elif nan_token_test %}<p>{% if en %}Optional session agent{% else %}Agente opcional de sesión{% endif %}</p>{% else %}<p>{% if en %}Not in the real execution pair{% else %}No forma parte de la pareja de ejecución real{% endif %}</p>{% endif %}
         <label>{% if en %}Planned model{% else %}Modelo previsto{% endif %}
           <select{% if row.fixed %} required{% endif %} name="model_{{ row.name }}">
             {% if not row.fixed or not row.model %}<option value=""{% if not row.model %} selected{% endif %}>{% if row.fixed %}{% if en %}Choose a model{% else %}Elige un modelo{% endif %}{% elif en %}Not configured{% else %}Sin configurar{% endif %}</option>{% endif %}

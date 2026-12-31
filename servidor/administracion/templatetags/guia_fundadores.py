@@ -60,6 +60,7 @@ def historial_fundadores(context):
                     kind='planning.receipt', actor_id=row['holder_id'], data__request_id=row['request_id']).exists()
             yield row
 
+    selected = (context.get('session_summary') or {}).get('agentes', ('Atlas', 'Nara'))
     names = {p['agent_id']: p['name'] for p in context.get('profiles') or ()
-             if p.get('agent_id') and p.get('name') in ('Atlas', 'Nara')}
-    return proyectar(intentos(), names, lambda run: resumen(project.pk, run), context.get('en'))
+             if p.get('agent_id') and p.get('name') in selected}
+    return proyectar(intentos(), names, lambda run: resumen(project.pk, run), context.get('en'), selected)

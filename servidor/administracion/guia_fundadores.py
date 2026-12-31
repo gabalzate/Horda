@@ -23,7 +23,7 @@ _RELECTURA = {'sin_contenido': ('Sin contenido para revisar', 'No content to rev
               'rechazado': ('Rechazado en la revisión', 'Rejected on replay')}
 
 
-def proyectar(rows, names, diagnostico, en):
+def proyectar(rows, names, diagnostico, en, selected=('Atlas', 'Nara')):
     recent, latest, total = [], {}, 0
     for row in rows:
         usage = row['usage'] or {}
@@ -50,4 +50,4 @@ def proyectar(rows, names, diagnostico, en):
                            accepted=row.get('accepted', False), start=row['created_at'],
                            end=row['reconciled_at'], tokens=tokens, diagnostic=diagnostic))
     unknown = 'No identified attempt' if en else 'Sin intento identificado'
-    return dict(total=total, recent=recent, latest={name: latest.get(name, unknown) for name in ('Atlas', 'Nara')})
+    return dict(total=total, recent=recent, latest={name: latest.get(name, unknown) for name in selected})

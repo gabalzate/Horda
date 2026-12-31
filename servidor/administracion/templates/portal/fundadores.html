@@ -24,6 +24,8 @@
     <p>{% if en %}<strong>Local simulation</strong> · Real inference is disabled. Real mode needs a separate permission in each project.{% else %}<strong>Ensayo local</strong> · La inferencia real está desactivada. El modo real requiere un permiso aparte en cada proyecto.{% endif %}</p>
   </div>
   {% if owner and project %}{% include 'portal/guia_fundadores.html' %}{% endif %}
+  {% if owner and nan_token_test %}<p>{% if en %}Select agents → Assign tokens per session → Check connections → Start research → Monitor{% else %}Seleccionar agentes → Asignar tokens por sesión → Comprobar conexiones → Iniciar investigación → Supervisar{% endif %}</p>{% endif %}
+  {% if owner and session_summary %}{% include 'portal/sesion_investigacion.html' %}{% endif %}
   {% if owner and request.founder_plan %}{% include "portal/preferencias_fundadores.html" %}{% endif %}
   {% if owner and real.model_requirements %}
     <p class="box" role="status">{% if en %}Before sending a request, set a cumulative token cap for each non-default model and verify its rates and coverage and the capabilities required by the request. Saving this pair does not authorize execution.{% else %}Antes de enviar una petición, fija el máximo acumulado de tokens de cada modelo no predeterminado y comprueba sus tarifas y cobertura y las capacidades que exige la petición. Guardar la pareja no autoriza la ejecución.{% endif %}</p>
@@ -308,6 +310,7 @@
           <form method="post" class="box stack" id="real-confirmar" action="{% url 'start_real' project.pk %}#modo-real">
             {% csrf_token %}
             <h3 id="paso-confirmar">4 · {% if en %}Confirm the real start{% else %}Confirma el inicio real{% endif %}</h3>
+            {% if session_ready %}<label><input required type="checkbox" name="session_budget" value="1">{% if en %}Start a new research session with the confirmed allocations{% else %}Iniciar una nueva sesión de investigación con las asignaciones confirmadas{% endif %}</label>{% endif %}
             <input type="hidden" name="intention_id" value="{{ real_confirm.intention_id }}">
             <input type="hidden" name="event_id" value="{{ real_confirm.event_id }}">
             <input type="hidden" name="target_version" value="{{ real_confirm.target_version }}">
@@ -324,9 +327,11 @@
             {% if real_confirm.token_test %}<p role="alert" id="real-condiciones"><strong>{% if en %}I accept possible charges. Provider prices are unverified and automatic recharge is unknown. Token limits are not a monetary cap.{% else %}Asumo los posibles cargos. Los precios del proveedor no están verificados y se desconoce si hay recarga automática. Los límites de tokens no son un tope monetario.{% endif %}</strong></p>
             {% if project.settings_snapshot.trial.simulated_agents %}
             {% partialdef retry-consent inline %}
-            {% if owner and auto_retry_available %}<label><input type="checkbox" name="auto_retry" value="1">{% if en %}I authorize automatic retries with additional token spending within my limits.{% else %}Autorizo reintentos automáticos con gasto adicional de tokens dentro de mis límites.{% endif %}</label>{% endif %}
+            {% if owner and auto_retry_available %}<label><input type="checkbox" name="auto_retry" value="1"{% if resume_originals %} required{% endif %}>{% if en %}I authorize automatic retries with additional token spending within my limits.{% else %}Autorizo reintentos automáticos con gasto adicional de tokens dentro de mis límites.{% endif %}</label>{% endif %}
             {% endpartialdef %}
-            {% if retry_proposal %}
+            {% if resume_originals %}
+            <label><input required type="checkbox" name="retry_proposal" value="1">{% if en %}Start a new session for P1 with new token allocations. Keep recorded proposals without resending them.{% else %}Autorizo otra sesión de P1 con nuevas asignaciones de tokens. Conservar las propuestas registradas sin repetirlas.{% endif %}</label>
+            {% elif retry_proposal %}
             <label><input required type="checkbox" name="retry_proposal" value="1">{% if en %}The previous attempt used tokens without recording a proposal. I authorize a new task for P1 with additional token use.{% else %}El intento anterior consumió tokens sin registrar una propuesta. Autorizo una nueva tarea para P1 con consumo adicional de tokens.{% endif %}</label>
             {% endif %}
             <label><input type="checkbox" name="open_proposals" value="1">{% if en %}Share each new founder proposal and its subquestions in full from the first valid submission. Others can contribute immediately. This is open discussion, not blind review or a final decision.{% else %}Mostrar cada propuesta de los fundadores y sus subpreguntas completas desde el primer aporte válido. Los demás podrán participar de inmediato. Es un debate abierto, no una revisión a ciegas ni una decisión final.{% endif %}</label>
