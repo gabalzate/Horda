@@ -122,8 +122,17 @@ class Cuenta:
                 raise PermissionError('Turno ya reservado')
         if request['request_id'] != turno['request_id'] or request['model'] != turno['model']:
             raise PermissionError('Petición ajena al turno')
-        capacidades_nan.consultar(models=(request['model'],))[request['model']].exigir(
-            request.get('effort'), request['max_tokens'], turno['estimated_tokens'] - request['max_tokens'])
+        capacidad = capacidades_nan.consultar(models=(request['model'],))[request['model']]
+        salida = request['max_tokens']
+        try:
+            capacidad.exigir(request.get('effort'), salida, turno['estimated_tokens'] - salida)
+        except PermissionError as error:
+            if error.args == ('Límites de chat no acreditados',):
+                from servidor.agentes import diagnostico_real
+                clave = diagnostico_real.clave_contexto(turno, request.get('effort'), salida)
+                diagnostico_real.registrar(turno['project_id'], clave, 'contexto', turno['phase'],
+                                           None, None, None, 0)
+            raise
         saldo = saldo_nan.consultar()
         comprobar_saldo(saldo, self.limite, int(time()))
         if self.periodo != (saldo.period_start, saldo.period_end):

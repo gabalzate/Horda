@@ -207,9 +207,25 @@ def _ronda(graph, node, scope, pair, *, reservado=None, hermano=None, retorno=No
         pendientes = continuacion_real.pendientes(pair, originals, disponibles, last.holder_id if last else None)
         if retorno is not None and retorno.primero.turn is reservado:
             pendientes = [p for p in pendientes if p[0] == reservado['agent_id']]
+        def financiable(turn, context):
+            if politica is None or politica['modo'] != 'automatico':
+                return True
+            if reservado and turn['run_id'] == reservado['run_id']:
+                return True  # exigir ya acreditó este compromiso, no descontarlo dos veces.
+            from .dimensionamiento import limites
+            prevision, margen = limites(_para_peticion(scope, turn), context, politica)
+            aptos = presupuesto_sesion.habilitados(graph.project_id, scope['execution_id'], minimo=prevision + margen)
+            if aptos is None:
+                raise PermissionError('Falta la sesión vigente.')
+            return any(scope['identities'][n] == turn['agent_id'] for n in aptos)
+
         if pendientes and not revealed:
-            turn = _turno(scope, pendientes[0], "proponer", cut)
-            return _Paso(scope, pair, turn, motor.contexto_real(version, cut=cut, **opts))
+            context = motor.contexto_real(version, cut=cut, **opts)
+            for profile in pendientes:
+                turn = _turno(scope, profile, 'proponer', cut)
+                if financiable(turn, context):
+                    return _Paso(scope, pair, turn, context)
+            return _estado('waiting', 'Sin participantes habilitados.')
         if hermano is not None:
             return _estado('waiting', 'Sin segundo original independiente.')
     if len(originals) < 2:
@@ -240,18 +256,29 @@ def _ronda(graph, node, scope, pair, *, reservado=None, hermano=None, retorno=No
             return _estado("waiting", "Falta un crítico disponible.")
     critic = _turno(scope, critic_profile, "criticar", cut)
     if not debate["comments"]:
-        context = motor.contexto_real(version, debate=debate, cut=cut, critic=critic["agent_id"], **opts)
-        return _Paso(scope, pair, critic, context)
+        while critic_profile:
+            context = motor.contexto_real(version, debate=debate, cut=cut, critic=critic['agent_id'], **opts)
+            if not multi or financiable(critic, context):
+                return _Paso(scope, pair, critic, context)
+            disponibles.remove(critic['agent_id'])
+            critic_profile = continuacion_real.critico(pair, originals, disponibles, [])
+            if critic_profile:
+                critic = _turno(scope, critic_profile, 'criticar', cut)
+        return _estado('waiting', 'Sin participantes habilitados.')
     comment = debate["comments"][0]
     if (len(debate["comments"]) != 1 or comment["actor"] != critic["agent_id"]
             or comment["target"] not in {seq for actor, seq in originals if actor != critic["agent_id"]}):
         raise PermissionError("La crítica no corresponde al otro original.")
     _acuse(rows, critic, comment["sequence"])
-    decider = next((p for p in pair if p[0] in disponibles and p[0] in autores and p != critic_profile), None) if multi else pair[0]
-    if not decider:
+    deciders = [p for p in pair if p[0] in disponibles and p[0] in autores and p != critic_profile] if multi else pair[:1]
+    if not deciders:
         return _estado("waiting", "Falta un autor independiente disponible.")
     context = motor.contexto_real(version, debate=debate, cut=cut, **opts)
-    return _Paso(scope, pair, _turno(scope, decider, "decidir", cut), context)
+    for profile in deciders:
+        turn = _turno(scope, profile, 'decidir', cut)
+        if not multi or financiable(turn, context):
+            return _Paso(scope, pair, turn, context)
+    return _estado('waiting', 'Sin participantes habilitados.')
 
 
 def _publicar(graph, branches, leaves, user, *, pending=None):
@@ -446,7 +473,12 @@ def diagnostico(project, user):
             if sesion and sesion['estado'] != 'activa':
                 info.update(estado='pausada' if sesion['estado'] == 'pausada' else 'finalizada', motivo='')
                 return info
-            step = _elegir(p, graph, user)
+            try:
+                step = _elegir(p, graph, user)
+            except PermissionError as error:
+                if error.args == ('Falta la convocatoria del intento.',):
+                    return info
+                raise
             if isinstance(step, dict):
                 reason = {'Falta conciliar un intento de esta ronda.': 'pendiente',
                           'Falta el permiso real vigente.': 'permiso',
@@ -462,6 +494,9 @@ def diagnostico(project, user):
                         estado='investigando' if turn['phase'] == 'proponer' else 'deliberando')
             if output <= 0:
                 info.update(estado='bloqueada', motivo='entrada')
+            elif diagnostico_real.resumen(p.pk, diagnostico_real.clave_contexto(
+                    turn, turn.get('effort'), output)).get('stage') == 'contexto':
+                info.update(estado='bloqueada', motivo='contexto')
             elif sesion and sesion['ejecucion'] == turn['execution_id'] and (
                     sesion['agentes'][name]['disponible'] < turn['estimated_tokens'] + turn['margin']):
                 info.update(estado='bloqueada', motivo='saldo')

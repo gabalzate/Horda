@@ -12,7 +12,7 @@ from time import time
 _CODIGOS = {'transporte': 'sin_respuesta', 'reserva': 'fuera_de_reserva',
             'interpretacion': 'aporte_invalido', 'relectura': 'turno_no_vigente',
             'deposito': 'deposito_rechazado', 'acuse': 'acuse_invalido',
-            'vigencia': 'permiso_vencido'}
+            'vigencia': 'permiso_vencido', 'contexto': 'contexto'}
 _ADAPTADOR = frozenset({'texto_invalido', 'json_invalido', 'truncada', 'incompleta'})
 _TTL = 86400
 _DIR = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
@@ -47,6 +47,12 @@ def _directorio(crear=False):
 def _nombre(project_id, run_id):
     key = json.dumps([str(project_id), str(run_id)]).encode()
     return 'diag-' + sha256(key).hexdigest() + '.json'
+
+
+def clave_contexto(turno, effort, salida):
+    """El identificador del intento no cambia al redimensionar su reserva."""
+    return ['contexto', turno['request_id'], turno.get('cut'), turno['model'], effort,
+            turno['estimated_tokens'], turno['margin'], salida]
 
 
 def _privado(info):
