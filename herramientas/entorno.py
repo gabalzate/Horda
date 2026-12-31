@@ -60,6 +60,52 @@ def _web():
     return web
 
 
+_NAN = ('LA_HORDA_NAN_PROJECT', 'LA_HORDA_NAN_TOKEN_TEST', 'LA_HORDA_NAN_DIRECTORIO')
+_PRIVADAS = (*_NAN, 'LA_HORDA_DIAGNOSTICOS', 'LA_HORDA_SIN_RED', 'LA_HORDA_SOLO_FICTICIOS')
+
+
+def _recuperador(home):
+    if (not all(os.environ.get(k) for k in _NAN) or os.environ[_NAN[1]] != '1'
+            or (home / 'detener').exists()):
+        return None
+    env = {k: os.environ[k] for k in (*_PRIVADAS, 'HOME', 'PATH', 'DJANGO_SETTINGS_MODULE') if k in os.environ}
+    return subprocess.Popen([sys.executable, '-B', '-s', '-m', 'herramientas.entorno',
+                             '--recuperar', str(os.getpid())], cwd=ROOT, env=env,
+                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+def _reanudar(padre):
+    import ctypes
+    import django
+    # Linux: no dejar un consumidor huérfano, ni durante una llamada bloqueante.
+    if ctypes.CDLL(None).prctl(1, signal.SIGKILL, 0, 0, 0) or os.getppid() != padre:
+        return
+    django.setup()
+    from servidor.administracion.models import WebLaunchRequest
+    from servidor.agentes.recuperacion_sesion import recuperar
+    home = Cluster().home
+    filas = WebLaunchRequest.objects.select_related('owner', 'project').filter(
+        project_id=os.environ[_NAN[0]], state='ready', session_budget=True, token_test=True)
+    candidatos = list(filas[:2])
+    if len(candidatos) == 1:
+        r = candidatos[0]
+        anterior = home / 'ultima-parada'
+        if anterior.exists() and anterior.stat().st_mtime_ns >= round(r.requested_at.timestamp()*1_000_000)*1000:
+            return
+        recuperar(r.owner, r.project, lambda: (home / 'detener').exists() or os.getppid() != padre,
+                  solicitud=r)
+
+
+def _cerrar_recuperador(proc):
+    proc.terminate()
+    try:
+        proc.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
+
+
 def _servir(cluster, fd):
     from django.core.management import call_command
 
@@ -92,6 +138,9 @@ def _servir(cluster, fd):
         if parar.exists():
             raise RuntimeError("Arranque interrumpido antes de publicar el puerto")
         recursos.callback(listo.unlink, missing_ok=True)
+        recuperador = _recuperador(home)
+        if recuperador is not None:
+            recursos.callback(_cerrar_recuperador, recuperador)
         temporal.replace(listo)
         while not parar.exists():
             if tareas.poll() is not None:
@@ -173,8 +222,10 @@ def gestionar(iniciar):
             print(f"La Horda · http://127.0.0.1:{puerto}/")
             print(f"Diagnóstico técnico · http://127.0.0.1:{puerto}/comprobar/")
         else:
+            # Solo la orden voluntaria inhibe la recuperación posterior.
+            (home / 'ultima-parada').touch()
+            (home / "detener").touch()
             if not libre:
-                (home / "detener").touch()
                 _esperar(lambda: _libre(fd), 50)
                 if (home / "instancia").exists():
                     cluster.stop(managed=True)
@@ -185,4 +236,6 @@ def gestionar(iniciar):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == '--recuperar':
+        sys.exit(_reanudar(int(sys.argv[2])))
     sys.exit(_supervisar())

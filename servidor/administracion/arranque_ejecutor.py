@@ -38,7 +38,7 @@ def _directorio(user, project, *, crear=False):
             raise PermissionDenied
         # conexion_real reserva el directorio mismo durante la conexión.
         # Este cerrojo distinto cubre también la espera previa de la solicitud.
-        flags = os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK
+        flags = os.O_NOATIME | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK
         try:
             lock = os.open('.arranque-portal.lock', flags | (os.O_CREAT if crear else 0),
                            0o600, dir_fd=fd)
@@ -84,9 +84,9 @@ def estado(user, project):
         return 'unavailable'
 
 
-def _sin_argumentos(request):
+def _sin_argumentos(request, campos=()):
     try:
-        fundadores._real_fields(request, set())
+        fundadores._real_fields(request, set(campos))
         if (request.GET or len(request.POST.getlist('csrfmiddlewaretoken')) > 1 or
                 request.content_type not in ('multipart/form-data', 'application/x-www-form-urlencoded')):
             raise ValueError
@@ -95,27 +95,79 @@ def _sin_argumentos(request):
     return True
 
 
+def _rearmar(fd, user, project, fecha, identificador):
+    from django.db import transaction
+    from time import time
+    from servidor.agentes import conexion_real, presupuesto_sesion, prueba_tokens
+    from servidor.agentes.recuperacion_sesion import comprobar_parada, ejecucion
+
+    with transaction.atomic():
+        saldo = presupuesto_sesion.resumen(project, user=user)
+        if not saldo or saldo['ejecucion'] != identificador or saldo['estado'] not in ('activa', 'pausada'):
+            raise PermissionError
+        filas = solicitud_nan.WebLaunchRequest.objects.select_for_update().filter(
+            owner=user, project=project, token_test=True, session_budget=True, state='stopped')
+        r = filas.first()
+        comprobar_parada(fd, r, fecha)
+        # La comprobación existente exige ready. El cambio no se publica
+        # hasta validar todo; una excepción revierte la transacción.
+        if filas.filter(requested_at=r.requested_at).update(state='ready') != 1:
+            raise PermissionError
+        servicios = conexion_real._servicios(project.pk, user, solicitud=r)
+        grant = servicios.permiso(servicios.titular())
+        ahora = time()
+        if (ejecucion(r, grant, ahora) != identificador or not prueba_tokens.permiso_explicito(grant, user, ahora)
+                or not prueba_tokens.modelos_validos(r.models) or servicios.modelos() != r.models):
+            raise PermissionError
+        os.ftruncate(fd, 2)
+
+
 @never_cache
 @require_POST
 @csrf_protect
 def iniciar(request, project_id):
     project = fundadores._owned(request, project_id)
-    if not _sin_argumentos(request):
+    reanudar = request.POST.get('accion') == 'reanudar'
+    campos = ('accion', 'requested_at', 'execution_id') if reanudar else ()
+    if not _sin_argumentos(request, campos):
         return HttpResponseBadRequest()
     try:
-        with _directorio(request.user, project, crear=True) as (path, fd):
-            if not _reservar(fd):
+        with _directorio(request.user, project, crear=not reanudar) as (path, fd):
+            if fd is None or not _reservar(fd):
                 return HttpResponse(status=409)
-            os.ftruncate(fd, 0)
-            proc = subprocess.Popen([
+            extra = []
+            if reanudar:
+                fecha, identificador = request.POST['requested_at'], request.POST['execution_id']
+                try:
+                    _rearmar(fd, request.user, project, fecha, identificador)
+                except PermissionError:
+                    return HttpResponse(status=409)
+                extra = ['--reanudar', fecha, identificador]
+            else:
+                if os.fstat(fd).st_size >= 2 and solicitud_nan.WebLaunchRequest.objects.filter(
+                        owner=request.user, project=project, session_budget=True, state__in=('ready', 'stopped')).exists():
+                    from servidor.agentes.presupuesto_sesion import resumen
+                    saldo = resumen(project, user=request.user)
+                    if saldo and saldo['estado'] in ('activa', 'pausada'):
+                        return HttpResponse(status=409)
+                os.ftruncate(fd, 0)
+            argv = [
                 sys.executable, '-B', '-s', '-c',
                 'from servidor.agentes.sesion_portal_nan import portal; raise SystemExit(portal())',
                 str(fd), str(os.getpid()),
                 '--proyecto', project.pk, '--titular', request.user.get_username(),
-                '--directorio', str(path), '--prueba-tokens'], cwd=RAIZ, pass_fds=(fd,),
-                env={k: os.environ[k] for k in ENTORNO if k in os.environ},
-                start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL)
+                '--directorio', str(path), '--prueba-tokens', *extra]
+            try:
+                proc = subprocess.Popen(argv, cwd=RAIZ, pass_fds=(fd,),
+                    env={k: os.environ[k] for k in ENTORNO if k in os.environ},
+                    start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL)
+            except OSError:
+                if reanudar:
+                    os.pwrite(fd, b'S', 2)
+                    solicitud_nan.WebLaunchRequest.objects.filter(owner=request.user, project=project,
+                        requested_at=fecha, state='ready').update(state='stopped')
+                raise
             Thread(target=proc.wait, daemon=True).start()
     except (OSError, RuntimeError):
         return HttpResponse(status=503)

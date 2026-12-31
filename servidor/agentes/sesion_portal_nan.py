@@ -214,7 +214,7 @@ def consumir(args, user, filas, inicio, parar, ahora, control=None):
             propia.filter(state=estado).update(state='stopped')
 
 
-def main(argv=None, *, control=None):
+def main(argv=None, *, control=None, reanudar=None):
     p = conexion._Argumentos(allow_abbrev=False, description=__doc__)
     for nombre in ('proyecto', 'titular', 'directorio'):
         p.add_argument('--'+nombre, required=True, type=Path if nombre in ('directorio', 'tarifas') else str)
@@ -234,6 +234,14 @@ def main(argv=None, *, control=None):
         from .piloto_fundadores import _stopping
         user = get_user_model().objects.get(username=args.titular, is_active=True, is_superuser=True)
         with _stopping() as parar:
+            if reanudar:
+                from servidor.administracion.models import Project
+                from .recuperacion_sesion import recuperar
+                if not control or not args.prueba_tokens:
+                    return 1
+                project = Project.objects.get(pk=args.proyecto)
+                return 0 if recuperar(user, project, lambda: parar() or control.parar(),
+                                      reservado=(args.directorio, control.fd), esperado=reanudar) else 1
             if control is None:
                 consumir(args, user, WebLaunchRequest.objects, inicio, parar, now)
             else:
@@ -266,7 +274,12 @@ def portal():
         signal.raise_signal(signal.SIGTERM)
 
     Thread(target=vigilar, daemon=True).start()
-    return main(sys.argv[3:], control=ControlPortal(fd, padre))
+    argv = sys.argv[3:]
+    reanudar = None
+    if argv[-3:-2] == ['--reanudar']:
+        reanudar = tuple(argv[-2:])
+        argv = argv[:-3]
+    return main(argv, control=ControlPortal(fd, padre), reanudar=reanudar)
 
 
 if __name__ == '__main__':
