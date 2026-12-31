@@ -32,6 +32,15 @@ class ConnectionRequest(models.Model):
     requested_at = models.DateTimeField(auto_now=True)
 
 
+class WebLaunchRequest(models.Model):
+    owner = models.OneToOneField(settings.AUTH_USER_MODEL, primary_key=True, on_delete=models.CASCADE, related_name='+')
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name='+')
+    requested_at = models.DateTimeField(auto_now=True)
+    individual = models.JSONField()
+    state = models.CharField(max_length=16, default='pending')
+    models = models.JSONField()
+
+
 class ResearchTopic(models.Model):
     """Categoría del directorio público. El código de filtro es independiente del idioma."""
 

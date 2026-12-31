@@ -1,0 +1,75 @@
+"""Buzón de consulta del titular; no concede permisos ni ejecuta llamadas."""
+import re
+from datetime import timedelta
+
+from django.conf import settings
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
+from django.http import HttpResponse, HttpResponseBadRequest
+from django.shortcuts import redirect
+from django.urls import reverse
+from django.utils import timezone
+from django.views.decorators.cache import never_cache
+from django.views.decorators.csrf import csrf_protect
+from django.views.decorators.http import require_POST
+
+from . import fundadores, plan_real
+from .models import WebLaunchRequest
+
+
+def enabled(project):
+    return project and getattr(settings, 'LA_HORDA_NAN_PROJECT', None) == project.pk
+
+
+def _vigente(row):
+    # La solicitud se reclama en cinco minutos. El acreditado caduca en una hora.
+    duration = timedelta(hours=1) if row.state == 'ready' else timedelta(minutes=5)
+    return row.state in ('pending', 'checking', 'ready') and timezone.now() < row.requested_at + duration
+
+
+def estado_web(user, project):
+    if not enabled(project) or project.root.author_id != fundadores.require_administrator(user):
+        return None
+    row = WebLaunchRequest.objects.filter(owner=user, project=project).first()
+    if not row:
+        return 'new'
+    if row.state in ('pending', 'checking', 'ready') and not _vigente(row):
+        return 'expired'
+    return row.state if row.state in ('pending','checking','ready','stopped') else 'error'
+
+
+@never_cache
+@require_POST
+@csrf_protect
+def solicitar(request, project_id):
+    project = fundadores._owned(request, project_id)
+    if not enabled(project):
+        raise PermissionDenied
+    data = request.POST
+    names = ('Atlas', 'Nara')
+    try:
+        fundadores._real_fields(request, {*names, 'consent', 'create'})
+        if (request.GET or len(data.getlist('csrfmiddlewaretoken')) > 1
+                or data['consent'] != 'CONSULTAR' or data['create'] != '1'
+                or not all(re.fullmatch(r'[1-9][0-9]{0,18}', data[n]) for n in names)):
+            raise ValueError
+        limits = {n: int(data[n]) for n in names}
+        if max(limits.values()) >= 2**63:
+            raise ValueError
+    except ValueError:
+        return HttpResponseBadRequest()
+    try:
+        models = plan_real.modelos_proyecto(project.pk)
+    except ValueError:
+        models = {}
+    if set(models) != set(names):
+        return HttpResponse("Revisa los modelos de Atlas y Nara. / Check the Atlas and Nara models.", status=409)
+    with transaction.atomic():
+        row, created = WebLaunchRequest.objects.select_for_update().get_or_create(
+            owner=request.user, defaults=dict(project=project, individual=limits, models=models))
+        if not created:
+            if _vigente(row):
+                return HttpResponse("Solicitud en curso. / Request in progress.", status=409)
+            row.project, row.individual, row.models, row.state = project, limits, models, 'pending'
+            row.save()
+    return redirect(reverse('project_founders', args=[project.pk]) + '#consulta-nan')

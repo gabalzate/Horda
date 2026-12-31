@@ -1602,8 +1602,10 @@ def _page(request, project, *, error=None, status=200, real_error=None, real_own
     if project and grant is None and not (unread or real_error or confirm):
         error, status = "version", 409
     from .solicitud_conexion import solicitud_vigente
+    from .solicitud_nan import estado_web
     selected = solicitud_vigente(user) if project and project.root.author_id == require_administrator(user) else None
     return render(request, "portal/fundadores.html", dict(
+        nan_state=estado_web(user, project),
         connection_requested=bool(selected and selected[0] == project.pk),
         launch_checked=request.method == "GET" and request.GET.get("preparar") == "1",
         en=get_language() == "en", project=project, grant=grant, balance=balance, profiles=profiles,

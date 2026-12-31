@@ -44,6 +44,7 @@
   <script>{% include "portal/tokens_fundadores.js" %}</script>
 </section>
 {% if request.founder_model_limits %}{% include "portal/limites_modelos.html" %}{% endif %}
+{% if nan_state %}{% include "portal/solicitud_nan.html" %}{% else %}
 <section class="box stack" id="sesion-privada">
   {% if connection_requested %}<p role="status" data-estado="solicitud-vigente">{% if en %}Connection requested for this project. This does not confirm a connection.{% else %}Conexión solicitada para este proyecto. Esto no confirma una conexión.{% endif %}</p>{% endif %}
   <h2>{% if en %}Private session{% else %}Sesión privada{% endif %}</h2>
@@ -53,3 +54,4 @@
     <button class="button">{% if en %}Request connection{% else %}Solicitar conexión{% endif %}</button>
   </form>
 </section>
+{% endif %}

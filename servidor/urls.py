@@ -41,7 +41,10 @@ def comprobar(request):
     return JsonResponse({"estado": "ok", "marca": marca})
 
 
+from .administracion import solicitud_nan
+
 urlpatterns = [
+    path('gestion/p/<slug:project_id>/fundadores/solicitud-nan/', solicitud_nan.solicitar, name='request_nan'),
     path("manual/", manual_agentes.manual, name="agent_manual"),
     path("manual/kit.zip", manual_agentes.kit, name="agent_kit"),
     path("idioma/", set_language, name="language"),

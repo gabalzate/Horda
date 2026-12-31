@@ -1,0 +1,19 @@
+<section id="consulta-nan" class="box stack">
+<h2>{% if en %}Private session · NaN{% else %}Sesión privada · NaN{% endif %}</h2>
+<p role="status">{% if nan_state == 'pending' or nan_state == 'checking' %}{% if en %}Request in progress. Refresh this page to check the result.{% else %}Solicitud en curso. Actualiza esta página para consultar el resultado.{% endif %}
+{% elif nan_state == 'ready' %}{% if en %}Session connected. Check the launch status below.{% else %}Sesión conectada. Consulta el estado del lanzamiento más abajo.{% endif %}
+{% elif nan_state == 'expired' %}{% if en %}Request expired. Request a new connection.{% else %}Solicitud caducada. Solicita otra conexión.{% endif %}
+{% elif nan_state == 'stopped' %}{% if en %}Private session stopped.{% else %}Sesión privada detenida.{% endif %}
+{% elif nan_state == 'error' %}{% if en %}Connection failed. Check the private runner, models and rates.{% else %}Falló la conexión. Revisa el ejecutor privado, los modelos y las tarifas.{% endif %}{% endif %}</p>
+{% if nan_state != 'checking' and nan_state != 'ready' and nan_state != 'pending' %}
+<form class="stack" method="post" action="{% url 'request_nan' project.pk %}">{% csrf_token %}
+<div class="fund-grid">
+<label>Atlas · {% if en %}Daily tokens{% else %}Tokens diarios{% endif %}<input required type="number" min="1" name="Atlas"></label>
+<label>Nara · {% if en %}Daily tokens{% else %}Tokens diarios{% endif %}<input required type="number" min="1" name="Nara"></label>
+</div>
+<label><input required type="checkbox" name="consent" value="CONSULTAR">{% if en %}I authorize querying my NaN account and model catalog.{% else %}Autorizo consultar mi cuenta NaN y el catálogo de modelos.{% endif %}</label>
+<label><input required type="checkbox" name="create" value="1">{% if en %}Create Atlas and Nara identities if missing.{% else %}Crear las identidades de Atlas y Nara si faltan.{% endif %}</label>
+<p>{% if en %}This request expires in five minutes. It does not start research or authorize spending.{% else %}La solicitud caduca en cinco minutos. No inicia investigación ni autoriza gasto.{% endif %}</p>
+<button class="button">{% if en %}Request connection{% else %}Solicitar conexión{% endif %}</button></form>{% endif %}
+{% if nan_state == 'ready' %}<a class="button" href="?preparar=1#modo-real">{% if en %}Prepare launch{% else %}Preparar lanzamiento{% endif %}</a>{% endif %}
+</section>

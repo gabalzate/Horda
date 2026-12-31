@@ -1,0 +1,133 @@
+"""Consumidor privado de una aprobación web nueva. No concede permisos de gasto."""
+from datetime import timedelta
+import json
+import os
+from pathlib import Path
+import stat
+from time import sleep, time
+
+from . import conexion_real as conexion
+from .precios_nan import PRECIOS, VERSION
+
+
+def leer(path):
+    def unicos(pares):
+        if len(dict(pares)) != len(pares):
+            raise ValueError
+        return dict(pares)
+
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, 'rb') as f:
+        s = os.fstat(fd)
+        if (not stat.S_ISREG(s.st_mode) or stat.S_IMODE(s.st_mode) != 0o600
+                or s.st_uid != os.geteuid() or not 0 <= time()-s.st_mtime <= 3600):
+            raise PermissionError
+        raw = f.read(16385)
+        if len(raw) > 16384 or os.fstat(fd).st_ctime_ns != s.st_ctime_ns:
+            raise ValueError
+        data = json.loads(raw, object_pairs_hook=unicos)
+    if (type(data) is not dict or data.keys() != {'included_only', 'period_start', 'period_end',
+            'included_micros', 'versions', 'panel'} or data['included_only'] is not True):
+        raise ValueError
+    return data
+
+
+def consumir(args, user, filas, inicio, parar, ahora):
+    from herramientas.produccion_nan import preparar
+    servicios = conexion._servicios(args.proyecto, user)
+    titular = servicios.titular
+    base = filas.filter(owner=user, project_id=args.proyecto, requested_at__gt=inicio)
+    while not parar():
+        titular()
+        instante = ahora()
+        pendientes = base.filter(state='pending', requested_at__lte=instante,
+                                 requested_at__gt=instante-timedelta(minutes=5))
+        r = pendientes.first()
+        if r is not None:
+            propia = base.filter(requested_at=r.requested_at, models=r.models, individual=r.individual)
+            if propia.filter(state='pending').update(state='checking') == 1:
+                break
+        sleep(0.5)
+    else:
+        return
+
+    estado = 'checking'
+
+    def vigente():
+        raiz = titular()
+        # La ventana de solicitud limita el alta, no los turnos ya aprobados.
+        ventana = timedelta(hours=1) if estado == 'ready' else timedelta(minutes=5)
+        if (not user.is_active or not user.is_superuser or not propia.filter(state=estado).exists()
+                or not r.requested_at <= ahora() < r.requested_at + ventana
+                or servicios.modelos() != r.models):
+            raise PermissionError
+        return raiz
+
+    try:
+        raiz = vigente()
+        # Conectar nunca debe reanudar un lanzamiento previo del proyecto.
+        if servicios.permiso(raiz) is not None:
+            raise PermissionError
+        servicios.titular = vigente
+        datos = leer(args.tarifas)
+        panel = datos.pop('panel')
+        if (type(r.models) is not dict or set(r.models) != {'Atlas', 'Nara'}
+                or set(r.models.values()) != PRECIOS.keys() or datos['versions'] != dict.fromkeys(PRECIOS, VERSION)
+                or type(datos['included_micros']) is not int or not 0 < datos['included_micros'] <= 140_000_000
+                or type(panel) is not dict or panel.keys() != PRECIOS.keys()
+                or any(type(v) is not list or len(v) != 3 for v in panel.values())):
+            raise ValueError
+        ficha = conexion._ficha(dict(datos, individual=r.individual), r.models)
+        from herramientas import capacidades_nan
+        capacidades_nan.consultar(models=tuple(ficha['versions']))
+        vigente()
+        cuenta = preparar(user, ficha, {m: tuple(v) for m, v in panel.items()})
+        vistos = conexion._perfiles_locales(conexion._directorio(args.directorio))
+        nuevas = not (conexion._huellas_previas(user) or vistos.keys() >= conexion.perfiles().keys()
+                      or conexion._pareja_anterior(conexion._anotaciones_actuales(), user))
+        vigente()
+        with conexion._conectado(args.directorio, user=user, servicios=servicios, transporte=cuenta,
+                                 fondo=ficha, confirmacion=dict(vistos=vistos, nuevas=nuevas)) as trabajador:
+            vigente()
+            if servicios.permiso(raiz) is not None or propia.filter(state=estado).update(state='ready') != 1:
+                raise PermissionError
+            estado = 'ready'
+            while not parar():
+                vigente()
+                resultado = trabajador.paso()
+                if not parar():
+                    sleep(0.5 if resultado['state'] in conexion.AVANCES else 4)
+    except PermissionError:
+        propia.filter(state=estado).update(state='stopped' if estado == 'ready' else 'error')
+        raise
+    except Exception:
+        propia.filter(state=estado).update(state='error')
+        raise
+    else:
+        propia.filter(state=estado).update(state='stopped')
+
+
+def main(argv=None):
+    p = conexion._Argumentos(allow_abbrev=False, description=__doc__)
+    for nombre in ('proyecto', 'titular', 'directorio', 'tarifas'):
+        p.add_argument('--'+nombre, required=True, type=Path if nombre in ('directorio', 'tarifas') else str)
+    args = p.parse_args(argv)
+    try:
+        from django.utils.timezone import now
+        os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'servidor.ensayo')
+        inicio = now()
+        import django
+        django.setup()
+        from django.contrib.auth import get_user_model
+        from servidor.administracion.solicitud_nan import WebLaunchRequest
+        from .piloto_fundadores import _stopping
+        user = get_user_model().objects.get(username=args.titular, is_active=True, is_superuser=True)
+        with _stopping() as parar:
+            consumir(args, user, WebLaunchRequest.objects, inicio, parar, now)
+        return 0
+    except Exception:
+        return 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

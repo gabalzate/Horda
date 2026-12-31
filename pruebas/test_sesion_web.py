@@ -64,6 +64,9 @@ class PortalAutomatico(unittest.TestCase):
     def test_revocacion_antes_de_enviar(self):
         self.ejecutar('antes_envio')
 
+    def test_solicitud_privada_web(self):
+        self.ejecutar("privada")
+
     def test_reserva_nan(self):
         self.ejecutar('reserva')
 
@@ -134,7 +137,8 @@ def recorrido():
     directorio = instalar.private(raiz / 'perfiles')
     antiguo = sys.argv[1] == 'antiguo'
     revocar = sys.argv[1] in ('antes_reserva', 'antes_envio')
-    reserva = antiguo or revocar or sys.argv[1] == 'reserva'
+    privada = sys.argv[1] == 'privada'
+    reserva = privada or antiguo or revocar or sys.argv[1] == 'reserva'
     extra = sys.argv[1].removeprefix('catalogo:') if sys.argv[1].startswith('catalogo:') else None
     modelos = dict(web.MODELS)
     if extra:
@@ -158,8 +162,19 @@ def recorrido():
             plan['tokens_' + name] = '1000'
         c.assertEqual(c.client.post(c.url('founder_preferences', proyecto), plan).status_code, 302)
     inicio = now() - timedelta(seconds=1)
-    campos = c.form(c.manage(proyecto), 'request_connection', proyecto)
-    c.assertEqual(c.client.post(c.url('request_connection', proyecto), campos).status_code, 302)
+    if privada:
+        from django.test import override_settings
+        from servidor.administracion.models import WebLaunchRequest
+        ajuste = override_settings(LA_HORDA_NAN_PROJECT=proyecto.pk)
+        ajuste.enable()
+        c.addCleanup(ajuste.disable)
+        campos = c.form(c.manage(proyecto), 'request_nan', proyecto)
+        campos.update(Atlas='500000', Nara='500000', consent='CONSULTAR', create='1')
+        c.assertEqual(c.client.post(c.url('request_nan', proyecto), campos).status_code, 302)
+        c.assertIn('Solicitud en curso', c.manage(proyecto))
+    else:
+        campos = c.form(c.manage(proyecto), 'request_connection', proyecto)
+        c.assertEqual(c.client.post(c.url('request_connection', proyecto), campos).status_code, 302)
     envios = []
     pasos = []
 
@@ -231,7 +246,8 @@ def recorrido():
             return caps
 
         patch.object(prod, 'crear_canal', side_effect=crear).start()
-        transporte = prod.preparar(c.owner, ficha, panel)
+        if not privada:
+            transporte = prod.preparar(c.owner, ficha, panel)
     if extra:
         with c.assertRaises(sesion.conexion.FondoSinAcreditar):
             sesion.atender(directorio, c.owner, ficha, dict(vistos={}, nuevas=True),
@@ -242,10 +258,24 @@ def recorrido():
         limites = c.form(c.manage(proyecto), 'founder_model_limits', proyecto)
         limites[extra] = '500.000'
         c.assertEqual(c.client.post(c.url('founder_model_limits', proyecto), limites).status_code, 302)
-    vistos = sesion.conexion._perfiles_locales(directorio) if extra else {}
-    sesion.atender(directorio, c.owner, ficha, dict(vistos=vistos, nuevas=True),
-                   lambda: len(envios) == 2 or (antiguo or revocar) and len(pasos) == 2, leer=solicitud_vigente, inicio=inicio,
-                   esperar=portal, transporte=transporte)
+    if privada:
+        import json
+        from types import SimpleNamespace
+        from servidor.agentes import sesion_portal_nan as worker
+        archivo = raiz / 'tarifas.json'
+        datos = dict(ficha, panel=panel, versions=dict.fromkeys(modelos.values(), worker.VERSION))
+        del datos['individual']
+        archivo.write_text(json.dumps(datos))
+        archivo.chmod(0o600)
+        args = SimpleNamespace(proyecto=proyecto.pk, directorio=directorio, tarifas=archivo)
+        with patch.object(worker, 'sleep', side_effect=portal):
+            worker.consumir(args, c.owner, WebLaunchRequest.objects, inicio, lambda: len(envios) == 2, now)
+        c.assertEqual(WebLaunchRequest.objects.get().state, 'stopped')
+    else:
+        vistos = sesion.conexion._perfiles_locales(directorio) if extra else {}
+        sesion.atender(directorio, c.owner, ficha, dict(vistos=vistos, nuevas=True),
+                       lambda: len(envios) == 2 or (antiguo or revocar) and len(pasos) == 2, leer=solicitud_vigente, inicio=inicio,
+                       esperar=portal, transporte=transporte)
     if antiguo or revocar:
         if antiguo:
             consulta.assert_not_called()
