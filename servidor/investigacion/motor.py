@@ -303,7 +303,7 @@ def _lista_publica(value, *, optional=False):
     return value.copy()
 
 
-def contexto_real(version, *, debate=None, cut, critic=None):
+def contexto_real(version, *, debate=None, cut, critic=None, session_budget=False):
     """Proyectar solo el contenido de la ronda. Antes de abrir no se leen originales."""
     context = dict(question=version["text"], general=version.get("general_objective", version["text"]),
                    specific=_lista_publica(version.get("specific_objectives", []), optional=True),
@@ -312,7 +312,8 @@ def contexto_real(version, *, debate=None, cut, critic=None):
     if debate is None:
         return context
     originals = _originals(debate, cut)
-    if len(originals) != 2 or any(p.get("schema_version") != 2 for p in originals.values()):
+    if ((session_budget is not True and len(originals) != 2)
+            or any(p.get("schema_version") != 2 for p in originals.values())):
         raise ValueError("Se requieren dos originales O07 v2.")
     context["proposals"] = [dict(sequence=k, proposal=v) for k, v in originals.items()]
     reviewed = _reviewed(debate, originals, cut)
@@ -329,7 +330,7 @@ def contexto_real(version, *, debate=None, cut, critic=None):
     return context
 
 
-def validar_aporte(phase, data, context):
+def validar_aporte(phase, data, context, *, session_budget=False):
     """Validación independiente en el servidor, antes de modificar el historial."""
     if type(data) is not dict:
         raise ValueError("Se requiere un aporte estructurado.")
@@ -339,7 +340,8 @@ def validar_aporte(phase, data, context):
         validate_proposal(data)
         return
     originals = {p["sequence"]: p["proposal"] for p in context["proposals"]}
-    if (len(context["proposals"]) != 2 or len(originals) != 2
+    if (len(context["proposals"]) != len(originals) or len(originals) < 2
+            or (session_budget is not True and len(originals) != 2)
             or any(type(seq) is not int or seq <= 0 for seq in originals)):
         raise ValueError("Se requieren dos originales distintos.")
     if phase == "criticar":
@@ -410,7 +412,7 @@ def comprobar_acuse_decision(row, result, *, cut):
         raise PermissionError("El acuse no acredita la decisión de la rama.")
 
 
-def registrar_debate(project, turno, reservation_id, context, data):
+def registrar_debate(project, turno, reservation_id, context, data, *, session_budget=False):
     """Con el proyecto bloqueado, registrar un único aporte y su atribución.
 
     Las hijas se consultan después en P04. Nunca se delega un permiso del
@@ -427,7 +429,7 @@ def registrar_debate(project, turno, reservation_id, context, data):
     digest, previous = prior_action(rows, actor, phase, payload)
     if previous or phase not in ("criticar", "decidir"):
         raise ValueError("El paso ya tiene un acuse o la fase no es válida.")
-    step = validar_aporte(phase, data, context)
+    step = validar_aporte(phase, data, context, session_budget=session_budget)
     if phase == "criticar":
         rondas.discuss(project.pk, event, actor_id=actor, target=data["target"], action=data["action"],
                        comment=data["reason"], evidence=data["evidence"])

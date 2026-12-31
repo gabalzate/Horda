@@ -320,6 +320,8 @@ class _Book:
 
     def models_for(self, binding):
         models = dict(self.config["models"]) if self.config else catalogo.profiles()
+        if binding and binding.get('session_budget') is True:
+            return catalogo.project_models(binding['models'])
         if binding:
             models.update(binding["models"])
         return models
@@ -625,7 +627,7 @@ def _refresh_verified(project_id, book, rates, period_start, period_end, models)
 
 def connect(*, user, identities, daily_tokens, period_start, period_end, included_micros,
             rates, included_only, reason, individual=None, now=None, require_contact=False,
-            project_id=None, require_verified=False, not_before=None, models=None, retirada=None):
+            project_id=None, require_verified=False, not_before=None, models=None, retirada=None, solicitud_sesion_id=None):
     """La persona acredita el saldo incluido neto para el periodo y la ausencia de recargas.
 
     Sin proyecto conserva el ensayo. Con proyecto asocia los perfiles de
@@ -655,6 +657,13 @@ def connect(*, user, identities, daily_tokens, period_start, period_end, include
     if models is not None and project_id is None:
         raise ValueError("La selección de modelos requiere un proyecto")
     selected = catalogo.project_models(models)
+    session = solicitud_sesion_id is not None
+    if session:
+        if (not isinstance(solicitud_sesion_id, datetime) or solicitud_sesion_id.utcoffset() is None
+                or not require_verified or now is not None or daily_tokens != POR_IDENTIDAD):
+            raise PermissionError("Solicitud de sesión inválida")
+    elif selected.keys() != catalogo.REAL_PROFILES.keys():
+        raise PermissionError("Selección sin solicitud de sesión")
     models = catalogo.profiles()
     if type(identities) is not dict or identities.keys() != models.keys():
         raise ValueError("Se requieren los cinco perfiles fundadores")
@@ -714,6 +723,19 @@ def connect(*, user, identities, daily_tokens, period_start, period_end, include
         if require_verified:
             # La referencia pudo caducar mientras se esperaban los bloqueos.
             catalogo.contrastar_presupuesto(project_id, project_rates, book.now, period_start, period_end, models=selected)
+        if session:
+            from servidor.administracion.models import WebLaunchRequest
+            from . import prueba_tokens
+            solicitud = WebLaunchRequest.objects.select_for_update().filter(
+                owner=user, project_id=project_id, requested_at=solicitud_sesion_id,
+                state__in=("checking", "ready"), session_budget=True, token_test=True,
+                observed_period_start=period_start, observed_period_end=period_end).first()
+            if (held is None or solicitud is None or solicitud.models != selected
+                    or type(solicitud.individual) is not dict
+                    or any(type(limit) is not int for limit in solicitud.individual.values())
+                    or solicitud.individual != {n: individual[identities[n]] for n in selected}
+                    or not prueba_tokens.estimadas({m: r["version"] for m, r in project_rates.items()})):
+                raise PermissionError("Solicitud de sesión no acreditada")
         if retirada is not None:
             from . import prueba_tokens, transicion_ensayo
             if (not require_verified or now is not None or not book.config
@@ -738,6 +760,9 @@ def connect(*, user, identities, daily_tokens, period_start, period_end, include
                 if book.config.get("require_contact"):
                     require_contact = data["require_contact"] = True
             current = book.config
+            if session and period_start == current["period_start"]:
+                # Las asignaciones nuevas pertenecen al proyecto, no al fondo global.
+                data["individual"] = current["individual"]
             trial = None
             if (project_id is None and period_start == current["period_start"]
                     and pilot_rates and current.get("trial_pending") is True):
@@ -775,6 +800,9 @@ def connect(*, user, identities, daily_tokens, period_start, period_end, include
                 raise PermissionError("Se requiere el titular del proyecto")
             binding = dict(project_id=project_id, period_start=period_start,
                            models=selected, rates=project_rates)
+            if session:
+                binding.update(session_budget=True, individual=individual.copy(),
+                               solicitud_sesion_id=solicitud_sesion_id.isoformat())
             if nuevos:
                 from servidor.administracion.limites_modelos import limites_titular
                 saved = limites_titular(user)
@@ -788,15 +816,33 @@ def connect(*, user, identities, daily_tokens, period_start, period_end, include
                     # También se exige cuando la repetición no añade asientos.
                     _refresh_verified(project_id, book, project_rates, period_start, period_end, selected)
                 previous = book.project_profiles[project_id]
-                if (any(previous.get(k) != binding[k]
+                if session:
+                    caps = previous.get("model_caps", {})
+                    if any(m in caps and caps[m] != v for m, v in binding.get("model_caps", {}).items()):
+                        raise ValueError("El máximo acumulado no puede cambiar durante el periodo")
+                    if caps:
+                        binding["model_caps"] = dict(caps, **binding.get("model_caps", {}))
+                    if all(previous.get(k) == v for k, v in binding.items()):
+                        return False
+                    # Comparar precios comunes; las fases conservan el asiento original.
+                    historial = dict(previous.get('historical_rates', {}), **previous['rates'])
+                    old = {m: p for m, p in historial.items() if m in project_rates}
+                    _validate_rate_change(book, dict(previous, rates=old), binding)
+                    retiradas = {m: p for m, p in historial.items() if m not in project_rates}
+                    if retiradas:
+                        binding['historical_rates'] = retiradas
+                elif previous.get("session_budget") is True:
+                    raise PermissionError("Se requiere una solicitud de sesión")
+                elif (any(previous.get(k) != binding[k]
                         for k in ("project_id", "period_start", "models"))
                         or type(previous.get("rates")) is not dict):
                     raise ValueError("El proyecto ya tiene otros perfiles")
-                if previous.get('model_caps') != binding.get('model_caps'):
+                if not session and previous.get('model_caps') != binding.get('model_caps'):
                     raise ValueError('El máximo acumulado no puede cambiar durante el periodo')
-                if previous["rates"] == project_rates:
-                    return False
-                _validate_rate_change(book, previous, binding)
+                if not session:
+                    if previous["rates"] == project_rates:
+                        return False
+                    _validate_rate_change(book, previous, binding)
             if refresh:
                 # Validar la sustitución consulta la base y conectar escribe en ella.
                 # Si algo vence entretanto, se revierte también la conexión nueva.
@@ -913,7 +959,8 @@ def _profiles(book, project_id=None, *, binding=None):
         seen = card["last_seen"] if card else None
         online = bool(available and seen and name in connected and cliente.recent_contact(
             seen, datetime.fromtimestamp(book.now, UTC).isoformat()))
-        limit = _individual_limit(config, uid) if config else None
+        limit = (binding["individual"][uid] if binding and binding.get("session_budget") is True
+                 else _individual_limit(config, uid) if config else None)
         result.append(dict(name=name, model=model, agent_id=uid, last_seen=seen,
                            online=online, capacity=card["capacity"] if online else 0, limit=limit))
     return result
@@ -1020,9 +1067,9 @@ def _estimate(book, profile, total, *, session_cap, scope=None, project_id=None,
         raise Rejected("request_in_flight")
     if scope not in active and len(active) >= _session_limit():
         raise Rejected("session_limit")
-    individual = _individual_limit(config, agent_id)
-    if (total > min(session_cap, available["available_tokens"])
-            or total + by_agent.get(agent_id, 0) > individual):
+    session = binding is not None and binding.get("session_budget") is True
+    if (total > session_cap or not session and (total > available["available_tokens"]
+            or total + by_agent.get(agent_id, 0) > _individual_limit(config, agent_id))):
         raise Rejected("token_limit")
     # En la reserva, el proyecto siempre procede de la sesión acreditada
     # y el fondo permanece bloqueado hasta la escritura del movimiento.

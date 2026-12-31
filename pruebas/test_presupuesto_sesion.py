@@ -46,6 +46,7 @@ def ciclo(case):
             cambio(3, 'ajustar', nombre='Atlas', tokens=12)
         with patch.object(s, 'get_user_model'):
             case.assertEqual(s.habilitados('P', x), ('Atlas', 'Nara'))
+            case.assertEqual(s.habilitados('P', x, minimo=2), ('Nara',))
             s.exigir('P', x, 'a', 1)
             with case.assertRaises(PermissionError):
                 s.exigir('P', x, 'a', 2)
@@ -69,11 +70,21 @@ def ciclo(case):
         with case.assertRaises(PermissionError):
             s.exigir('P', x, 'a', 4, run_id='otra')
         case.assertEqual(s.resumen(p, user=user)['agentes']['Nara']['disponible'], 7)
-        with patch('servidor.administracion.activacion_real.revocar') as revocar:
+        from servidor.administracion import activacion_real as real
+        from django.db import transaction
+        p.root_id = 'raiz'
+        grant.data = scope
+        with (transaction.atomic(), patch.object(real, '_proyecto', return_value=p),
+              patch.object(real, 'require_owner', return_value='admin-1'),
+              patch.object(real, 'timeline') as events, patch.object(real, '_revocado', return_value=False),
+              patch.object(real, '_acuse', return_value={}), patch.object(real, 'append') as append):
+            events.return_value.filter.return_value.first.return_value = grant
             cambio(6, 'ajustar', nombre='Atlas', tokens=1)
             case.assertEqual(s.resumen(p, user=user)['agentes']['Atlas'], dict(modelo='m', estado='activo', asignado=1, consumido=2, reservado=3, disponible=0))
             case.assertEqual(s.habilitados('P', x), ('Nara',))
             cambio(7, 'finalizar')
-            revocar.assert_called_once_with('P', user=user, execution_id=x)
+            append.assert_called_once()
+            case.assertEqual(append.call_args.kwargs['kind'], real.REVOKE)
+            case.assertEqual(s.resumen(p, user=user)['revision'], 8)
         case.assertEqual(s.resumen(p, user=user)['estado'], 'finalizada')
         case.assertEqual(s.habilitados('P', x), ())

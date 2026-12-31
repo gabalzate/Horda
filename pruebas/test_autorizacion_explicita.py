@@ -24,7 +24,7 @@ class AutorizacionExplicita(TestCase):
                      requested_at=fecha.isoformat())
         with patch.object(p, '_solicitudes', return_value=[SimpleNamespace(requested_at=fecha, individual=dict(Atlas=10, Nara=20))]) as rows:
             self.assertTrue(p.permiso_explicito(scope, 'titular', 10))
-            self.assertEqual(rows.call_args.kwargs, dict(bloquear=False, owner='titular', state='ready', individual={'Atlas': 10, 'Nara': 20}))
+            self.assertEqual(rows.call_args.kwargs, dict(bloquear=False, owner='titular', state='ready', session_budget=False, individual={'Atlas': 10, 'Nara': 20}))
             hija = dict(scope, allow_children=True, origin=dict(kind='division', depth=1, parent_event_id='p1'))
             self.assertTrue(p.permiso_explicito(hija, 'titular', 10))
             self.assertFalse(p.permiso_explicito(dict(hija, allow_children=False), 'titular', 10))

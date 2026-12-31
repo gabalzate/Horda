@@ -62,7 +62,7 @@ def _para_peticion(scope, turn):
         identities = scope["identities"]
         names = [n for n, uid in identities.items() if uid == agent]
         plan = scope["founder_plan"]
-        if (type(plan) is not dict or identities.keys() != {"Atlas", "Nara"}
+        if (type(plan) is not dict or (not scope.get("session_budget") and identities.keys() != {"Atlas", "Nara"})
                 or plan.keys() != identities.keys() or len(names) != 1):
             raise PermissionError("Identidades del plan no acreditadas.")
         name = names[0]
@@ -95,7 +95,7 @@ class _Paso:
 def _originales(rows, scope, pair, cut):
     """Comprobar procedencia y acuses sin consultar el texto de ningún original."""
     originals = list(rows.filter(kind="round.initial").values_list("actor_id", "sequence"))
-    if len(originals) > 2 or not planificacion.receipts_match(rows):
+    if len(originals) > len(pair) or len(dict(originals)) != len(originals) or not planificacion.receipts_match(rows):
         raise PermissionError("Originales sin acreditar.")
     if scope.get('auto_retry') is True:
         from .models import FounderAttempt
@@ -113,7 +113,13 @@ def _originales(rows, scope, pair, cut):
             if expected['request_id'] != attempt.request_id or expected['run_id'] != attempt.run_id:
                 raise PermissionError('Original de otra ejecución.')
         return originals
-    for (actor, sequence), profile in zip(originals, pair):
+    ordered = pair
+    if scope.get('session_budget') is True:
+        by_actor = {p[0]: p for p in pair}
+        if any(actor not in by_actor for actor, _ in originals):
+            raise PermissionError('Original ajeno a la selección acreditada.')
+        ordered = [by_actor[actor] for actor, _ in originals]
+    for (actor, sequence), profile in zip(originals, ordered):
         expected = _turno(scope, profile, "proponer", cut)
         receipts = rows.filter(kind="planning.receipt", actor_id=actor, data__sequence=sequence,
                                data__request_id=expected["request_id"])
@@ -142,13 +148,40 @@ def _ayuda_pendiente(rows, scope):
     return ejecucion.ayuda_pendiente_real(rows, scope)
 
 
-def _ronda(graph, node, scope, pair):
+def _ronda(graph, node, scope, pair, *, reservado=None):
     eid, cut = node["event_id"], graph.cut
     _, rows, opening = ejecucion._round(graph, eid)
     originals = _originales(rows, scope, pair, cut)
     version = planificacion._public_version(graph, node, opening)
     revealed = rows.filter(kind="round.reveal").exists()
+    multi = scope.get('session_budget') is True
+    opts = {'session_budget': True} if multi else {}
+    if multi:
+        from . import continuacion_real, presupuesto_sesion
+        from .models import FounderAttempt
+        minimo = scope['limits']['estimated_tokens'] + scope['limits']['margin']
+        nombres = presupuesto_sesion.habilitados(graph.project_id, scope['execution_id'], minimo=minimo)
+        if nombres is None:
+            raise PermissionError('Falta la sesión vigente.')
+        disponibles = {scope['identities'][n] for n in nombres}
+        inciertos = FounderAttempt.objects.filter(project_id=scope['project_id'], event_id=eid,
+                                                  target_version=scope['target_version'], reconciled_at__isnull=True)
+        if reservado and reservado['execution_id'] == scope['execution_id']:
+            presupuesto_sesion.exigir(graph.project_id, scope['execution_id'], reservado['agent_id'],
+                                      reservado['estimated_tokens'] + reservado['margin'], run_id=reservado['run_id'])
+            disponibles.add(reservado['agent_id'])
+            inciertos = inciertos.exclude(run_id=reservado['run_id'])
+        if inciertos.exists():
+            return _estado('waiting', 'Falta conciliar un intento de esta ronda.')
+        last = FounderAttempt.objects.filter(execution_id=scope['execution_id'], event_id=eid,
+            task_id=scope['task_id'], reconciled_at__isnull=False).order_by('-pk').first()
+        pendientes = continuacion_real.pendientes(pair, originals, disponibles, last.holder_id if last else None)
+        if pendientes and not revealed:
+            turn = _turno(scope, pendientes[0], "proponer", cut)
+            return _Paso(scope, pair, turn, motor.contexto_real(version, cut=cut, **opts))
     if len(originals) < 2:
+        if multi:
+            return _estado("waiting", "Faltan participantes para abrir la ronda.")
         if revealed:
             raise PermissionError("Apertura incompleta.")
         profile = pair[len(originals)]
@@ -163,20 +196,29 @@ def _ronda(graph, node, scope, pair):
     if not revealed:
         return _estado("revealed")
     debate = rondas.public_round(graph.project_id, eid, until=cut, with_milestones=True)
-    if (debate.get("decision") is not None or len(debate["proposals"]) != 2
+    if (debate.get("decision") is not None or len(debate["proposals"]) != len(originals)
             or dict(originals) != {p["actor"]: p["sequence"] for p in debate["proposals"]}):
         raise PermissionError("La apertura no corresponde a los dos acuses.")
-    critic = _turno(scope, pair[1], "criticar", cut)
+    critic_profile = pair[1]
+    if multi:
+        autores = dict(originals)
+        critic_profile = continuacion_real.critico(pair, originals, disponibles, debate['comments'])
+        if not critic_profile:
+            return _estado("waiting", "Falta un crítico disponible.")
+    critic = _turno(scope, critic_profile, "criticar", cut)
     if not debate["comments"]:
-        context = motor.contexto_real(version, debate=debate, cut=cut, critic=critic["agent_id"])
+        context = motor.contexto_real(version, debate=debate, cut=cut, critic=critic["agent_id"], **opts)
         return _Paso(scope, pair, critic, context)
     comment = debate["comments"][0]
     if (len(debate["comments"]) != 1 or comment["actor"] != critic["agent_id"]
-            or comment["target"] != dict(originals)[pair[0][0]]):
+            or comment["target"] not in {seq for actor, seq in originals if actor != critic["agent_id"]}):
         raise PermissionError("La crítica no corresponde al otro original.")
     _acuse(rows, critic, comment["sequence"])
-    context = motor.contexto_real(version, debate=debate, cut=cut)
-    return _Paso(scope, pair, _turno(scope, pair[0], "decidir", cut), context)
+    decider = next((p for p in pair if p[0] in disponibles and p[0] in autores and p != critic_profile), None) if multi else pair[0]
+    if not decider:
+        return _estado("waiting", "Falta un autor independiente disponible.")
+    context = motor.contexto_real(version, debate=debate, cut=cut, **opts)
+    return _Paso(scope, pair, _turno(scope, decider, "decidir", cut), context)
 
 
 def _publicar(graph, branches, leaves, user, *, pending=None):
@@ -245,10 +287,14 @@ def _recorrer(project, graph, branches, user):
         if parent is not None:
             deadline = min(deadline, deadlines[parent])
         deadlines[eid] = deadline
-        pair = turno_fundador.perfiles_reales(pid, eid, user=user)
+        names = ("Atlas", "Nara")
+        extra = {}
+        if scope.get('session_budget') is True:
+            names += tuple(n for n in ("Vega", "Lira", "Iris") if n in scope["identities"])
+            extra["nombres"] = names
+        pair = turno_fundador.perfiles_reales(pid, eid, user=user, **extra)
         origin = dict(kind="owner", depth=0) if not depth else dict(
             kind="division", depth=depth, parent_event_id=parent)
-        names = ("Atlas", "Nara")
         if (scope["origin"] != origin or type(scope["origin"]["depth"]) is not int
                 or scope["identities"] != {n: p[0] for n, p in zip(names, pair, strict=True)}
                 or scope["models"] != {n: p[1] for n, p in zip(names, pair, strict=True)}):
@@ -259,11 +305,17 @@ def _recorrer(project, graph, branches, user):
             continue
         if node["decision"]:
             decision = rows.filter(kind="tree.decision").last()
-            if (not decision or decision.actor_id != pair[0][0]
+            author = pair[0]
+            if decision and scope.get("session_budget") is True:
+                author = next((p for p in pair if p[0] == decision.actor_id
+                               and rows.filter(kind="round.initial", actor_id=p[0]).exists()
+                               and not rows.filter(kind="planning.action", actor_id=p[0],
+                                                   data__phase="criticar").exists()), None)
+            if (not decision or not author or decision.actor_id != author[0]
                     or decision.sequence <= scope["permission_sequence"]
                     or decision.data["decision"] != node["decision"]):
                 raise PermissionError("Falta acreditar la decisión.")
-            ack = _acuse(rows, _turno(scope, pair[0], "decidir", graph.cut), decision.sequence)
+            ack = _acuse(rows, _turno(scope, author, "decidir", graph.cut), decision.sequence)
             # El acuse cita las mismas versiones de las hijas que la división.
             motor.comprobar_acuse_decision(decision, ack.data["result"], cut=ack.data.get("cut"))
             if node["decision"] == "split":
@@ -285,7 +337,7 @@ def _recorrer(project, graph, branches, user):
         yield _Rama(node, scope, pair, deadline)
 
 
-def _elegir(project, graph, user, *, actuar=False, transporte=None):
+def _elegir(project, graph, user, *, actuar=False, transporte=None, reservado=None):
     """Buscar una ronda y después un lote completo antes de devolver una espera local."""
     pid = project.pk
     if type(graph.cut) is not int or graph.cut <= 0 or project_state(pid, until=graph.cut) != "active":
@@ -312,14 +364,20 @@ def _elegir(project, graph, user, *, actuar=False, transporte=None):
                 raise PermissionError("Falta la convocatoria del intento.")
             turno_fundador.comprobar_transporte(transporte)
             graph, scope = ejecucion.convocar_real(project, graph, scope, user=user)
-        step = _ronda(graph, node, scope, pair)
+        step = _ronda(graph, node, scope, pair, **({'reservado': reservado} if reservado else {}))
+        if scope.get('session_budget') and isinstance(step, dict) and step['state'] == 'waiting':
+            pending = pending or step
+            continue
         threshold = project.settings_snapshot["deliberation"]["participation_threshold"]
-        if threshold and threshold > 2 and (isinstance(step, dict) or step.turn["phase"] != "proponer"):
+        participantes = (timeline(pid, event_id=eid, until=graph.cut).filter(kind="round.initial").count()
+                         if scope.get("session_budget") else 2)
+        if threshold and threshold > participantes and (isinstance(step, dict) or step.turn["phase"] != "proponer"):
             pending = pending or _estado("waiting", "Faltan participantes para abrir la ronda.")
             continue
         if actuar and isinstance(step, dict) and step["state"] == "revealed":
             rondas.reveal(pid, eid, actor_id=require_administrator(user),
-                          reason="Apertura conjunta de los dos originales acreditados.")
+                          reason=("Apertura conjunta de originales acreditados." if scope.get('session_budget')
+                                  else "Apertura conjunta de los dos originales acreditados."))
         return step
     # La relectura de un turno no publica. Al actuar, una rama en espera
     # conserva su motivo si las hermanas ya tienen todas sus ofertas.
@@ -385,7 +443,7 @@ def _releer(project, user, auth, step, rid, lease):
         place = ejecucion.reserva_real(project, turn, uid)
         if place[2] != lease:
             raise PermissionError("La plaza cambió desde la reserva.")
-    current = _elegir(project, graph, user)
+    current = _elegir(project, graph, user, **({'reservado': turn} if step.scope.get('session_budget') else {}))
     if current != _Paso(step.scope, step.pair, dict(turn, cut=graph.cut), step.context):
         raise PermissionError("El paso dejó de estar autorizado.")
     # P03.comprobar estima dos tokens adicionales por perfil. Aquí ya se
@@ -408,9 +466,10 @@ def _guardar(project, step, rid, place, data):
                                                    critique=data)
             if proof["own_sequence"] != step.context["own_sequence"] or proof["cut"] != turn["cut"] + 1:
                 raise PermissionError("La crítica no pertenece a esta apertura.")
-        state = motor.registrar_debate(project, turn, rid, step.context, data)
+        state = motor.registrar_debate(project, turn, rid, step.context, data,
+                                       **({'session_budget': True} if step.scope.get('session_budget') else {}))
         return _estado(state, "Se requiere revisar la decisión." if state == "waiting" else "")
-    motor.validar_aporte(turn["phase"], data, step.context)
+    motor.validar_aporte(turn["phase"], data, step.context, **({"session_budget": True} if step.scope.get("session_budget") else {}))
     task, session, lease = place
     fields = ("project_id", "event_id", "target_version", "task_id", "task_version",
               "execution_id", "request_id", "run_id")

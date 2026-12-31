@@ -397,9 +397,9 @@ def _config_valida(project, row):
         return False
     data = row.data
     profiles = data["profiles"]
-    if (type(profiles) is not dict or profiles.keys() != {"Atlas", "Nara"}
+    if (type(profiles) is not dict or type(data['models']) is not dict or profiles.keys() != data['models'].keys()
             or not all(real_identifier(uid) for uid in profiles.values())
-            or not plan_real.par_valido(data['models'], _modo_perfiles())):
+            or not (plan_real.par_valido(data['models'], _modo_perfiles()) or plan_real.modelos_sesion(data['models']))):
         return False
     try:
         real_limits(dict(daily_tokens=data["daily_tokens"], individual=data["individual"]), profiles.values())
@@ -435,14 +435,18 @@ def _vinculo(book, project_id, config):
     if fund.get("included_only") is not True:
         raise NotAuthorized("cannot_prevent_top_up")
     data = config.data
-    if (binding.get("models") != data["models"]
-            or not _topes_del_fondo(fund.get("daily_tokens"), fund.get("individual"), data["profiles"].values())):
+    session = binding.get('session_budget') is True
+    if (not session and data['models'].keys() != {'Atlas', 'Nara'}
+            or binding.get("models") != data["models"]
+            or not session and not _topes_del_fondo(fund.get("daily_tokens"), fund.get("individual"), data["profiles"].values())):
         raise NotAuthorized("connection_changed")
     try:
         rates = catalogo.validate_rates(binding.get("rates"), data["models"].values())
         scope = dict(period_start=start, period_end=end, models=data["models"],
                      identities=data["profiles"], individual=data["individual"],
                      daily_tokens=data["daily_tokens"], rates=rates)
+        if session:
+            scope['session_budget'] = True
         _budget_module()._contrastar_fondo(scope, fund, binding=binding)
     except (PermissionError, ValueError):
         raise NotAuthorized("connection_changed") from None
@@ -450,10 +454,14 @@ def _vinculo(book, project_id, config):
     versions = {m: r["version"] for m, r in rates.items()}
     if any(v.startswith("prueba-tokens-v1:") for v in versions.values()):
         from .solicitud_nan import token_enabled
-        if (not token_enabled(project_id) or set(data["models"]) != {"Atlas", "Nara"}
+        if (not token_enabled(project_id) or not session and set(data["models"]) != {"Atlas", "Nara"}
                 or any(versions.get(m) != f"prueba-tokens-v1:{project_id}" for m in data["models"].values())):
             raise NotAuthorized("connection_changed")
         link["token_test_versions"] = versions
+    if session:
+        if 'token_test_versions' not in link:
+            raise NotAuthorized('connection_changed')
+        link['session_budget'] = True
     if _fondo_registrado():
         # Vincular el importe inicial del periodo, nunca el disponible tras cada reserva.
         # El canal histórico anterior al alta carece de ese dato.
@@ -536,11 +544,21 @@ def _vigente(project, graph, config, *, book=None):
         binding = _vinculo(book if book is not None else fundadores._Book(None), project.pk, config)
         scope = _alcance(project, config, limits, data["allow_children"], binding)
         if 'founder_plan' in data:
-            _fijar_plan(scope, plan_real.validar_plan(data['founder_plan'], scope['models'], _modo_perfiles()))
+            _fijar_plan(scope, plan_real.validar_plan(data['founder_plan'], scope['models'], _modo_perfiles(),
+                                                     session_budget=scope.get('session_budget') is True))
     except (ValueError, NotAuthorized):
         return None
     if _digest(intention.data) != _digest(scope):
         return None
+    if scope.get('session_budget') is True:
+        if data.get('cost_consent') != 'tokens-v2' or 'founder_plan' not in scope:
+            return None
+        from servidor.agentes import prueba_tokens
+        from django.contrib.auth import get_user_model
+        owner = get_user_model().objects.filter(pk=project.root.author_id[6:]).first()
+        stamp = prueba_tokens.fecha_lista(scope, owner, book.now if book else _now(None))
+        if not stamp or stamp.isoformat() != data.get('requested_at'):
+            return None
     expected = dict(scope, intention_id=intention.pk.hex)
     if "token_test_versions" in scope:
         if data.get("cost_consent") == "tokens-v2" and project.settings_snapshot.get("trial", {}).get("simulated_agents") is True:
@@ -609,13 +627,20 @@ def _coincide_con_fondo(book, project_id, data):
         current = catalogo.provider_window(now=book.now, period_start=start, period_end=fund.get("period_end"))
     except ValueError:
         return False
-    return bool(current and type(identities) is dict
-                and _topes_del_fondo(fund.get("daily_tokens"), individual, data["profiles"].values())
+    if binding.get('session_budget') is True:
+        from servidor.agentes import prueba_tokens
+        by_name = {name: data['individual'][uid] for name, uid in data['profiles'].items()}
+        limits_match = (data['daily_tokens'] == POR_IDENTIDAD and prueba_tokens.solicitud_vigente(
+            project_id, data['models'], book.now, start, fund.get('period_end'),
+            session_budget=True, individual=by_name)) if current else False
+    else:
+        limits_match = (_topes_del_fondo(fund.get('daily_tokens'), individual, data['profiles'].values())
+                        and fund.get('daily_tokens') == data['daily_tokens']
+                        and all(individual.get(uid) == limit for uid, limit in data['individual'].items()))
+    return bool(current and type(identities) is dict and limits_match
                 and binding.get("project_id") == project_id and binding.get("models") == data["models"]
                 and type(binding.get("period_start")) is int and binding["period_start"] == start
-                and fund.get("daily_tokens") == data["daily_tokens"]
-                and all(identities.get(name) == uid for name, uid in data["profiles"].items())
-                and all(individual.get(uid) == limit for uid, limit in data["individual"].items()))
+                and all(identities.get(name) == uid for name, uid in data["profiles"].items()))
 
 
 class Conexion(dict):
@@ -744,7 +769,13 @@ def _alcance_disponible(project, graph, user, now, book, limits, allow_children)
     if reason:
         raise NotAuthorized(reason)
     scope = _alcance(project, config, limits, allow_children, binding)
-    _fijar_plan(scope, plan_real.plan_proyecto(project, _modo_perfiles()))
+    if scope.get('session_budget') is True:
+        from servidor.agentes import prueba_tokens
+        if prueba_tokens.fecha_lista(scope, user, book.now, bloquear=True) is None:
+            raise NotAuthorized('connection_changed')
+        _fijar_plan(scope, plan_real.plan_sesion(project))
+    else:
+        _fijar_plan(scope, plan_real.plan_proyecto(project, _modo_perfiles()))
     return scope
 
 
@@ -839,7 +870,7 @@ def _comprobar_continuacion(project, actor, stamp, retry, auto_retry):
 
 
 def iniciar(project_id, *, user, event_id, target_version, estimated_tokens, margin, allow_children,
-            estimated_minutes, intention_id=None, request=None, now=None, cost_consent=None):
+            estimated_minutes, intention_id=None, request=None, now=None, cost_consent=None, session_budget=False):
     """Confirmar por POST una intención sobre P1, bajo bloqueo de fondo y proyecto.
 
     Una intención produce como máximo un permiso. Debe ser el último movimiento del modo
@@ -865,6 +896,9 @@ def iniciar(project_id, *, user, event_id, target_version, estimated_tokens, mar
     publication = request.POST.getlist("open_proposals")
     if publication and (publication != ["1"] or cost_consent != "tokens-v2"):
         raise NotAuthorized("request_conflict")
+    if (type(session_budget) is not bool or request.POST.getlist('session_budget') != (['1'] if session_budget else [])
+            or session_budget and cost_consent != 'tokens-v2'):
+        raise NotAuthorized('request_conflict')
     confirmed = submitted[0]
     if type(confirmed) is not str or not _EXECUTION.fullmatch(confirmed):
         raise ValueError("Identificador de intención no válido")
@@ -880,6 +914,8 @@ def iniciar(project_id, *, user, event_id, target_version, estimated_tokens, mar
         if intention is None:
             raise NotAuthorized("intention_unknown")
         _exigir_misma_solicitud(intention.data, limits, allow_children)
+        if session_budget != (intention.data.get('session_budget') is True):
+            raise NotAuthorized('request_conflict')
         testing = "token_test_versions" in intention.data
         trial = project.settings_snapshot.get("trial", {}).get("simulated_agents") is True
         from kit.adaptadores.nan_fundadores import solo_ficticios
@@ -942,7 +978,21 @@ def iniciar(project_id, *, user, event_id, target_version, estimated_tokens, mar
         grant = append(project, event_id, kind=PERMIT, actor_id=actor,
                        reason="Permiso del titular para el modo real",
                        data=dict(scope, intention_id=intention_id))
+        if session_budget:
+            from servidor.agentes import presupuesto_sesion
+            presupuesto_sesion.abrir(project, grant, user=user)
         return _acuse(grant)
+
+
+@contextmanager
+def _revocacion_bloqueada(project_id, execution_id):
+    if timeline(project_id).filter(kind=PERMIT, pk=execution_id, data__session_budget=True).exists():
+        from servidor.agentes import fundadores
+        with fundadores._locked_project(project_id) as (_, project):
+            yield project
+    else:
+        with editing(project_id) as project:
+            yield project
 
 
 def revocar(project_id, *, user, execution_id):
@@ -950,16 +1000,26 @@ def revocar(project_id, *, user, execution_id):
     if type(execution_id) is not str or not _EXECUTION.fullmatch(execution_id):
         raise ValueError("Identificador de ejecución no válido")
     _proyecto(project_id, user)
-    with editing(project_id) as project:
-        actor = require_owner(user, project)
-        grant = timeline(project.pk, event_id=project.root_id).filter(
-            kind=PERMIT, pk=execution_id, actor_id=actor).first()
-        if grant is None:
-            raise NotAuthorized("El permiso no pertenece a este proyecto")
-        if not _revocado(grant):
-            append(project, project.root_id, kind=REVOKE, actor_id=actor, reason="Revocación del permiso real",
-                   data=dict(mode=MODE, **_acuse(grant)))
-        return dict(**_acuse(grant), active=False)
+    with _revocacion_bloqueada(project_id, execution_id) as project:
+        return _revocar_en_proyecto(project, user, execution_id)
+
+
+def _revocar_en_proyecto(project, user, execution_id, *, finalizar=False):
+    """El llamador ya bloqueó fondo y proyecto en la vía por sesión."""
+    actor = require_owner(user, project)
+    grant = timeline(project.pk, event_id=project.root_id).filter(
+        kind=PERMIT, pk=execution_id, actor_id=actor).first()
+    if grant is None:
+        raise NotAuthorized("El permiso no pertenece a este proyecto")
+    if finalizar and grant.data.get('session_budget') is not True:
+        raise NotAuthorized('El permiso no corresponde a una sesión')
+    if not _revocado(grant):
+        append(project, project.root_id, kind=REVOKE, actor_id=actor, reason="Revocación del permiso real",
+               data=dict(mode=MODE, **_acuse(grant)))
+        if not finalizar and grant.data.get('session_budget') is True:
+            from servidor.agentes import presupuesto_sesion
+            presupuesto_sesion.cerrar(project, execution_id, user=user)
+    return dict(**_acuse(grant), active=False)
 
 
 def _origen(project, graph, grant, event_id):

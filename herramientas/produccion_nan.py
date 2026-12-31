@@ -74,6 +74,8 @@ class Cuenta:
                     or grant['requested_at'] != self.solicitud_tokens[1].isoformat()):
                 raise PermissionError('Falta la nueva confirmación real del titular')
             expected = 'tokens-v2'
+        if grant.get('session_budget') is True and expected != 'tokens-v2':
+            raise PermissionError('Falta la autorización de sesión')
         if grant.get('cost_consent') != expected:
             raise PermissionError('Falta la aprobación de coste del lanzamiento')
         binding = book.project_profiles[pid]
@@ -93,10 +95,10 @@ class Cuenta:
             proyecto, solicitada = self.solicitud_tokens
             if (pid != proyecto or not prueba.solicitud_vigente(
                     pid, binding['models'], book.now, *self.periodo, owner=user,
-                    requested_at=solicitada, state='ready')):
+                    requested_at=solicitada, state='ready', session_budget=grant.get('session_budget', False))):
                 raise PermissionError('Solicitud de prueba no vigente')
             prueba.contrastar(pid, binding['models'], binding['rates'], book.now, *self.periodo)
-            return
+            return grant.get('session_budget') is True
         for model in binding['models'].values():
             version = binding['rates'][model]['version']
             rows = (RateConfirmation.objects if version == VERSION else
@@ -140,19 +142,25 @@ def preparar_prueba(user, pid, r, propia):
     from servidor.agentes.conexion_real import _ficha
     from servidor.administracion.proyectos import require_administrator
     require_administrator(user)
-    if not prueba.habilitado(pid) or r.token_test is not True or r.models != prueba.MODELOS:
+    sesion = r.session_budget is True
+    if (not prueba.habilitado(pid) or r.token_test is not True or r.owner_id != user.pk
+            or r.project_id != pid or not prueba.modelos_validos(r.models)
+            or (not sesion and r.models != prueba.MODELOS)):
         raise PermissionError
     saldo = saldo_nan.consultar()
     limite = 140_000_000
     instante = int(time())
     comprobar_saldo(saldo, limite, instante)
     inicio, fin = saldo.period_start, saldo.period_end
-    if propia.filter(state='checking', token_test=True, observed_period_start__isnull=True,
+    if propia.filter(pk=r.pk, owner=user, project_id=pid, models=r.models, individual=r.individual,
+                     session_budget=sesion, state='checking', token_test=True, observed_period_start__isnull=True,
                      observed_period_end__isnull=True).update(observed_period_start=inicio,
                                                               observed_period_end=fin) != 1:
         raise PermissionError('Cambió la solicitud de prueba')
     datos = dict(period_start=inicio, period_end=fin, included_micros=limite, included_only=True,
                  individual=r.individual, versions=dict.fromkeys(r.models.values(), prueba.PREFIJO+pid))
+    if sesion:
+        datos['solicitud_sesion_id'] = r.requested_at
     return _ficha(datos, r.models), Cuenta(user.pk, (inicio, fin), limite, instante, (pid, r.requested_at))
 
 
@@ -204,7 +212,14 @@ def enviar(cuenta, request, *, user, auth, step, rid, lease, vinculo, observado)
             from servidor.agentes import fundadores, investigacion_real as flujo, turno_fundador
             with fundadores._locked_project(step.turn['project_id']) as (book, project):
                 flujo._releer(project, user, auth, step, rid, lease)
-                cuenta.comprobar(user, book, step.turn)
+                sesion = cuenta.comprobar(user, book, step.turn) is True
+                if sesion != (step.scope.get('session_budget') is True):
+                    return
+                if sesion:
+                    from servidor.agentes.presupuesto_sesion import exigir
+                    t = step.turn
+                    exigir(t['project_id'], t['execution_id'], t['agent_id'],
+                           t['estimated_tokens'] + t['margin'], run_id=t['run_id'])
                 turno = flujo._para_peticion(step.scope, step.turn)
                 if vinculo is not cuenta or turno_fundador.peticion_real(turno, step.context) != peticion:
                     return

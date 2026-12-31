@@ -243,13 +243,13 @@ def _modelos_servicio(servicios):
     return servicios.modelos() if hasattr(servicios, "modelos") else perfiles()
 
 
-def estado_presencia(cards, identidades, *, now, models=None):
+def estado_presencia(cards, identidades, *, now, models=None, sesion=False):
     """Exigir en el portal una ficha vigente y exacta por fundador."""
     pendiente = _estado(False, "El portal no acredita a Atlas y Nara")
     if type(cards) is not list or any(type(card) is not dict for card in cards):
         return pendiente
     # Una ficha adicional, aunque sea de otro fundador, tampoco es admisible.
-    models = perfiles(models)
+    models = models if sesion else perfiles(models)
     if len(cards) != len(models):
         return pendiente
     for name, model in models.items():
@@ -274,11 +274,14 @@ def estados(servicios, identidades, event_id, *, transporte=None, now=None):
                    and grant.get("event_id") == event_id and grant.get("active", True) is True)
         return _estado(vigente, "Esperando el inicio de P1 en el portal")
 
-    completas = (identidades.keys() == perfiles().keys()
+    sesion = getattr(servicios, 'session_budget', False) is True
+    seleccion = _modelos_servicio(servicios) if sesion else perfiles()
+    completas = (identidades.keys() == seleccion.keys()
                  and len(set(identidades.values())) == len(identidades))
     return dict(
         identidades=_estado(completas, "Faltan identidades locales por preparar"),
-        presencia=_consultar(lambda: estado_presencia(servicios.presencia(), identidades, now=now, models=_modelos_servicio(servicios)),
+        presencia=_consultar(lambda: estado_presencia(servicios.presencia(), identidades, now=now, models=_modelos_servicio(servicios),
+                                                   sesion=sesion),
                              "El portal no acredita a Atlas y Nara"),
         transporte=estado_transporte(transporte),
         fondo=_consultar(servicios.fondo, "Límites no disponibles"),
@@ -393,7 +396,7 @@ class Trabajador:
                     pass  # Sin acceso no se puede retirar. La presencia caduca sola.
 
 
-def _servicios(project_id, user):
+def _servicios(project_id, user, *, solicitud=None):
     """Unir los módulos del portal. Las negativas pierden su detalle privado."""
     from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
     from django.db import connection
@@ -420,6 +423,20 @@ def _servicios(project_id, user):
         presupuesto_real._titular(project, cuenta)
         return project.root_id
 
+    def modelos():
+        if solicitud is None:
+            return modelos_proyecto(project_id)
+        from servidor.administracion.models import WebLaunchRequest
+        from servidor.administracion.solicitud_nan import token_enabled
+
+        titular(copy(user))
+        if not token_enabled(project_id) or not WebLaunchRequest.objects.filter(
+                pk=solicitud.pk, owner=user, project_id=project_id, requested_at=solicitud.requested_at,
+                models=solicitud.models, individual=solicitud.individual, token_test=True,
+                session_budget=True, state__in=('checking', 'ready')).exists():
+            raise PermissionError('Solicitud no vigente')
+        return solicitud.models.copy()
+
     def registrar(links):
         # También el hilo de latidos y el cierre revalidan al titular.
         cuenta = copy(user)
@@ -428,7 +445,9 @@ def _servicios(project_id, user):
 
     return SimpleNamespace(
         project_id=project_id,
-        modelos=seguro(lambda: modelos_proyecto(project_id)),
+        modelos=seguro(modelos),
+        session_budget=solicitud is not None,
+        solicitud_sesion_id=solicitud.requested_at if solicitud is not None else None,
         titular=seguro(lambda: titular(user)),
         # Contrasta la cuenta que recibe la conexión, no la que conserva el servicio.
         acreditar=seguro(lambda cuenta: _contrastar_titular(project_id, cuenta)),
@@ -865,7 +884,7 @@ def _revalidar_pareja(identidades, *, user, exigir_fondo=False):
     fondo = _huellas_previas(user)
     if not fondo and exigir_fondo:
         raise FondoSinAcreditar("No consta el alta del periodo")
-    if fondo and any(fondo.get(name) != identidades[name] for name in perfiles()):
+    if fondo and any(fondo.get(name) != uid for name, uid in identidades.items()):
         raise Impedimento(DIRECTORIO_ORIGINAL)
     return fondo
 
@@ -1171,7 +1190,12 @@ def _identificar(directory, previas, *, crear, nombres=None, acreditadas=None, p
 
 def _ficha(fondo, models=None):
     """Validar el formato y copiar la ficha. El contraste corresponde al libro."""
+    solicitud = {}
+    if type(fondo) is dict and 'solicitud_sesion_id' in fondo:
+        fondo = fondo.copy()
+        solicitud['solicitud_sesion_id'] = fondo.pop('solicitud_sesion_id')
     copia = presupuesto_real.copiar_campos_fondo(fondo, error=FondoInvalido, models=models)
+    copia.update(solicitud)
     if any(type(v) is not str or not 0 < len(v) <= 128 or v.strip() != v or not v.isprintable()
            for v in copia["versions"].values()):
         raise FondoInvalido("Falta una versión de tarifa válida por modelo")
@@ -1205,8 +1229,12 @@ def _preparar_fondo(directory, previas, ficha, *, user, servicios, anotaciones, 
         if primera:
             _exigir_exclusion()
         try:
+            solicitud = {}
+            if 'solicitud_sesion_id' in ficha:
+                ficha = ficha.copy()
+                solicitud['solicitud_sesion_id'] = ficha.pop('solicitud_sesion_id')
             cambio = presupuesto_real.preparar_fondo(
-                servicios.project_id, user=user, identidades=identidades.copy(), ficha=ficha, models=_modelos_servicio(servicios),
+                servicios.project_id, user=user, identidades=identidades.copy(), ficha=ficha, models=_modelos_servicio(servicios), **solicitud,
                 **({'retirada': confirmacion['retirada']} if confirmacion and 'retirada' in confirmacion else {}))
         except PermissionError as exc:
             raise FondoSinAcreditar(
@@ -1215,7 +1243,8 @@ def _preparar_fondo(directory, previas, ficha, *, user, servicios, anotaciones, 
             raise FondoInvalido("Los datos del periodo no son válidos") from None
     if type(cambio) is not bool:
         raise Impedimento("El alta del periodo no devolvió una confirmación válida")
-    return {name: identidades[name] for name in perfiles()}
+    seleccion = _modelos_servicio(servicios) if getattr(servicios, 'session_budget', False) is True else perfiles()
+    return {name: identidades[name] for name in seleccion}
 
 
 @contextmanager
@@ -1306,7 +1335,7 @@ def _anotar_y_preparar_local(directory, anotaciones, *, user, servicios, confirm
         _contrastar_marcas(directory, marcas)
 
 
-def _emparejar(directory, identidades, user, links, models=None):
+def _emparejar(directory, identidades, user, links, models=None, *, sesion=False):
     """Vincular cada perfil al titular con la constancia local del anfitrión.
 
     El libro exige un fondo registrado. Su rechazo se propaga sin alternativa local.
@@ -1326,7 +1355,7 @@ def _emparejar(directory, identidades, user, links, models=None):
     runners = {
         name: planificar.open_runner(directory / name.lower(), name.lower(), identidades[name],
                                      web_key=public, capacity=1, model=model, clock=clock)
-        for name, model in perfiles(models).items()
+        for name, model in (models if sesion else perfiles(models)).items()
     }
     for name, runner in runners.items():
         if user is not None:
@@ -1359,6 +1388,12 @@ def _conectado(directory, *, user, servicios, transporte=None, fondo=None, confi
         presupuesto_real._validar_usuario(user)
     _acreditar_cuenta(servicios, user)
     ficha = None
+    sesion = getattr(servicios, 'session_budget', False) is True
+    if isinstance(fondo, dict):
+        if (('solicitud_sesion_id' in fondo) != sesion or
+                (sesion and (not isinstance(fondo['solicitud_sesion_id'], datetime) or
+                             fondo['solicitud_sesion_id'] != servicios.solicitud_sesion_id))):
+            raise FondoSinAcreditar('La ficha no corresponde a la solicitud')
     if fondo is not None:
         if hasattr(servicios, "modelos"):
             # La selección de modelos reconstruye el libro. Diagnosticar primero
@@ -1396,6 +1431,8 @@ def _conectado(directory, *, user, servicios, transporte=None, fondo=None, confi
                 if con_cuenta and previas:
                     _contrastar_huellas(previas, anotaciones, user=user)
                 if sin_fondo:
+                    if sesion:
+                        raise FondoSinAcreditar('Falta acreditar el periodo de la sesión')
                     trabajador.local = True
                     _anotar_y_preparar_local(directory, anotaciones, user=user, servicios=servicios,
                                              confirmacion=confirmacion, links=links)
@@ -1406,12 +1443,14 @@ def _conectado(directory, *, user, servicios, transporte=None, fondo=None, confi
                                                       confirmacion=confirmacion)
                     else:
                         acreditadas = _revalidar_perfiles(directory, confirmacion)
-                        identidades = _identificar(directory, previas, crear=True, acreditadas=acreditadas)
+                        identidades = _identificar(directory, previas, crear=True, acreditadas=acreditadas,
+                                                  **({'nombres': _modelos_servicio(servicios)} if sesion else {}))
                     if con_cuenta:
                         _exigir_exclusion()
                         _revalidar_pareja(identidades, user=user, exigir_fondo=True)
                     if hasattr(servicios, "modelos"):
-                        _emparejar(directory, identidades, user, links, _modelos_servicio(servicios))
+                        _emparejar(directory, identidades, user, links, _modelos_servicio(servicios),
+                                   **({'sesion': True} if sesion else {}))
                     else:
                         _emparejar(directory, identidades, user, links)
             yield trabajador
@@ -1440,7 +1479,8 @@ def comprobar(directory, *, user, servicios):
                     _contrastar_huellas(previas, anotaciones, user=user)
                 else:
                     previas = _contrastar_anteriores(directory, anotaciones, user=user)
-            identidades = _identificar(directory, previas, crear=False)
+            identidades = _identificar(directory, previas, crear=False, **(
+                {'nombres': _modelos_servicio(servicios)} if getattr(servicios, 'session_budget', False) is True else {}))
     elif user is not None:
         # Los antecedentes son del titular, no del directorio. Sin perfiles que comparar,
         # solo se exige que sean legibles y no se contradigan.

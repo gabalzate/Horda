@@ -113,7 +113,7 @@ def propose(directory, assignment, link, provider, *, user):
         return intentos.finalizar_intento(pid, **uid, result=result)
 
 
-def perfiles_reales(project_id, event_id, *, user):
+def perfiles_reales(project_id, event_id, *, user, nombres=("Atlas", "Nara")):
     """El canal privado acredita las dos identidades. La respuesta no elige autor."""
     from time import time
     from servidor.administracion import activacion_real
@@ -139,9 +139,9 @@ def perfiles_reales(project_id, event_id, *, user):
                 or channel_restricted(project_id, event_id, agent)):
             raise PermissionError("Perfil desconectado o restringido.")
         pair[name] = (agent, card["model"])
-    if len({agent for agent, model in pair.values()}) != 2:
+    if set(pair) != set(nombres) or len({p[0] for p in pair.values()}) != len(nombres):
         raise PermissionError("Se requieren dos fundadores distintos y acreditados.")
-    return pair["Atlas"], pair["Nara"]
+    return tuple(pair[n] for n in nombres)
 
 
 def comprobar_transporte(transporte):

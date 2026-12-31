@@ -1,10 +1,20 @@
 """Estimación interna del ensayo. No acredita precios ni excluye cargos externos."""
 from datetime import datetime, timedelta, timezone
 
+from .precios_nan import PRECIOS
+
 MODELOS = {'Atlas': 'deepseek-v4-flash', 'Nara': 'qwen4-35b-a3b'}
 PREFIJO = 'prueba-tokens-v1:'
 # model-guide (DeepSeek) y docs/api (Qwen, referencia de paquete).
-_IMPORTES = {'deepseek-v4-flash': (1050, 21, 4200), 'qwen4-35b-a3b': (345, 17, 2070)}
+# https://nan.builders/docs/api, POST /chat/completions: gemma4 no
+# descuenta saldo del proveedor. Sí consume tokens del agente y modelo.
+_IMPORTES = {**PRECIOS, 'gemma4': (0, 0, 0), 'qwen4-35b-a3b': (345, 17, 2070)}
+
+
+def modelos_validos(models):
+    return (type(models) is dict and MODELOS.keys() <= models.keys()
+            and models.keys() <= {'Atlas', 'Nara', 'Vega', 'Lira', 'Iris'}
+            and all(type(m) is str and m in _IMPORTES for m in models.values()))
 
 
 def habilitado(pid):
@@ -15,13 +25,17 @@ def habilitado(pid):
 
 def _solicitudes(pid, modelos, now, start, end, *, bloquear=False, **filtros):
     from servidor.administracion.models import WebLaunchRequest
-    if not habilitado(pid) or modelos != MODELOS or not start <= now < end:
+    if not habilitado(pid) or not modelos_validos(modelos) or not start <= now < end:
         return ()
     instante = datetime.now(timezone.utc)
     if not start <= instante.timestamp() < end:
         return ()
+    if modelos != MODELOS:
+        if filtros.get('session_budget', True) is not True:
+            return ()
+        filtros['session_budget'] = True
     filas = WebLaunchRequest.objects.select_related('project__root').filter(
-        project_id=pid, token_test=True, models=MODELOS, state__in=('checking', 'ready'),
+        project_id=pid, token_test=True, models=modelos, state__in=('checking', 'ready'),
         owner__is_active=True, owner__is_superuser=True, observed_period_start=start,
         observed_period_end=end,
         requested_at__lte=instante, **filtros)
@@ -38,11 +52,16 @@ def solicitud_vigente(pid, modelos, now, start, end, **filtros):
 
 def fecha_lista(scope, user, now, *, bloquear=False):
     ids = scope['identities']
-    if ids.keys() != MODELOS.keys() or set(ids.values()) != scope['individual'].keys():
+    sesion = scope.get('session_budget', False)
+    modelos = scope['models']
+    if (type(sesion) is not bool or not modelos_validos(modelos)
+            or (not sesion and modelos != MODELOS) or ids.keys() != modelos.keys()
+            or len(set(ids.values())) != len(ids) or set(ids.values()) != scope['individual'].keys()):
         return None
     limits = {name: scope['individual'][uid] for name, uid in ids.items()}
     rows = _solicitudes(scope['project_id'], scope['models'], now, scope['period_start'],
-                        scope['period_end'], bloquear=bloquear, owner=user, state='ready', individual=limits)
+                        scope['period_end'], bloquear=bloquear, owner=user, state='ready', individual=limits,
+                        session_budget=sesion)
     if len(rows) != 1 or any(type(n) is not int or n <= 0 for n in rows[0].individual.values()):
         return None
     return rows[0].requested_at
@@ -64,7 +83,7 @@ def importes(pid, modelos, now, start, end):
     if not solicitud_vigente(pid, modelos, now, start, end):
         raise PermissionError('Referencia interna fuera de la solicitud')
     return {m: dict(version=PREFIJO+pid, input=a, cache=b, output=c, scale=100)
-            for m, (a,b,c) in _IMPORTES.items()}
+            for m, (a,b,c) in _IMPORTES.items() if m in modelos.values()}
 
 
 def estimadas(versions):

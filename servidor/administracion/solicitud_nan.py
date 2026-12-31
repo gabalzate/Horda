@@ -55,7 +55,15 @@ def solicitar(request, project_id):
     names = ('Atlas', 'Nara')
     try:
         testing = token_enabled(project.pk)
+        session = testing and data.getlist('session_budget') == ['1']
+        if session:
+            plan = plan_real.plan_sesion(project)
+            if not isinstance(plan, dict) or not {'Atlas', 'Nara'} <= plan.keys() <= {'Atlas', 'Nara', 'Vega', 'Lira', 'Iris'}:
+                raise ValueError
+            names = tuple(plan)
         fields = {*names, 'consent', 'create'}
+        if session:
+            fields.add('session_budget')
         if testing:
             fields.add('token_test')
         fundadores._real_fields(request, fields)
@@ -66,24 +74,26 @@ def solicitar(request, project_id):
                 or not all(re.fullmatch(r'[1-9][0-9]{0,18}', data[n]) for n in names)):
             raise ValueError
         limits = {n: int(data[n]) for n in names}
-        if max(limits.values()) >= 2**63:
+        if max(limits.values()) >= 2**63 or (session and any(limits[n] != plan[n]['tokens'] for n in names)):
             raise ValueError
     except ValueError:
         return HttpResponseBadRequest()
     try:
-        models = plan_real.modelos_proyecto(project.pk)
+        models = {n: plan[n]['model'] for n in names} if session else plan_real.modelos_proyecto(project.pk)
     except ValueError:
         models = {}
     if set(models) != set(names):
         return HttpResponse("Revisa los modelos de Atlas y Nara. / Check the Atlas and Nara models.", status=409)
     with transaction.atomic():
         row, created = WebLaunchRequest.objects.select_for_update().get_or_create(
-            owner=request.user, defaults=dict(token_test=testing, project=project, individual=limits, models=models))
+            owner=request.user, defaults=dict(token_test=testing, session_budget=session, project=project, individual=limits, models=models))
         if not created:
             if _vigente(row):
                 return HttpResponse("Solicitud en curso. / Request in progress.", status=409)
             row.project, row.individual, row.models, row.state = project, limits, models, 'pending'
             row.token_test = testing
+            row.session_budget = session
+            row.error_code = ''
             row.observed_period_start = row.observed_period_end = None
             row.save()
     return redirect(reverse('project_founders', args=[project.pk]) + '#consulta-nan')

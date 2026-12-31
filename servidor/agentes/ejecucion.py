@@ -195,6 +195,8 @@ def alcance_real(project, graph, event_id, *, user):
                   origin=scope["origin"])
     if scope.get('cost_consent') == 'tokens-v2':
         result['cost_consent'] = 'tokens-v2'
+        if scope.get('session_budget') is True:
+            result['session_budget'] = True
         if scope.get('open_proposals') is True:
             result['open_proposals'] = True
     if 'founder_plan' in scope:
@@ -300,7 +302,9 @@ def convocar_real(project, graph, scope, *, user):
         data = previous.data
         mercado._publish(project, previous, event_id=event_id, question='P1', actor_id=require_administrator(user),
                          task_id=planificacion._task_id(start), role='round_proposal', target_version=scope['target_version'],
-                         skill='planning', priority=1, slots=2, reason=data['reason'], previous_version=data['task_version'],
+                         # Cada original ocupa una plaza de la oferta, no una plaza de ejecución.
+                         skill='planning', priority=1, slots=len(scope['identities']) if scope.get('session_budget') else 2,
+                         reason=data['reason'], previous_version=data['task_version'],
                          planning_start=start.sequence, retry_permission=scope['permission_sequence'],
                          estimated_minutes=scope['limits']['estimated_minutes'], estimated_tokens=scope['limits']['estimated_tokens'])
         current = snapshot(project.pk)

@@ -1,5 +1,6 @@
 """La Horda · Contabilidad de las fases con permiso real. Sin transporte."""
 
+from datetime import datetime
 from types import MappingProxyType
 
 from kit.adaptadores.nan_fundadores import MODELOS
@@ -27,7 +28,7 @@ CAMPOS_FONDO = frozenset({
 
 
 def modelos_validos(models):
-    return (type(models) is dict and models.keys() == PERFILES.keys()
+    return (type(models) is dict and PERFILES.keys() <= models.keys() <= {"Atlas", "Nara", "Vega", "Lira", "Iris"}
             and all(_admitido(m) for m in models.values()))
 
 
@@ -36,7 +37,7 @@ def perfiles(models=None):
         return dict(PERFILES)
     if not modelos_validos(models):
         raise ValueError("Perfiles de proyecto no válidos")
-    return models.copy()
+    return {name: models[name] for name in ('Atlas', 'Nara', 'Vega', 'Lira', 'Iris') if name in models}
 
 
 def _texto(valor):
@@ -115,6 +116,7 @@ def _condiciones(book, project_id, *, now=None):
     binding = book.project_profiles.get(project_id)
     if (type(binding) is not dict or binding.get("project_id") != project_id
             or not modelos_validos(binding.get("models"))
+            or (binding.get('session_budget') is not True and binding['models'].keys() != PERFILES.keys())
             or type(binding.get("period_start")) is not int
             or binding.get("period_start") != config["period_start"]):
         return "project_profiles_missing"
@@ -129,7 +131,12 @@ def _condiciones(book, project_id, *, now=None):
             or any(type(uid) is not str or not uid.strip() for uid in identities.values())
             or len(set(identities.values())) != len(identities)):
         return "project_profiles_missing"
-    for name in PERFILES:
+    if binding.get("session_budget") is True:
+        individual = binding.get('individual')
+        if (type(individual) is not dict
+                or individual.keys() != {identities[name] for name in binding['models']}):
+            return 'individual_limit_missing'
+    for name in binding["models"]:
         limit = individual.get(identities[name])
         if not _positivo(limit) or (daily != POR_IDENTIDAD and limit > daily):
             return "individual_limit_missing"
@@ -163,8 +170,10 @@ def _validar_identidades(identidades):
 
 def copiar_campos_fondo(ficha, *, error=ValueError, models=None):
     """Comprueba el formato y los topes. Cada entrada valida después sus versiones."""
-    if type(ficha) is not dict or ficha.keys() not in (CAMPOS_FONDO, CAMPOS_FONDO - {"daily_tokens"}):
+    if type(ficha) is not dict or (ficha.keys() - {"solicitud_sesion_id"}) not in (CAMPOS_FONDO, CAMPOS_FONDO - {"daily_tokens"}):
         raise error("Los datos del fondo están incompletos o no se reconocen")
+    if "solicitud_sesion_id" in ficha and not isinstance(ficha["solicitud_sesion_id"], datetime):
+        raise error("Fecha de solicitud inválida")
     start, end = ficha["period_start"], ficha["period_end"]
     if type(start) is not int or start < 0 or not _positivo(end) or start >= end:
         raise error("El periodo del fondo no es válido")
@@ -174,7 +183,7 @@ def copiar_campos_fondo(ficha, *, error=ValueError, models=None):
     if not _positivo(ficha["included_micros"]) or (daily != POR_IDENTIDAD and not _positivo(daily)):
         raise error("El saldo incluido y el tope diario deben ser enteros positivos")
     individual, versions = ficha["individual"], ficha["versions"]
-    if (type(individual) is not dict or individual.keys() != PERFILES.keys()
+    if (type(individual) is not dict or individual.keys() != perfiles(models).keys()
             or any(not _positivo(limit) or (daily != POR_IDENTIDAD and limit > daily) for limit in individual.values())):
         raise error("Atlas y Nara necesitan un tope positivo que no supere el diario")
     if type(versions) is not dict or versions.keys() != set(perfiles(models).values()):
@@ -192,7 +201,7 @@ def _validar_ficha(ficha, models):
     return copia
 
 
-def preparar_fondo(project_id, *, user, identidades, ficha, now=None, models=None, retirada=None):
+def preparar_fondo(project_id, *, user, identidades, ficha, now=None, models=None, retirada=None, solicitud_sesion_id=None):
     """Alta del fondo y asociación del proyecto. No concede permiso ni acredita presencia.
 
     Devuelve True solo si añade algún asiento. Repetir los mismos datos no
@@ -205,6 +214,9 @@ def preparar_fondo(project_id, *, user, identidades, ficha, now=None, models=Non
     identidades = _validar_identidades(identidades)
     models = perfiles(models)
     ficha = _validar_ficha(ficha, models)
+    if solicitud_sesion_id is not None and ficha.get("solicitud_sesion_id", solicitud_sesion_id) != solicitud_sesion_id:
+        raise PermissionError("Solicitud contradictoria")
+    solicitud_sesion_id = ficha.get("solicitud_sesion_id", solicitud_sesion_id)
 
     from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
     from . import catalogo, fundadores
@@ -233,6 +245,7 @@ def preparar_fondo(project_id, *, user, identidades, ficha, now=None, models=Non
             individual={identidades[name]: limit for name, limit in ficha["individual"].items()},
             reason="Alta del fondo acreditada por el titular", now=now,
             project_id=project_id, require_verified=True, not_before=instant, models=models,
+            **({"solicitud_sesion_id": solicitud_sesion_id} if solicitud_sesion_id is not None else {}),
             **({'retirada': retirada} if retirada is not None else {}))
     except (PermissionDenied, ObjectDoesNotExist):
         raise PermissionError("Proyecto no autorizado") from None
@@ -249,7 +262,7 @@ def comprobar(project_id, *, user):
     reason = _condiciones(book, project_id)
     if not reason:
         # Sin estimación todavía, comprobar al menos un token más un margen positivo.
-        for name in PERFILES:
+        for name in book.project_profiles[project_id]["models"]:
             try:
                 fundadores._estimate(book, name, 2, session_cap=2, project_id=project_id,
                                      binding=book.project_profiles[project_id])
@@ -313,8 +326,12 @@ def _contrastar_fondo(grant, config, *, binding=None):
         raise PermissionError("Configuración del permiso inválida")
     if any(type(identities.get(name)) is not str or not identities[name].strip() for name in PERFILES):
         raise PermissionError("Configuración del permiso inválida")
-    required = {identities[name] for name in PERFILES}
-    if len(required) != len(PERFILES):
+    names = PERFILES
+    if binding and binding.get("session_budget") is True:
+        names = binding["models"]
+        individual = binding["individual"]
+    required = {identities[name] for name in names}
+    if len(required) != len(names):
         raise PermissionError("Configuración del permiso inválida")
     expected = {"period_start": period_start, "period_end": period_end, "daily_tokens": daily}
     seen = set()
@@ -390,7 +407,16 @@ def _autorizar(project, turno, user, book, name, cuenta=None):
                 raise PermissionError('Falta la nueva confirmación real del titular')
         if (grant.get('cost_consent') in ('tokens-v1', 'tokens-v2')) != estimado:
             raise PermissionError('Consentimiento ajeno al modo del fondo')
-        _contrastar_fondo(grant, book.config, binding=book.project_profiles[pid])
+        binding = book.project_profiles[pid]
+        if binding.get("session_budget") is True:
+            if (grant.get("session_budget") is not True or grant.get("cost_consent") != "tokens-v2"
+                    or grant.get('requested_at') != binding['solicitud_sesion_id']):
+                raise PermissionError("Falta el permiso de sesión")
+            from .presupuesto_sesion import exigir
+            exigir(pid, turno["execution_id"], turno["agent_id"], turno["estimated_tokens"] + turno["margin"])
+        elif grant.get("session_budget") is True:
+            raise PermissionError("Falta la asociación de sesión")
+        _contrastar_fondo(grant, book.config, binding=binding)
         if turno["phase"] == "proponer":
             tasks, _, _ = mercado._state(pid, book.now)
             task = tasks.get(turno["task_id"])

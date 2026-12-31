@@ -132,8 +132,10 @@ def detener(request, project_id):
     try:
         with _directorio(request.user, project) as (_, fd):
             if fd is not None:
-                if not _reservar(fd):
-                    os.pwrite(fd, b'S', 2)
+                # Incluso tras una caída: desarmar la recuperación antes de
+                # tocar la BD. El supervisor exige el marcador ready intacto.
+                _reservar(fd)
+                os.pwrite(fd, b'S', 2)
                 filas = solicitud_nan.WebLaunchRequest.objects.filter(
                     owner=request.user, project=project, state='ready')
                 fecha = filas.values_list('requested_at', flat=True).first()

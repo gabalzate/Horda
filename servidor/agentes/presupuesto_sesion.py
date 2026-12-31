@@ -113,16 +113,14 @@ def resumen(project, *, user):
 
 
 def cambiar(project, *, user, ejecucion, revision, accion, nombre=None, tokens=None):
-    from servidor.administracion.activacion_real import revocar
+    from servidor.administracion.activacion_real import _revocar_en_proyecto
     with _bloqueo(project.pk) as p:
         _titular(p, user)
         row = SessionBudget.objects.filter(project_id=p.pk, owner_id=user.pk, execution=ejecucion).first()
         if not row or type(revision) is not int or row.revision != revision or _ciclo(row) not in ('activa', 'pausada'):
             raise ValueError('Revisión de sesión no válida')
         if accion == 'finalizar' and nombre is None and tokens is None:
-            revocar(p.pk, user=user, execution_id=ejecucion)
-            # La revocación puede llamar a cerrar en esta misma transacción.
-            # Proyectar una única transición desde la revisión aceptada.
+            _revocar_en_proyecto(p, user, ejecucion, finalizar=True)
             _ciclo(row, 'finalizar')
             row.revision += 1
             row.save(update_fields=['movements', 'revision'])
@@ -163,7 +161,9 @@ def _autorizada(p, x):
     return row
 
 
-def habilitados(project_id, execution_id):
+def habilitados(project_id, execution_id, *, minimo=1):
+    if type(minimo) is not int or minimo < 1:
+        raise ValueError('Reserva mínima no válida')
     with _bloqueo(project_id) as p:
         row = _autorizada(p, execution_id)
         if not row:
@@ -171,7 +171,7 @@ def habilitados(project_id, execution_id):
         if _ciclo(row) != 'activa':
             return ()
         return tuple(n for n in ('Atlas', 'Nara', 'Vega', 'Lira', 'Iris') if n in row.agents
-                     and row.agents[n]['estado'] == 'activo' and row.agents[n]['asignado'] > sum(_cargos(row, row.agents[n]['uid'])[:2]))
+                     and row.agents[n]['estado'] == 'activo' and row.agents[n]['asignado'] >= minimo + sum(_cargos(row, row.agents[n]['uid'])[:2]))
 
 
 def exigir(project_id, execution_id, agent_id, tokens, *, run_id=None):

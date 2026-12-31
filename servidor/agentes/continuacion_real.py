@@ -2,6 +2,25 @@
 from datetime import datetime
 
 
+def pendientes(perfiles, originales, disponibles, ultimo):
+    autores = dict(originales)
+    candidatos = [p for p in perfiles if p[0] in disponibles and p[0] not in autores]
+    return sorted(candidatos, key=lambda p: p[0] == ultimo)
+
+
+def critico(perfiles, originales, disponibles, comentarios):
+    """Elegir entre autores; un acuse previo fija el rol incluso tras una pausa."""
+    autores = dict(originales)
+    candidatos = (p for p in (*perfiles[1:], perfiles[0]) if p[0] in autores)
+    if not comentarios:
+        return next((p for p in candidatos if p[0] in disponibles), None)
+    if len(comentarios) == 1:
+        perfil = next((p for p in candidatos if p[0] == comentarios[0]['actor']), None)
+        if perfil:
+            return perfil
+    raise PermissionError('Crítica sin autor único acreditado.')
+
+
 def siguiente(pair, originals, last):
     eligible = [profile for profile in pair if profile[0] not in dict(originals)]
     return next((profile for profile in eligible if profile[0] != last), eligible[0])

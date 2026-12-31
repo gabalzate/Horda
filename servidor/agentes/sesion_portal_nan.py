@@ -37,10 +37,15 @@ def leer(path):
 def _comprobar_catalogo(proyecto, modelos, *, exigir_plan=False):
     from herramientas import capacidades_nan
     from servidor.administracion.plan_real import Project, plan_proyecto
-    plan = plan_proyecto(Project.objects.select_related('root').get(pk=proyecto), modelos)
+    proyecto_actual = Project.objects.select_related('root').get(pk=proyecto)
+    if exigir_plan and len(modelos) > 2:
+        from servidor.administracion.plan_real import plan_sesion
+        plan = plan_sesion(proyecto_actual)
+    else:
+        plan = plan_proyecto(proyecto_actual, modelos)
     if exigir_plan and plan is None:
         raise PermissionError('Falta el plan de la prueba')
-    caps = capacidades_nan.consultar(models=tuple(modelos.values()))
+    caps = capacidades_nan.consultar(models=tuple(dict.fromkeys(modelos.values())))
     for nombre, modelo in modelos.items():
         fila = plan[nombre] if plan is not None else dict(model=modelo, effort='', tokens=1)
         if fila['model'] != modelo:
@@ -117,7 +122,14 @@ def consumir(args, user, filas, inicio, parar, ahora, control=None):
             raise PermissionError
         return raiz
 
+    def supervisor_perdido():
+        return (estado == 'ready' and getattr(r, 'session_budget', False) and control is not None
+                and os.getppid() != control.padre and os.fstat(control.fd).st_size == 2)
+
     try:
+        if getattr(r, 'session_budget', False) is True:
+            servicios = conexion._servicios(args.proyecto, user, solicitud=r)
+            titular = servicios.titular
         raiz = vigente()
         # Conectar nunca debe reanudar un lanzamiento previo del proyecto.
         if servicios.permiso(raiz) is not None:
@@ -128,7 +140,9 @@ def consumir(args, user, filas, inicio, parar, ahora, control=None):
         if tokens is not getattr(r, 'token_test', False):
             raise PermissionError
         if tokens:
-            if not prueba.habilitado(args.proyecto) or r.models != prueba.MODELOS:
+            modelos_ok = (prueba.modelos_validos(r.models) if getattr(r, 'session_budget', False)
+                          else r.models == prueba.MODELOS)
+            if not prueba.habilitado(args.proyecto) or not modelos_ok:
                 raise PermissionError
             from herramientas.produccion_nan import preparar_prueba
             propia = propia.filter(token_test=True)
@@ -188,13 +202,16 @@ def consumir(args, user, filas, inicio, parar, ahora, control=None):
                 if not parar():
                     sleep(0.5 if resultado['state'] in conexion.AVANCES else 4)
     except PermissionError:
-        propia.filter(state=estado).update(state='stopped' if estado == 'ready' else 'error')
+        if not supervisor_perdido():
+            propia.filter(state=estado).update(state='stopped' if estado == 'ready' else 'error',
+                                              error_code='connection_denied')
         raise
     except Exception:
-        propia.filter(state=estado).update(state='error')
+        propia.filter(state=estado).update(state='error', error_code='connection_failed')
         raise
     else:
-        propia.filter(state=estado).update(state='stopped')
+        if not supervisor_perdido():
+            propia.filter(state=estado).update(state='stopped')
 
 
 def main(argv=None, *, control=None):
