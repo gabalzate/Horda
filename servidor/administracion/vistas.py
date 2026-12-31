@@ -1,6 +1,7 @@
 """Páginas de lectura pública y alta administrativa para el ensayo."""
 
 import json
+import re
 from collections import Counter
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -378,7 +379,13 @@ def tracking(request, project_id, tracking_id):
         if deliveries:
             handoffs = _delivery_context(receipt, deliveries)
         receipt.setdefault("label", receipt["author"]["alias"])
+    open_originals = False
+    if not receipt["author"]:
+        from servidor.investigacion.propuestas_abiertas import listar
+        limit = snapshot(project_id).cut if version_cut is None else version_cut
+        open_originals = bool(listar(project_id, question.pk, until=limit))
     return render(request, "portal/seguimiento.html", {
+        "open_originals": open_originals,
         "tracking": receipt, "question": question,
         "effects": contribution_effects(receipt["entries"]),
         "impact": impact(project, receipt, until=requested_cut),
@@ -496,6 +503,11 @@ def contribute(request, project_id, event_id, request_id=None):
         request.session["source_author"] = token_hex(32)
     if request.method == "GET":
         fields["contribution_id"] = uuid4()
+        # Referencia editable, nunca una cita, permiso o vínculo validado.
+        branch = request.GET.get("rama", "")
+        if call is None and re.fullmatch(r"[1-9][0-9]{0,18}\.[1-9][0-9]{0,8}", branch):
+            label = "Suggested branch" if get_language() == "en" else "Rama sugerida"
+            fields["passage"] = f"{label} #{branch} ({event.question_id} v{event.version}): "
     context = {"project": project, "event": event, "draft": fields, "report": report,
                "call": call, "language_form": "contribution"}
     unavailable = call is not None and call.form is None

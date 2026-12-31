@@ -429,6 +429,7 @@
     {% endfor %}</ul>
   </details>
   {% endif %}
+  {% include 'portal/propuestas_abiertas.html' %}
   <details class="box discussion"{% if mode == 'arbol' or mode == 'ficha' or mode == 'lista' %} open{% endif %}>
     <summary>
       <h2 id="titulo-canal">{% translate 'Conversación pública' %}</h2>

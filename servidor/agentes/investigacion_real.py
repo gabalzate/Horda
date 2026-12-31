@@ -14,8 +14,8 @@ from django.db import transaction
 
 from servidor.administracion.estado import project_state
 from servidor.administracion.proyectos import require_administrator
-from servidor.investigacion import motor, rondas
-from servidor.investigacion.acciones import editing, timeline
+from servidor.investigacion import motor, propuestas_abiertas, rondas
+from servidor.investigacion.acciones import append, editing, timeline
 from servidor.investigacion.ayuda import availability
 from servidor.investigacion.grafo import snapshot
 
@@ -390,6 +390,9 @@ def _guardar(project, step, rid, place, data):
             or not originals or originals[-1] != (turn["agent_id"], receipt["sequence"])
             or receipt["sequence"] <= turn["cut"] or int(time()) >= lease["expires_at"]):
         raise PermissionError("El acuse no está vigente.")
+    if step.scope.get('cost_consent') == 'tokens-v2' and step.scope.get('open_proposals') is True:
+        append(project, turn['event_id'], kind=propuestas_abiertas.MARCA, actor_id=turn['agent_id'],
+               reason='Propuesta fundadora abierta para trabajar, sin decisión.', data=receipt)
     return _estado("proposed")
 
 

@@ -13,7 +13,12 @@
     {% endif %}
   </div>
   {% if not round.proposals %}
+    {% load propuestas_abiertas %}{% originales_abiertos project.pk selected.event_id cut as open_rows %}
+    {% if open_rows %}
+    <p>{% if lang == 'en' %}The formal comparison is pending. You can already discuss the suggested branches.{% else %}La comparación formal sigue pendiente. Ya puedes debatir las ramas sugeridas.{% endif %}</p>
+    {% else %}
     <p>{% if round.count == 1 %}{% translate 'Hace falta otra propuesta independiente para abrir el debate.' %} {% endif %}{% translate 'Las propuestas se publicarán juntas cuando se abra el debate.' %}</p>
+    {% endif %}
   {% elif comparison %}
     {% if debate_synthesis %}{% include "portal/sintesis_debate.html" with summary=debate_synthesis only %}{% endif %}
     <section id="comparar" aria-labelledby="titulo-comparar">

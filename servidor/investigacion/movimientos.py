@@ -9,6 +9,7 @@ from .rondas import public_round
 
 
 _TITLES = {
+    "planning.open_proposal": gettext_noop("Propuesta abierta a aportes para %(question)s"),
     "round.start": gettext_noop("Se abrió la investigación"),
     "round.initial": gettext_noop("Se recibió una propuesta para %(question)s"),
     "round.reveal": gettext_noop("Se abrió el debate de %(question)s"),

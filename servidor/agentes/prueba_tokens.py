@@ -23,12 +23,13 @@ def _solicitudes(pid, modelos, now, start, end, *, bloquear=False, **filtros):
     filas = WebLaunchRequest.objects.select_related('project__root').filter(
         project_id=pid, token_test=True, models=MODELOS, state__in=('checking', 'ready'),
         owner__is_active=True, owner__is_superuser=True, observed_period_start=start,
-        observed_period_end=end, requested_at__gt=instante-timedelta(hours=1),
+        observed_period_end=end,
         requested_at__lte=instante, **filtros)
     if bloquear:
         filas = filas.select_for_update(of=('self',))
     return tuple(r for r in filas if r.project.root.author_id == f'admin-{r.owner_id}'
-                 and r.project.root.project_id == pid)
+                 and r.project.root.project_id == pid
+                 and (r.state == 'ready' or r.requested_at > instante - timedelta(minutes=5)))
 
 
 def solicitud_vigente(pid, modelos, now, start, end, **filtros):

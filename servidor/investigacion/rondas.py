@@ -398,6 +398,16 @@ def review_progress(project_id, event_id, *, now=None, local_only=False):
         for row in rows:
             if row.kind == "round.review" and row.data["reference"] == last.sequence:
                 return row
+        # El corte comprobado al depositar abarca todo el proyecto. No tomar
+        # el bloqueo del fondo desde editing ni usar el reloj del diagnóstico
+        # para medir el envío: `now` puede ser un corte de revisión simulado.
+        from kit.adaptadores.nan_fundadores import PLAZO_SEGUNDOS
+        from servidor.agentes.models import FounderAttempt
+        # El pase privado dura 30 s; después, como máximo un plazo de red.
+        desde = datetime.now(UTC) - timedelta(seconds=30 + PLAZO_SEGUNDOS)
+        if FounderAttempt.objects.filter(project_id=project.pk, state="enviando",
+                                         reconciled_at__isnull=True, created_at__gte=desde).exists():
+            return None
         missing = decision is not None and bool(decision.data.get("missing_criteria"))
         if missing:
             check.update(reason=gettext_noop("Criterio pendiente"),

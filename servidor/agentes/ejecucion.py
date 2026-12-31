@@ -195,14 +195,30 @@ def alcance_real(project, graph, event_id, *, user):
                   origin=scope["origin"])
     if scope.get('cost_consent') == 'tokens-v2':
         result['cost_consent'] = 'tokens-v2'
+        if scope.get('open_proposals') is True:
+            result['open_proposals'] = True
     if 'founder_plan' in scope:
         result['founder_plan'] = scope['founder_plan']
     offers = rows.filter(kind="market.publish", data__planning_start=opening.sequence)
     offer = offers.first()
+    from . import continuacion_real
+    if continuacion_real.autorizado(scope):
+        if not offer:
+            raise PermissionError('Falta la tarea previa')
+        continuacion_real.acreditar(project, rows, scope, offer)
+        result['retry_proposal'] = True
+        if offers.count() == 1:
+            if rows.filter(kind__in=('round.initial', 'planning.receipt', 'round.reveal')).exists():
+                raise PermissionError('La ronda ya tiene originales')
+            return result
+        offer = offers.last()
+        if (offers.count() != 2 or offer.data.get('retry_permission') != scope['permission_sequence']
+                or offer.data.get('previous_version') != 't1' or offer.data.get('task_version') != 't2'):
+            raise PermissionError('La continuación no corresponde al permiso')
     if not offer:
         return result
     # Una sustitución de tarea no puede cambiar la clave de un envío incierto.
-    if (offers.count() != 1 or offer.data.get("role") != "round_proposal"
+    if ((not result.get('retry_proposal') and offers.count() != 1) or offer.data.get("role") != "round_proposal"
             or type(offer.data["planning_start"]) is not int
             or any(offer.data.get(k) != expected[k] for k in ("event_id", "question_id", "target_version"))
             or any(type(offer.data.get(k)) is not str or not offer.data[k].strip()
@@ -238,7 +254,27 @@ def ayuda_pendiente_real(rows, scope):
 def convocar_real(project, graph, scope, *, user):
     """P04 autoriza el gasto pero no publica plazas. Llamar bajo ambos cerrojos."""
     event_id = scope["event_id"]
-    node, rows, _ = _round(graph, event_id)
+    node, rows, start = _round(graph, event_id)
+    if scope.get('retry_proposal') is True:
+        from . import continuacion_real, mercado
+        from .models import FounderAttempt
+        if FounderAttempt.objects.filter(execution_id=scope['execution_id']).exists():
+            raise PermissionError('El permiso de continuación ya inició un intento')
+        previous = rows.get(kind='market.publish', data__planning_start=start.sequence)
+        continuacion_real.acreditar(project, rows, scope, previous)
+        if node['decision'] or rows.filter(kind__in=('round.initial', 'planning.receipt', 'round.reveal')).exists():
+            raise PermissionError('La ronda ya no admite continuación')
+        data = previous.data
+        mercado._publish(project, previous, event_id=event_id, question='P1', actor_id=require_administrator(user),
+                         task_id=planificacion._task_id(start), role='round_proposal', target_version=scope['target_version'],
+                         skill='planning', priority=1, slots=2, reason=data['reason'], previous_version='t1',
+                         planning_start=start.sequence, retry_permission=scope['permission_sequence'],
+                         estimated_minutes=scope['limits']['estimated_minutes'], estimated_tokens=scope['limits']['estimated_tokens'])
+        current = snapshot(project.pk)
+        bound = alcance_real(project, current, event_id, user=user)
+        if bound != dict(scope, task_id=data['task_id'], task_version='t2'):
+            raise PermissionError('Convocatoria de continuación incompatible')
+        return current, bound
     if (node["decision"] or rows.filter(kind__in=("round.initial", "round.reveal", "planning.enable")).exists()
             or planificacion._block(graph, node, rows, scope["limits"], None)):
         raise PermissionError("La ronda no admite una convocatoria.")

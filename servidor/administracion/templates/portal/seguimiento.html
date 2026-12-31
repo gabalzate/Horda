@@ -140,7 +140,12 @@
         {% endif %}
       {% endwith %}
     {% else %}
-      <p id="titulo-agente">{% translate 'Las propuestas iniciales se publicarán juntas cuando se abra el debate.' %}</p>
+      {% if open_originals %}
+        {% get_current_language as language %}
+        <p id="titulo-agente">{% if language == 'en' %}The formal comparison is pending. Check the question for open proposals.{% else %}La comparación formal sigue pendiente. Consulta la pregunta para ver las propuestas abiertas.{% endif %}</p>
+      {% else %}
+        <p id="titulo-agente">{% translate 'Las propuestas iniciales se publicarán juntas cuando se abra el debate.' %}</p>
+      {% endif %}
     {% endif %}
     <div>
       <label for="url">{% translate 'Enlace de seguimiento' %} · {% translate 'Solo lectura' %}</label>

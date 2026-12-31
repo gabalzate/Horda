@@ -319,6 +319,10 @@
             <p>{% if en %}Reservation per turn{% else %}Reserva por turno{% endif %}: <strong>{{ real_confirm.estimated_tokens|add:real_confirm.margin }} tokens</strong></p>
             {% if real_confirm.token_test %}<p role="alert" id="real-condiciones"><strong>{% if en %}I accept possible charges. Provider prices are unverified and automatic recharge is unknown. Token limits are not a monetary cap.{% else %}Asumo los posibles cargos. Los precios del proveedor no están verificados y se desconoce si hay recarga automática. Los límites de tokens no son un tope monetario.{% endif %}</strong></p>
             {% if project.settings_snapshot.trial.simulated_agents %}
+            {% if retry_proposal %}
+            <label><input required type="checkbox" name="retry_proposal" value="1">{% if en %}The previous attempt used tokens without recording a proposal. I authorize a new task for P1 with additional token use.{% else %}El intento anterior consumió tokens sin registrar una propuesta. Autorizo una nueva tarea para P1 con consumo adicional de tokens.{% endif %}</label>
+            {% endif %}
+            <label><input type="checkbox" name="open_proposals" value="1">{% if en %}Share each new founder proposal and its subquestions in full from the first valid submission. Others can contribute immediately. This is open discussion, not blind review or a final decision.{% else %}Mostrar cada propuesta de los fundadores y sus subpreguntas completas desde el primer aporte válido. Los demás podrán participar de inmediato. Es un debate abierto, no una revisión a ciegas ni una decisión final.{% endif %}</label>
             <label><input required type="checkbox" name="cost_consent" value="tokens-v2">{% if en %}Authorize real calls to NaN for this launch, not a simulation.{% else %}Autorizo llamadas reales a NaN para este lanzamiento, no una simulación.{% endif %}</label>
             {% else %}
             <label><input required type="checkbox" name="cost_consent" value="tokens-v1">{% if en %}I authorize this token test.{% else %}Autorizo esta prueba por tokens.{% endif %}</label>

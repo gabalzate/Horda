@@ -1,0 +1,21 @@
+{% load propuestas_abiertas %}{% originales_abiertos project.pk selected.event_id cut as rows %}
+{% if rows %}<section class="box wrap" aria-labelledby="ramas-sugeridas">
+  <h2 id="ramas-sugeridas">{% if lang == 'en' %}Suggested branches{% else %}Ramas sugeridas{% endif %} · {{ selected.question_id }} v{{ selected.version }}</h2>
+  <p>{% if lang == 'en' %}These proposals are provisional. You can contribute evidence to support or challenge a branch. Suggested branches are not approved questions.{% else %}Estas propuestas son provisionales. Puedes aportar evidencia a favor o en contra de una rama. Las ramas sugeridas no son preguntas aprobadas.{% endif %}</p>
+  {% for row in rows %}{% with p=row.proposal %}<article>
+    <h3>{% if lang == 'en' %}Proposal{% else %}Propuesta{% endif %} #{{ row.sequence|stringformat:'d' }} · <bdi>{{ row.actor }}</bdi></h3>
+    <dl>
+      <dt>{% if lang == 'en' %}General objective{% else %}Objetivo general{% endif %}</dt><dd>{{ p.general_objective }}</dd>
+      <dt>{% if lang == 'en' %}Specific objectives{% else %}Objetivos específicos{% endif %}</dt><dd><ol>{% for value in p.specific_objectives %}<li>{{ value }}</li>{% endfor %}</ol></dd>
+      <dt>{% if lang == 'en' %}Activities and criteria{% else %}Actividades y criterios{% endif %}</dt><dd><ul>{% for a in p.activities %}<li>{% if lang == 'en' %}Objective{% else %}Objetivo{% endif %} {{ a.objective_index|add:1 }}: {{ a.text }} · {{ a.criterion }}</li>{% endfor %}</ul></dd>
+      <dt>{% if lang == 'en' %}Assumptions{% else %}Supuestos{% endif %}</dt>{% for value in p.assumptions %}<dd>{{ value }}</dd>{% empty %}<dd>—</dd>{% endfor %}
+      <dt>{% if lang == 'en' %}Sources{% else %}Fuentes{% endif %}</dt>{% for value in p.sources %}<dd>{{ value }}</dd>{% empty %}<dd>—</dd>{% endfor %}
+    </dl>
+    {% if p.branches %}<ol>{% for b in p.branches %}<li>
+      <strong>{{ b.text }}</strong> · {{ b.contribution }}
+      {% if not history and lifecycle != 'finished' and lifecycle != 'system_finished' %}
+      <a href="{% url 'contribute' project.pk selected.event_id %}?rama={{ row.sequence|stringformat:'d' }}.{{ forloop.counter|stringformat:'d' }}">{% if lang == 'en' %}Contribute to branch{% else %}Aportar a la rama{% endif %} #{{ row.sequence|stringformat:'d' }}.{{ forloop.counter|stringformat:'d' }}</a>
+      {% endif %}
+    </li>{% endfor %}</ol>{% endif %}
+  </article>{% endwith %}{% endfor %}
+</section>{% endif %}

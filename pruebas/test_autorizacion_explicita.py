@@ -183,6 +183,12 @@ if __name__ == '__main__':
                         self.assertEqual(len(self.filas(real.PERMIT)), 1)
                         self.iniciar(intent, now=now, request=req, cost_consent='tokens-v2')
                         self.assertEqual(scope()['cost_consent'], 'tokens-v2')
+                        self.assertNotIn('open_proposals', scope())
+                        req.POST['open_proposals'] = '1'
+                        with self.assertRaises(PermissionError):
+                            self.iniciar(intent, now=now, request=req, cost_consent='tokens-v2')
+                        self.assertNotIn('open_proposals', scope())
+                        self.assertEqual(len(self.filas(real.PERMIT)), 2)
                         row.save()  # otra solicitud incluso con idénticos valores
                         with self.assertRaises(PermissionError):
                             scope()

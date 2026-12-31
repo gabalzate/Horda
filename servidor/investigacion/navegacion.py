@@ -47,6 +47,7 @@ MAP_LEVELS = {
 }
 PROGRESS_EVENTS = ("round.initial", "round.reveal", "tree.decision", "trial.result")
 _PUBLIC = {
+    "planning.open_proposal",
     "round.start", "round.initial", "round.reveal", "round.review", "round.comment",
     "tree.decision", "tree.requires", "tree.move", "tree.merge", "tree.revision", "trial.result", "trial.review",
     *PUBLICATIONS, *FINDINGS, *DEBATE_RECORDS, "trial.translation", "trial.correction",

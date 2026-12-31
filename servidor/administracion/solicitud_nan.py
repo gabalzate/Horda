@@ -26,9 +26,11 @@ def token_enabled(project_id):
 
 
 def _vigente(row):
-    # La solicitud se reclama en cinco minutos. El acreditado caduca en una hora.
-    duration = timedelta(hours=1) if row.state == 'ready' else timedelta(minutes=5)
-    return row.state in ('pending', 'checking', 'ready') and timezone.now() < row.requested_at + duration
+    now = timezone.now()
+    if row.state == 'ready':
+        return (row.requested_at <= now and row.observed_period_end is not None
+                and now.timestamp() < row.observed_period_end)
+    return row.state in ('pending', 'checking') and now < row.requested_at + timedelta(minutes=5)
 
 
 def estado_web(user, project):

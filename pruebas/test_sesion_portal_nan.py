@@ -27,10 +27,11 @@ class Solicitud(unittest.TestCase):
         def exists(self):
             return self.first() is not None
 
-        def update(self, *, state):
+        def update(self, *, state, **fields):
             if not self.exists():
                 return 0
             self.fila.state = state
+            vars(self.fila).update(fields)
             return 1
 
     def test_rechaza_anterior_y_no_repite_modelo_ajeno(self):
@@ -71,7 +72,7 @@ class Solicitud(unittest.TestCase):
         r = N(owner=u, project_id='p', state='pending', requested_at=t, models=modelos,
               individual={'Atlas': 1, 'Nara': 2})
         servicio = N(titular=lambda: 1, modelos=lambda: modelos, permiso=lambda _: None)
-        cuenta = object()
+        cuenta = N(periodo=(int(t.timestamp())-30, int(t.timestamp())+86400))
         def reemplazar():
             self.assertEqual(r.state, 'ready')
             r.requested_at += timedelta(seconds=1)
@@ -97,7 +98,8 @@ class Solicitud(unittest.TestCase):
                                    panel={m:['1','2','3'] for m in modelos.values()}))
             with self.assertRaises(PermissionError):
                 s.consumir(N(proyecto='p', tarifas='panel', directorio='dir'), u, self.Filas(r),
-                           t-timedelta(seconds=1), lambda: False, lambda: t)
+                           t-timedelta(seconds=1), lambda: False,
+                           lambda: t + timedelta(hours=2) if r.state == 'ready' else t)
             trabajador.paso.assert_called_once()
             self.assertIs(conectado.call_args.kwargs['transporte'], cuenta)
             self.assertEqual(conectado.call_args.kwargs['confirmacion'], dict(vistos={}, nuevas=True))

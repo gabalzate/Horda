@@ -41,6 +41,27 @@ def _corresponde(attempt, run, turno):
     return all(getattr(attempt, key) == value for key, value in fields.items())
 
 
+def _sustituidos(book, turno):
+    from . import continuacion_real
+    # Solo planificacion._task_id genera convocatorias que admiten relevo.
+    if (turno.get('task_version') != 't2' or turno['phase'] != 'proponer'
+            or not turno['task_id'].startswith('plan-')):
+        return frozenset()
+    with editing(turno['project_id']) as project:
+        rows = timeline(project.pk, event_id=turno['event_id'])
+        task = rows.filter(kind='market.publish', data__task_id=turno['task_id']).last()
+        if not task or 'retry_permission' not in task.data:
+            return frozenset()
+        seq = turno['permission_sequence']
+        active = rows.filter(kind='real.permit', sequence=seq, pk=turno['execution_id']).first()
+        if (not active or task.data['retry_permission'] != seq or task.data['task_version'] != 't2'
+                or task.data['target_version'] != turno['target_version']):
+            raise PermissionError('Permiso ajeno a la continuación')
+        previous = rows.get(kind='market.publish', data__task_id=turno['task_id'], data__task_version='t1')
+        grant = dict(active.data, permission_sequence=seq, execution_id=turno['execution_id'])
+        return continuacion_real.acreditar(project, rows, grant, previous, book=book)
+
+
 def reserva_previa(book, turno):
     """Bajo el bloqueo del fondo. Ni otro corte ni otros ids reabren una fase."""
     prior = FounderAttempt.objects.select_for_update().filter(request_id=turno["request_id"]).first()
@@ -52,10 +73,13 @@ def reserva_previa(book, turno):
     if (run or FounderAttempt.objects.filter(run_id=turno["run_id"]).exists()
             or UsageReport.objects.filter(agent_id=turno["agent_id"], run_id=turno["run_id"]).exists()):
         raise ValueError("Ejecución ya registrada")
+    superseded = _sustituidos(book, turno)
     for row in book.runs.values():
         other = row.get("turno")
         if type(other) is dict and all(other.get(k) == turno[k] for k in (
                 "project_id", "event_id", "target_version", "agent_id", "phase")):
+            if other.get('run_id') in superseded and other['execution_id'] != turno['execution_id']:
+                continue
             raise PermissionError("Fase ya reclamada")
     return None
 

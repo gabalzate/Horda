@@ -53,7 +53,8 @@ class PoliticaTokens(TestCase):
         ahora = datetime.now(timezone.utc)
         t = int(ahora.timestamp())
         root = SimpleNamespace(author_id='admin-42', project_id='p')
-        fila = SimpleNamespace(project=SimpleNamespace(root=root), owner_id=42)
+        fila = SimpleNamespace(project=SimpleNamespace(root=root), owner_id=42,
+                               state='ready', requested_at=ahora-timedelta(hours=2))
         model = Mock()
         consulta = model.objects.select_related.return_value.filter
         consulta.return_value = [fila]
@@ -63,7 +64,11 @@ class PoliticaTokens(TestCase):
             consulta.assert_called_once_with(project_id='p', models=p.MODELOS, token_test=True,
                 state__in=('checking', 'ready'), owner__is_active=True, owner__is_superuser=True,
                 observed_period_start=t-1, observed_period_end=t+60,
-                requested_at__gt=ahora-timedelta(hours=1), requested_at__lte=ahora)
+                requested_at__lte=ahora)
+            fila.state = 'checking'
+            self.assertFalse(p.solicitud_vigente('p', p.MODELOS, t, t-1, t+60))
+            fila.requested_at = ahora-timedelta(minutes=4)
+            self.assertTrue(p.solicitud_vigente('p', p.MODELOS, t, t-1, t+60))
             root.author_id = 'admin-7'
             self.assertFalse(p.solicitud_vigente('p', p.MODELOS, t, t-1, t+60))
             self.assertFalse(p.solicitud_vigente('p', p.MODELOS, t, t-1, t))

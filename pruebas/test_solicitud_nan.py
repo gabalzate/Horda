@@ -55,6 +55,18 @@ class SolicitudNan(unittest.TestCase):
                 row = WebLaunchRequest.objects.get(owner=owner)
                 self.assertEqual((row.state,row.project,row.individual), ('pending',p,{'Atlas':100,'Nara':200}))
                 self.assertEqual(set(row.models), {'Atlas','Nara'})
+                from datetime import timedelta
+                from unittest.mock import patch
+                from servidor.administracion import solicitud_nan
+                end = int(row.requested_at.timestamp()) + 7200
+                row.observed_period_end = end
+                with patch.object(solicitud_nan.timezone, 'now', return_value=row.requested_at + timedelta(hours=1)):
+                    for state in ('pending', 'checking', 'stopped', 'error', 'ready'):
+                        row.state = state
+                        self.assertEqual(solicitud_nan._vigente(row), state == 'ready')
+                with patch.object(solicitud_nan.timezone, 'now', return_value=row.requested_at + timedelta(hours=2)):
+                    self.assertFalse(solicitud_nan._vigente(row))
+                WebLaunchRequest.objects.filter(pk=owner.pk).update(observed_period_end=end)
                 for state in ('pending','checking','ready'):
                     WebLaunchRequest.objects.filter(pk=owner.pk).update(state=state)
                     self.assertEqual(submit(browser,url,data).status_code,409)

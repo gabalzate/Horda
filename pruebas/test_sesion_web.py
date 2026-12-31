@@ -64,6 +64,9 @@ class PortalAutomatico(unittest.TestCase):
     def test_revocacion_antes_de_enviar(self):
         self.ejecutar('antes_envio')
 
+    def test_continuar_sin_original(self):
+        self.ejecutar('continuar')
+
     def test_prueba_tokens_web(self):
         self.ejecutar("tokens")
 
@@ -86,10 +89,10 @@ class PortalAutomatico(unittest.TestCase):
         import subprocess
         import sys
         import tempfile
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as home:
             result = subprocess.run([sys.executable, '-B', '-m', 'pruebas.test_sesion_web', modo],
                                     cwd=Path(__file__).resolve().parents[1],
-                                    env=dict(PATH=os.defpath, HOME=tmp, TMPDIR=tmp,
+                                    env=dict(PATH=os.defpath, HOME=home, TMPDIR=tmp,
                                              LA_HORDA_SOLO_FICTICIOS='1', LA_HORDA_SIN_RED='1'),
                                     capture_output=True, text=True, timeout=180)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -110,7 +113,10 @@ def canal_local(envios):
         datos = json.loads(http.cuerpo)
         envios.append(datos)
         contexto = json.loads(datos['messages'][1]['content'])
-        mensaje = dict(role='assistant', content=json.dumps(respuesta(contexto, datos['model'])))
+        contenido = respuesta(contexto, datos['model'])
+        if 'general_objective' in contenido:
+            contenido['branches'] = [dict(text='¿Qué salas están libres?', contribution='Comparar salas')]
+        mensaje = dict(role='assistant', content=json.dumps(contenido))
         uso = dict(prompt_tokens=11, completion_tokens=60, total_tokens=71,
                    prompt_tokens_details=dict(cached_tokens=1))
         cuerpo = dict(model=datos['model'], choices=[dict(finish_reason='stop', message=mensaje)], usage=uso)
@@ -143,7 +149,8 @@ def recorrido():
     proyecto = c.create()
     instante = int(time())
     transicion = sys.argv[1] == 'transicion'
-    tokens = transicion or sys.argv[1] == 'tokens'
+    continuar = sys.argv[1] == 'continuar'
+    tokens = transicion or continuar or sys.argv[1] == 'tokens'
     if not tokens:
         catalogo.PROVIDER_RATES = flujo._referencias(instante)
     ficha = flujo._fondo(instante)
@@ -219,6 +226,7 @@ def recorrido():
 
     envios = []
     pasos = []
+    previo = None
 
     def portal(_):
         pasos.append(len(envios))
@@ -242,19 +250,19 @@ def recorrido():
                     respuesta = c.client.post(c.url('prepare_real', proyecto), dict(formulario, **invalido))
                     c.assertEqual(respuesta.status_code, 400)
                     c.assertIsNone(grant())
-                datos = dict(formulario, real_tokens='30.100')
+                datos = dict(formulario, real_tokens='32.000' if previo else '30.100')
                 html = c.html(c.client.post(c.url('prepare_real', proyecto), datos))
-                for texto in ('Reserva por turno: <strong>30100 tokens', 'Pensamiento: high', 'Pensamiento: none'):
+                for texto in (f'Reserva por turno: <strong>{32000 if previo else 30100} tokens', 'Pensamiento: high', 'Pensamiento: none'):
                     c.assertIn(texto, html)
                 confirmar = c.form(html, 'start_real', proyecto)
                 c.assertEqual(tuple(confirmar[k] for k in ('real_minutes', 'real_tokens', 'real_margin')),
-                              ('30', '27090', '3010'))
+                              ('30', '28800', '3200') if previo else ('30', '27090', '3010'))
                 incompleto = {k: v for k, v in confirmar.items() if k not in ('real_minutes', 'real_margin')}
                 c.assertEqual(c.client.post(c.url('start_real', proyecto), incompleto).status_code, 400)
                 c.assertIsNone(grant())
             else:
                 confirmar = flujo._preparar(c, proyecto, real_tokens='30000', real_margin='100')
-            c.assertFalse(FounderAttempt.objects.exists())
+            c.assertEqual(FounderAttempt.objects.count(), int(previo is not None))
             if antiguo:
                 from servidor.administracion import fundadores as portal_real
                 confirmar.pop('cost_consent', None)
@@ -267,23 +275,51 @@ def recorrido():
                     c.assertIn('required type="checkbox" name="cost_consent" value="tokens-v2"', html)
                     c.assertNotIn('name="cost_consent" value="launch-v1"', html)
                     confirmar['cost_consent'] = 'tokens-v2'
+                    c.assertIn('name="open_proposals"', html)
+                    if previo:
+                        c.assertIn('name="retry_proposal"', html)
+                        confirmar.pop('retry_proposal', None)
+                        for solicitud in (confirmar, dict(confirmar, retry_proposal=['1', '1']),
+                                          dict(confirmar, retry_proposal='0')):
+                            c.assertIn(c.client.post(c.url('start_real', proyecto), solicitud).status_code, (400, 409))
+                            c.assertIsNone(grant())
+                        confirmar['retry_proposal'] = '1'
+                    else:
+                        c.assertNotIn('name="retry_proposal"', html)
+                    if not transicion:
+                        confirmar['open_proposals'] = '1'
+                    else:
+                        confirmar.pop('open_proposals', None)
                     anterior = dict(confirmar, cost_consent='tokens-v1')
                     c.assertIn(c.client.post(c.url('start_real', proyecto), anterior).status_code, (400, 409))
                     c.assertIsNone(grant())
                     invalido = dict(confirmar, cost_consent='launch-v1')
                     c.assertIn(c.client.post(c.url('start_real', proyecto), invalido).status_code, (400, 409))
                     c.assertIsNone(grant())
-                    c.assertFalse(FounderAttempt.objects.exists())
+                    c.assertEqual(FounderAttempt.objects.count(), int(previo is not None))
                     c.assertFalse(envios)
                 c.assertEqual(c.client.post(c.url('start_real', proyecto), confirmar).status_code, 302)
                 if tokens:
+                    if previo:
+                        permiso = grant()
+                        c.assertEqual(c.client.post(c.url('start_real', proyecto), confirmar).status_code, 302)
+                        cambio = dict(confirmar)
+                        del cambio['retry_proposal']
+                        c.assertIn(c.client.post(c.url('start_real', proyecto), cambio).status_code, (400, 409))
+                        c.assertEqual(grant(), permiso)
                     c.assertEqual(grant()['cost_consent'], 'tokens-v2')
+                    if not transicion:
+                        c.assertIs(grant()['open_proposals'], True)
                     estado = c.manage(proyecto)
                     c.assertIn('sin intentos', estado)
                     c.assertNotIn('Preparar lanzamiento', estado)
             if reserva:
                 consulta.reset_mock()
                 consulta.side_effect = capacidades
+        if len(envios) == 1 and tokens and not transicion:
+            primera = c.html(c.client.get(c.url('project', proyecto), {'vista': 'arbol'}))
+            c.assertIn('¿Qué salas están libres?', primera)
+            c.assertNotIn('Las propuestas se publicarán juntas', primera)
         c.assertLessEqual(len(pasos), 4)
 
     transporte = canal_local(envios) if chat else flujo._transporte(envios, False)
@@ -329,7 +365,17 @@ def recorrido():
         if privada:
             # Mantener el ensamblaje privado: sustituir solo la clave y la apertura HTTPS.
             patch('herramientas.credencial_nan.credencial', return_value='ficticia').start()
-            patch('herramientas.https_nan.abrir', side_effect=canal._abrir).start()
+            revisiones = []
+
+            def abrir_con_revision(*args, **kwargs):
+                from servidor.investigacion.rondas import review_progress
+                respuesta = canal._abrir(*args, **kwargs)
+                revisiones.append(review_progress(proyecto.pk, proyecto.root_id,
+                                                   now=now() + timedelta(days=100)))
+                return respuesta
+
+            patch('herramientas.https_nan.abrir', side_effect=(
+                abrir_con_revision if sys.argv[1] == 'tokens' else canal._abrir)).start()
         else:
             patch.object(prod, 'crear_canal', side_effect=crear).start()
         if not privada:
@@ -370,8 +416,28 @@ def recorrido():
             c.doCleanups()
             print('Sesión comprobada')
             return
+        if continuar:
+            # Simular un consumo medido sin depósito, no una respuesta incierta.
+            from servidor.investigacion import deliberacion
+            from servidor.investigacion.acciones import timeline
+            with (patch.object(deliberacion, 'interpretar', side_effect=ValueError('Sin original válido')),
+                  patch.object(worker, 'sleep', side_effect=portal)):
+                worker.consumir(args, c.owner, WebLaunchRequest.objects, inicio, lambda: len(envios) == 1, now)
+            previo = FounderAttempt.objects.values().get()
+            c.assertEqual(previo['usage']['state'], 'measured')
+            c.assertIsNotNone(previo['reconciled_at'])
+            c.assertFalse(timeline(proyecto.pk).filter(kind='round.initial').exists())
+            revocar_permiso()
+            c.assertIsNone(grant())
+            pasos.clear()
+            envios.clear()
+            cuenta_api.reset_mock()
+            inicio = now()
+            nuevos = c.form(c.manage(proyecto), 'request_nan', proyecto)
+            nuevos.update(Atlas='500000', Nara='500000', consent='CONSULTAR', create='1', token_test='1')
+            c.assertEqual(c.client.post(c.url('request_nan', proyecto), nuevos).status_code, 302)
         with patch.object(worker, 'sleep', side_effect=portal):
-            worker.consumir(args, c.owner, WebLaunchRequest.objects, inicio, lambda: len(envios) == 2, now)
+            worker.consumir(args, c.owner, WebLaunchRequest.objects, inicio, lambda: len(envios) == 2 or (sys.argv[1] == 'tokens' and any(revisiones)), now)
         c.assertEqual(WebLaunchRequest.objects.get().state, 'stopped')
         if transicion:
             anterior = FounderEvent.objects.values().get(pk=historico['id'])
@@ -404,8 +470,58 @@ def recorrido():
         c.doCleanups()
         print('Sesión comprobada')
         return
+    from servidor.investigacion.acciones import timeline
+    from servidor.investigacion.propuestas_abiertas import listar
+    pid, eid = proyecto.pk, proyecto.root_id
+    rows = timeline(pid, event_id=eid)
+    cut = rows.last().sequence
+    originals = list(rows.filter(kind='round.initial'))
+    expected = [dict(sequence=r.sequence, actor=r.actor_id, proposal=r.data) for r in originals]
+    if sys.argv[1] == 'tokens':
+        from servidor.investigacion.rondas import review_progress
+        c.assertEqual(revisiones, [None, None])
+        c.assertEqual(review_progress(pid, eid, now=now() + timedelta(days=100)).kind, 'round.review')
+    c.assertEqual(len(expected), 2)
+    if tokens and not transicion:
+        c.assertEqual(listar(pid, eid, until=cut), expected)
+        from django.urls import reverse
+        url = c.url('project', proyecto)
+        html = c.html(c.client.get(url, {'vista': 'arbol'}))
+        seq = originals[0].sequence
+        destino = reverse('contribute', args=[pid, eid]) + f'?rama={seq}.1'
+        c.assertIn('¿Qué salas están libres?', html)
+        c.assertIn(destino, html)
+        c.assertIn(f'Rama sugerida #{seq}.1', c.html(c.client.get(destino)))
+        anterior = c.html(c.client.get(url, {'vista': 'arbol', 'corte': seq}))
+        c.assertNotIn('ramas-sugeridas', anterior)
+        from django.template.loader import render_to_string
+        from django.test import RequestFactory
+        from django.utils.translation import override, gettext
+        for language, message in [('es', 'La comparación formal'), ('en', 'The formal comparison')]:
+            with override(language):
+                closed = gettext('Las propuestas iniciales se publicarán juntas cuando se abra el debate.')
+                for opened in (False, True):
+                    page = render_to_string('portal/seguimiento.html', dict(
+                        tracking=dict(author=None, question_id='P1', version=1),
+                        question=proyecto.root, open_originals=opened), request=RequestFactory().get('/'))
+                    c.assertIn(message if opened else closed, page)
+                    c.assertNotIn(closed if opened else message, page)
+        c.assertEqual(listar(pid, eid, until=originals[1].sequence), expected[:1])
+        c.assertEqual(listar(pid, eid, until=originals[0].sequence), [])
+    else:
+        c.assertEqual(listar(pid, eid, until=cut), [])
+    c.assertFalse(rows.filter(kind__in=('round.reveal', 'tree.decision')).exists())
     c.assertEqual(pasos, [0, 1])
-    c.assertEqual(FounderAttempt.objects.filter(reconciled_at__isnull=False).count(), 2)
+    c.assertEqual(FounderAttempt.objects.filter(reconciled_at__isnull=False).count(), 2 + int(continuar))
+    if continuar:
+        c.assertEqual(rows.filter(kind='planning.receipt').count(), 2)
+        c.assertEqual([r.data['task_version'] for r in rows.filter(kind='market.publish')], ['t1', 't2'])
+        c.assertIs(grant()['retry_proposal'], True)
+        c.assertEqual(FounderAttempt.objects.values().get(pk=previo['id']), previo)
+        atlas = FounderAttempt.objects.get(holder_id=previo['holder_id'], execution_id=grant()['execution_id'])
+        for key in ('request_id', 'execution_id', 'run_id', 'reservation_id'):
+            c.assertNotEqual(getattr(atlas, key), previo[key])
+        c.assertNotEqual((atlas.task_id, atlas.task_version), (previo['task_id'], previo['task_version']))
     c.assertIn('Original cerrado', flujo._panel(c, proyecto))
     if chat:
         c.assertCountEqual([(e['model'], e['reasoning_effort']) for e in envios],

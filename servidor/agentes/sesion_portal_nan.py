@@ -74,9 +74,11 @@ def consumir(args, user, filas, inicio, parar, ahora):
     def vigente():
         raiz = titular()
         # La ventana de solicitud limita el alta, no los turnos ya aprobados.
-        ventana = timedelta(hours=1) if estado == 'ready' else timedelta(minutes=5)
+        instante = ahora()
+        caducada = (instante.timestamp() >= fin if estado == 'ready'
+                    else instante >= r.requested_at + timedelta(minutes=5))
         if (not user.is_active or not user.is_superuser or not propia.filter(state=estado).exists()
-                or not r.requested_at <= ahora() < r.requested_at + ventana
+                or instante < r.requested_at or caducada
                 or servicios.modelos() != r.models):
             raise PermissionError
         return raiz
@@ -132,7 +134,15 @@ def consumir(args, user, filas, inicio, parar, ahora):
         with conexion._conectado(args.directorio, user=user, servicios=servicios, transporte=cuenta,
                                  fondo=ficha, confirmacion=confirmacion) as trabajador:
             vigente()
-            if servicios.permiso(raiz) is not None or propia.filter(state=estado).update(state='ready') != 1:
+            inicio_periodo, fin = cuenta.periodo
+            if not inicio_periodo <= ahora().timestamp() < fin or servicios.permiso(raiz) is not None:
+                raise PermissionError
+            # La prueba ya registró el periodo durante la consulta. No sustituirlo.
+            periodo = dict(observed_period_start=inicio_periodo, observed_period_end=fin)
+            alta = propia.filter(state=estado)
+            if tokens:
+                alta = alta.filter(**periodo)
+            if alta.update(state='ready', **({} if tokens else periodo)) != 1:
                 raise PermissionError
             estado = 'ready'
             while not parar():

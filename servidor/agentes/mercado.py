@@ -77,7 +77,7 @@ def _matches_fields(data, fields):
 
 def _publish(project, previous, *, event_id, question, actor_id, task_id, role, target_version, skill,
              estimated_minutes, estimated_tokens, priority, reason, slots=1, previous_version=None,
-             leaf_cut=None, visible_from=None, write=None, planning_start=None, leaf_batch_sha256=None):
+             leaf_cut=None, visible_from=None, write=None, planning_start=None, leaf_batch_sha256=None, retry_permission=None):
     for value in (task_id, role, target_version, skill):
         text(value, "Datos de convocatoria", 128)
     if (any(type(n) is not int or n < 0 for n in (estimated_minutes, estimated_tokens, priority, slots))
@@ -105,6 +105,8 @@ def _publish(project, previous, *, event_id, question, actor_id, task_id, role, 
         fields.update(leaf_cut=leaf_cut, visible_from=visible_from)
     if planning_start is not None:
         fields["planning_start"] = planning_start
+        if retry_permission is not None:
+            fields['retry_permission'] = retry_permission
         if not _planning_open(snapshot(project.pk), fields):
             raise ValueError("Se requiere la autorización de una ronda abierta y vigente")
     elif role == "round_proposal":
@@ -642,9 +644,16 @@ def _planning_open(graph, task):
     rows = timeline(graph.project_id, event_id=task["event_id"], until=graph.cut)
     opening = rows.filter(kind="round.start", sequence=start).first()
     permit = planning_permit(rows, start)
+    estimate = permit
+    if 'retry_permission' in task:
+        estimate = rows.filter(kind='real.permit', sequence=task['retry_permission'],
+                               data__cost_consent='tokens-v2', data__retry_proposal=True).first()
+        if (not estimate or task['question_id'] != 'P1' or task.get('previous_version') != 't1'
+                or rows.filter(sequence__gt=estimate.sequence, kind__in=('real.revoke', 'real.permit')).exists()):
+            return False
     return bool(opening and (opening.data.get("visible_from") or 0) <= graph.cut
-                and permit
-                and all(permit.data[k] == task[k] for k in ("estimated_minutes", "estimated_tokens"))
+                and permit and estimate
+                and all(estimate.data[k] == task[k] for k in ("estimated_minutes", "estimated_tokens"))
                 and not rows.filter(kind="round.reveal").exists()
                 and not _real_help(graph, rows, task, permit))
 
@@ -1071,6 +1080,13 @@ def reserve_task(project_id, *, session, task_id, task_version, role, slot_id, n
         graph = _validate_task(project, task, task_version)
         if "planning_start" in task and (not founder or not _may_plan(graph, task, session)):
             raise Rejected("permission_denied")
+        if 'retry_permission' in task:
+            from .models import FounderAttempt
+            if not session.session_id.startswith('real-') or not FounderAttempt.objects.filter(
+                    project_id=project.pk, event_id=task['event_id'], task_id=task_id, task_version=task_version,
+                    holder_id=session.agent_id, run_id=session.session_id[5:], permission_sequence=task['retry_permission'],
+                    state='enviando', reconciled_at__isnull=True).exists():
+                raise Rejected('permission_denied')
         if not session.allows(task):
             raise Rejected("permission_denied")
         slots, previous = _slots(task, reservations, session.agent_id, instant)

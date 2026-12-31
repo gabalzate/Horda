@@ -1607,6 +1607,7 @@ def _page(request, project, *, error=None, status=200, real_error=None, real_own
     selected = solicitud_vigente(user) if project and project.root.author_id == require_administrator(user) else None
     return render(request, "portal/fundadores.html", dict(
         nan_token_test=token_enabled(project.pk if project else None),
+        retry_proposal=bool(confirm and project and activacion_real.requiere_continuacion(project)),
         nan_state=estado_web(user, project),
         connection_requested=bool(selected and selected[0] == project.pk),
         launch_checked=request.method == "GET" and request.GET.get("preparar") == "1",
@@ -1697,7 +1698,7 @@ def _real_scope(request, extra=(), *, prepare=False):
     simple = prepare and not {"real_minutes", "real_margin"}.intersection(request.POST)
     legacy = set() if simple else {"real_minutes", "real_margin"}
     data = _real_fields(request, {"event_id", "target_version", "real_tokens", *legacy, *extra},
-                        {"real_children"})
+                        {"real_children", "open_proposals", "retry_proposal"} if "cost_consent" in extra else {"real_children"})
     if "real_children" in data and data["real_children"] != "1":
         raise MalformedRequest
     if simple:
