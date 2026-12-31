@@ -1400,7 +1400,8 @@ def invalid_board(page, locale):
                 "cobertura", "evolucion-titulo"):
         check.assertFalse(any(elements(doc, id=uid)))
     home, = elements(doc, **{"class": "obs-links"})
-    check.assertEqual(links(home), [urlsplit(language_destination(doc)).path.removeprefix("/gestion")])
+    project = urlsplit(language_destination(doc)).path.removeprefix("/gestion")
+    check.assertEqual(links(home), [project, f"/gestion{project}fundadores/"])
     return doc, section
 
 

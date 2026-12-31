@@ -146,6 +146,10 @@ class Casos(Utilidades):
         link = self.url("project_founders", project)
         self.assertIn(f'href="{link}#modo-real"', page)
         page = self.html(self.client.get(link))
+        self.assertIn(f'href="{link}?preparar=1#modo-real">Preparar lanzamiento</a>', page)
+        refreshed = self.html(self.client.get(link, {"preparar": "1"}))
+        self.assertIn("Preparación bloqueada", refreshed)
+        self.assertIn("No se ha concedido ningún permiso", refreshed)
         self.assertEqual(self.steps(page), steps)
         for name in ("connect_real", "prepare_real", "start_real"):
             self.assertIsNone(self.form(page, name, project))
@@ -153,12 +157,12 @@ class Casos(Utilidades):
         for language, texts in (
                 ("es", ("En el ejecutor privado, llama a", CONNECT_CALL, "Indícala siempre de forma explícita",
                         "Repetirla no repone saldo", "Atlas y Nara disponibles a la vez", "<code>--comprobar</code>",
-                        "Vuelve a este portal", "Comprobar el modo real", "introduce los mismos valores",
+                        "Vuelve a este portal", "Preparar lanzamiento", "introduce los mismos valores",
                         "Conectar, comprobar y guardar los topes no autoriza P1",
                         "Autorizar investigación real en P1")),
                 ("en", ("In the private runner, call", CONNECT_CALL, "Always pass them explicitly",
                         "Repeating it does not refill the balance", "Atlas and Nara available at the same time",
-                        "<code>--comprobar</code>", "Return to this portal", "Check real mode",
+                        "<code>--comprobar</code>", "Return to this portal", "Prepare launch",
                         "enter the same", "Connecting, checking and saving limits do not authorize P1",
                         "Authorize real research on P1"))):
             client = self.login(self.owner, language)

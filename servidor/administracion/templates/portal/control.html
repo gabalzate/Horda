@@ -546,38 +546,36 @@
 {% endif %}
 {% if activity %}
 <div class="usage-panels">
-  {% partialdef fund inline %}
+  {% partialdef founder-usage inline %}
   {% get_current_language as lang %}
   <section class="box usage" aria-labelledby="fund-title" id="fondo">
     <p class="eyebrow">{% translate 'Todos los proyectos · Ensayo' %} · {{ usage_end }}</p>
     <div class="usage-heading">
-      <h2 id="fund-title">{% translate 'Fondo de los fundadores' %}</h2>
+      <h2 id="fund-title">{% translate 'Consumo de los fundadores' %}</h2>
       <strong class="tag{% if fund.status != 'active' %} trial{% endif %}" data-status="{{ fund.status }}">
         {% if fund.status == 'unconfigured' %}{% translate 'Sin conectar' %}
         {% elif fund.status == 'expired' %}{% translate 'Vencido' %}
         {% elif fund.status == 'suspended' %}{% translate 'En pausa' %}
-        {% elif fund.status == 'exhausted' %}{% translate 'Agotado' %}
+        {% elif fund.status == 'exhausted' %}{% if lang == 'en' %}Limits reached{% else %}Límites alcanzados{% endif %}
         {% elif fund.status == 'expiring' %}{% translate 'Próximo a vencer' %}
         {% else %}{% translate 'Vigente' %}{% endif %}
       </strong>
     </div>
     {% if fund.status == 'unconfigured' %}
-      <p>{% translate 'Tope de tokens por día' %} · <strong>{% translate 'Por definir al conectar los fundadores' %}</strong></p>
       <p class="hint">{% translate 'Aún no hay un periodo de facturación autorizado.' %}</p>
     {% else %}
       {% if fund.closing %}
-        <p class="usage-alert">{% if lang == "en" %}Authorization expired on {{ fund.end }}. 0 tokens available.{% else %}La autorización venció el {{ fund.end }}. Hay 0 tokens disponibles.{% endif %}</p>
-        <h3>{% translate 'Saldo al cierre · Dato histórico' %}</h3>
+        <p class="usage-alert">{% if lang == "en" %}Authorization expired on {{ fund.end }}.{% else %}La autorización venció el {{ fund.end }}.{% endif %}</p>
+        <h3>{% translate 'Consumo al cierre · Dato histórico' %}</h3>
       {% else %}
         <p>{% translate 'Autorización vigente hasta' %} <strong>{{ fund.end }}</strong></p>
       {% endif %}
       {% with balance=fund.closing|default:fund %}
-      {% if balance.suspended %}<p class="error">{% translate 'Fondo en pausa. La medición superó el máximo reservado.' %}</p>{% endif %}
+      {% if balance.suspended %}<p class="error">{% translate 'Llamadas en pausa. La medición superó el máximo reservado.' %}</p>{% endif %}
       <div class="usage-grid">
         <div class="usage-card">
           <h3>{% if lang == "en" %}Provider availability{% else %}Disponibilidad del proveedor{% endif %}</h3>
           <p class="hint">{{ fund.start }} – {{ fund.end }}</p>
-          <p>{% if lang == "en" %}Available daily tokens do not guarantee provider availability.{% else %}Los tokens diarios disponibles no garantizan disponibilidad del proveedor.{% endif %}</p>
           {% if fund.credit_zero_reason == 'spent' %}<p class="usage-alert">{% if lang == "en" %}Spending limit reached. Only free models may continue within the remaining limits.{% else %}Tope de gasto agotado. Solo pueden continuar modelos sin coste dentro de los demás límites.{% endif %}</p>
           {% elif fund.credit_zero_reason == 'reserved' %}<p class="usage-alert">{% if lang == "en" %}Pending calls leave no room for new charges.{% else %}Las llamadas por conciliar no dejan margen para nuevos cargos.{% endif %}</p>
           {% elif fund.credit_zero_reason == 'top_up_not_blocked' %}<p class="usage-alert">{% translate 'Los modelos de pago están bloqueados porque no se pueden descartar recargas.' %}</p>
@@ -589,23 +587,12 @@
         </div>
         <div class="usage-card">
           <h3 id="token-title">{% if fund.closing %}{% translate 'Tokens del último día · UTC' %}{% else %}{% translate 'Tokens de hoy · UTC' %}{% endif %}</h3>
-          <p class="hint">{% translate 'Tope diario compartido por los fundadores' %}</p>
-          <p class="usage-amount"><strong>{{ balance.available_tokens|grouped }}</strong> / {{ balance.daily_founder_tokens|grouped }}
-            {% if fund.closing %}{% translate 'al cierre' %}{% else %}{% translate 'disponibles' %}{% endif %}
-          </p>
           <div class="usage-bars">
             <span id="tokens-spent">{{ balance.confirmed_tokens|grouped }} {% translate 'medidos' %}</span>
-            {% if balance.daily_founder_tokens %}<meter aria-labelledby="token-title tokens-spent" min="0" max="{{ balance.daily_founder_tokens|unlocalize }}" value="{{ fund.measured_bar|unlocalize }}"></meter>{% endif %}
             <span id="tokens-held">{{ balance.reserved_tokens|grouped }} {% translate 'reservados' %}</span>
-            {% if balance.daily_founder_tokens %}<meter aria-labelledby="token-title tokens-held" class="held" min="0" max="{{ balance.daily_founder_tokens|unlocalize }}" value="{{ fund.held_bar|unlocalize }}"></meter>{% endif %}
           </div>
-          {% if fund.token_zero_reason == 'spent' %}<p class="usage-alert">{% translate 'Se agotaron los tokens de hoy.' %}</p>
-          {% elif fund.token_zero_reason == 'reserved' %}<p class="usage-alert">{% translate 'Las llamadas por conciliar reservan todos los tokens restantes de hoy.' %}</p>
-          {% elif fund.token_zero_reason == 'no_allowance' %}<p class="usage-alert">{% translate 'El tope diario autorizado es cero.' %}</p>{% endif %}
-          <p class="usage-note"><strong>{% translate 'Reinicio diario de tokens' %}</strong>
-            {% if fund.tokens_reset_at %}{{ fund.reset }}
-            {% else %}{% translate 'Sin otro reinicio dentro de esta autorización.' %}{% endif %}
-          </p>
+          {% if fund.token_zero_reason == 'reserved' %}<p class="usage-alert">{% if lang == 'en' %}Reconcile pending calls before starting another.{% else %}Concilia las llamadas pendientes antes de iniciar otra.{% endif %}</p>
+          {% elif fund.token_zero_reason == 'no_allowance' or fund.token_zero_reason == 'spent' %}<p class="usage-alert">{% if lang == 'en' %}New calls are blocked by the current authorization.{% else %}La autorización actual bloquea las llamadas nuevas.{% endif %}</p>{% endif %}
         </div>
       </div>
       {% endwith %}
@@ -629,7 +616,7 @@
       </nav>
     </div>
     <p class="hint">{% if usage_start %}{{ usage_start }} – {% else %}{% translate 'Desde el inicio hasta' %} {% endif %}{{ usage_end }}.
-      {% translate 'El periodo se aplica a la participación y la cobertura, independientemente del corte de actividad y del fondo común.' %}</p>
+      {% translate 'El periodo se aplica a la participación y la cobertura, independientemente del corte de actividad.' %}</p>
     <div class="usage-grid">
       <div class="usage-card">
         <h3>{% translate 'Consumo comunicado' %}</h3>
@@ -682,7 +669,7 @@
     <h3>{% translate 'Detalle por origen' %}</h3>
     <p class="hint">{% translate 'Medición y conciliación describen las mismas ejecuciones. Una medición provisional sigue por conciliar.' %}</p>
     <div class="usage-grid coverage">
-      {% translate 'Fondo de los fundadores' as founder_label %}
+      {% translate 'Fundadores' as founder_label %}
       {% include 'portal/cobertura.html' with label=founder_label counts=coverage.founders founder=True reserved=coverage.founder_reserved_tokens only %}
       {% for source, counts in coverage.by_source.items %}
         {% if source == 'environment' %}{% translate 'Entorno externo' as label %}

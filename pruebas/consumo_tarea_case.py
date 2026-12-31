@@ -482,7 +482,7 @@ def check_period_panel(key, now):
             check.assertEqual(page.status_code, 200)
             body = page.content.decode()
             check.assertIn("2030-04-01 00:01:00 UTC", body)
-            check.assertIn("Saldo al cierre", body)
+            check.assertIn("Consumo al cierre", body)
             if period == "acumulado":
                 check.assertIn("Total de tokens medidos · 1.133", body)
             else:

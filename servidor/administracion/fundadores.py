@@ -1594,7 +1594,11 @@ def _page(request, project, *, error=None, status=200, real_error=None, real_own
     # Con el libro ilegible, un permiso sin leer no acredita que cambiara la versión.
     if project and grant is None and not (unread or real_error or confirm):
         error, status = "version", 409
+    from .solicitud_conexion import solicitud_vigente
+    selected = solicitud_vigente(user) if project and project.root.author_id == require_administrator(user) else None
     return render(request, "portal/fundadores.html", dict(
+        connection_requested=bool(selected and selected[0] == project.pk),
+        launch_checked=request.method == "GET" and request.GET.get("preparar") == "1",
         en=get_language() == "en", project=project, grant=grant, balance=balance, profiles=profiles,
         real=real, real_confirm=confirm, form_values=values,
         real_error=_real_alert(project, user, real_error, real, own=real_own, scope=scope,

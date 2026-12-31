@@ -38,8 +38,23 @@ class Limites(TestCase):
             for bad in (fields | {'qwen4-max': '1'}, {'hy4': '1'}):
                 self.assertEqual(submit(browser, endpoint, bad).status_code, 400)
                 self.assertEqual(limites_titular(owner), saved)
+            from django.test.html import parse_html
+
+            def elements(node, name):
+                for child in node.children:
+                    if not isinstance(child, str):
+                        if child.name == name:
+                            yield child
+                        yield from elements(child, name)
+
             for lang, label in [('es', 'Guardar límites'), ('en', 'Save limits')]:
                 html = activation_tab(browser, lang).get(url).content.decode()
+                form = next(f for f in elements(parse_html(html), 'form') if dict(f.attributes).get('action') == endpoint)
+                grid = next((child for child in form.children if getattr(child, 'name', '') == 'div'
+                             and 'fund-grid' in dict(child.attributes).get('class', '').split()), None)
+                self.assertIsNotNone(grid)
+                self.assertEqual([child.name for child in grid.children], ['label'] * 18)
+                self.assertEqual([dict(next(elements(child, 'input')).attributes)['name'] for child in grid.children], list(fields))
                 self.assertIn(label, html)
                 self.assertIn('name="gemma4" value="100000000"', html)
                 self.assertIn('name="model_Atlas"', html)

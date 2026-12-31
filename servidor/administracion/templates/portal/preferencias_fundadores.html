@@ -32,7 +32,7 @@
         {% if row.preview %}
           <details>
             <summary>{% if en %}Saved example · not sent{% else %}Ejemplo guardado · sin enviar{% endif %}</summary>
-            <p>{% if en %}For this example only, output is limited to at most 1,024 tokens. The question is omitted.{% else %}Solo para este ejemplo se limita la salida a un máximo de 1024 tokens. Se omite la pregunta.{% endif %}</p>
+            <p>{% if en %}Here max_tokens illustrates the saved forecast; it is not an actual output budget. The question is omitted.{% else %}Aquí max_tokens ilustra la previsión guardada; no es un presupuesto real de salida. Se omite la pregunta.{% endif %}</p>
             <code data-preview="{{ row.name }}">{{ row.preview }}</code>
           </details>
         {% endif %}
@@ -44,7 +44,8 @@
   <script>{% include "portal/tokens_fundadores.js" %}</script>
 </section>
 {% if request.founder_model_limits %}{% include "portal/limites_modelos.html" %}{% endif %}
-<section class="box stack">
+<section class="box stack" id="sesion-privada">
+  {% if connection_requested %}<p role="status" data-estado="solicitud-vigente">{% if en %}Connection requested for this project. This does not confirm a connection.{% else %}Conexión solicitada para este proyecto. Esto no confirma una conexión.{% endif %}</p>{% endif %}
   <h2>{% if en %}Private session{% else %}Sesión privada{% endif %}</h2>
   <p>{% if en %}Select this project for a private session that is already running. The request lasts five minutes and replaces your previous request. It does not revoke permits or authorize spending.{% else %}Selecciona este proyecto para una sesión privada que ya esté en marcha. La solicitud dura cinco minutos y sustituye a la anterior. No revoca permisos ni autoriza gasto.{% endif %}</p>
   <form method="post" action="{% url 'request_connection' project.pk %}">

@@ -1261,8 +1261,8 @@ def periods(browser, admin, *, capture=None):
         check.assertIn(f"Total de tokens medidos · {own + external:,}".replace(",", "."), pages["es"])
         check.assertIn(f"Total measured tokens · {own + external:,}", pages["en"])
         check.assertIn("600 medidos", pages["es"])
-        check.assertIn("17.400</strong> / 18.000", pages["es"])
-        check.assertIn("17,400</strong> / 18,000", pages["en"])
+        check.assertNotIn("17.400</strong> / 18.000", pages["es"])
+        check.assertNotIn("17,400</strong> / 18,000", pages["en"])
         check.assertNotIn('<strong>1.125</strong>', pages["en"])
         check.assertNotIn('Credits for the period', pages["en"])
         check.assertIn('Provider availability', pages['en'])
@@ -1343,18 +1343,18 @@ def periods(browser, admin, *, capture=None):
     check.assertEqual(fundadores.summary(user=admin, now=end-fundadores.DAY)["status"], "expiring")
     panel("expiring", end-1, "acumulado")
     expired = panel("expired", end, "acumulado")
-    check.assertIn("Saldo al cierre", expired["es"])
-    check.assertIn("Closing balance", expired["en"])
+    check.assertIn("Consumo al cierre", expired["es"])
+    check.assertIn("Usage at close", expired["en"])
     closing = fundadores.summary(user=admin, now=end)["closing"]
     for lang, separator, obsolete in (("es", ".", "1,12425"), ("en", ",", "1.12425")):
         amounts = "{available_tokens:,}</strong> / {daily_founder_tokens:,}".format(**closing)
-        check.assertIn(amounts.replace(",", separator), expired[lang])
+        check.assertNotIn(amounts.replace(",", separator), expired[lang])
         check.assertNotIn(obsolete, expired[lang])
     before = timeline(key).count()
     with patch.object(fundadores, "time", return_value=end), patch.object(mercado, "time", return_value=end):
         english = switch_language(browser, parse_html(expired["es"]), "en")
         spanish = switch_language(browser, parse_html(english), "es")
-        check.assertIn("Saldo al cierre", spanish)
+        check.assertIn("Consumo al cierre", spanish)
         check.assertEqual(language_destination(parse_html(spanish)), url+"?desde=0&hasta=1&consumo=acumulado")
     check.assertEqual(timeline(key).count(), before)
 
@@ -1384,7 +1384,7 @@ def periods(browser, admin, *, capture=None):
         check.assertEqual(consumo.totals(key), external)
     authorize_founders(admin, end + 2 * fundadores.DAY, end + 3 * fundadores.DAY, 0, 0)
     zero = panel("zero", end + 2 * fundadores.DAY)
-    check.assertIn("El tope diario autorizado es cero", zero["es"])
+    check.assertNotIn("El tope diario autorizado es cero", zero["es"])
     check.assertNotIn("<meter ", zero["es"])
 
 

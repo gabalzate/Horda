@@ -35,7 +35,7 @@ def _row(name, saved):
     if model in PERFILES.values() and tokens:
         # Ejemplo no enviable: sin pregunta real, con el plazo ya vencido.
         example = PeticionPrivada(model=model, messages=(('user', '…'),), request_id='preview',
-                                  max_tokens=min(1024, tokens), limite=0)
+                                  max_tokens=tokens, limite=0)
         row['preview'] = EsquemaNaN(effort or None).codificar(example).decode('utf-8')
     return row
 

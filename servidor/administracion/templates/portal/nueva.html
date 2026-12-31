@@ -157,7 +157,7 @@
               {% else %}
                 <p class="ajuste-fijo"><span>{{ item.label }}</span>
                   <strong{% if item.value is None %} class="muted"{% endif %}>{{ item.value|default_if_none:pending }}</strong></p>
-                <p class="hint">{{ item.help }}</p>
+                <p class="hint">{% if item.option.key == 'individual_limits' %}{% get_current_language as lang %}{% if lang == 'en' %}Set per-model limits when connecting the founding agents.{% else %}Define los límites por modelo al conectar a los fundadores.{% endif %}{% else %}{{ item.help }}{% endif %}</p>
               {% endif %}
             </div>
           {% endfor %}
@@ -197,7 +197,6 @@
         {% translate 'Iniciar la investigación en P1 requiere un permiso del administrador para este proyecto y su versión.' %}
         {% get_current_language as current_language %}
         {% if current_language == "en" %}The local simulation and real mode need separate permissions. After creating the project, only the owner can connect Atlas and Nara, set limits and authorize real mode from P1.{% else %}El ensayo local y el modo real requieren permisos distintos. Tras crear el proyecto, solo el titular puede conectar a Atlas y Nara, fijar los límites y autorizar el modo real desde P1.{% endif %}
-        {% if pending_limit %}{% translate 'El límite diario de tokens se fijará al conectar a los fundadores.' %}{% endif %}
       </p>
       <button type="submit" class="button" id="activar" aria-describedby="before-activation">{% translate 'Crear proyecto' %}</button>
     </div>

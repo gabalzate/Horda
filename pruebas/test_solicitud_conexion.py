@@ -40,7 +40,12 @@ def caso(directory):
     check.assertIsNone(solicitud_vigente(owner))
     for pk in (a, b):
         with CaptureQueriesContext(connection) as queries:
-            check.assertEqual(submit(browser, url(pk)).status_code, 302)
+            response = submit(browser, url(pk))
+            check.assertEqual(response.status_code, 302)
+            check.assertEqual(response.url, page(pk) + '#sesion-privada')
+        marker = 'data-estado="solicitud-vigente"'
+        check.assertIn(marker, browser.get(page(pk)).content.decode())
+        check.assertNotIn(marker, browser.get(page(b if pk == a else a)).content.decode())
         for q in queries:
             if q['sql'].startswith(('INSERT', 'UPDATE', 'DELETE')):
                 check.assertIn('"administracion_connectionrequest"', q['sql'])

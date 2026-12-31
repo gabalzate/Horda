@@ -155,11 +155,11 @@ def _settings_groups(snapshot, config, errors):
     headings = {
         "template": gettext("Proyecto y publicación"),
         "initial_depth": gettext("Árbol y deliberación"),
-        "founders": gettext("Fundadores y fondo común"),
+        "founders": gettext("Fundadores"),
     }
     groups = []
     for option in OPTIONS:
-        if option.key == "max_credits":
+        if option.key in {"max_credits", "daily_tokens"}:
             continue
         if option.key in headings:
             groups.append((headings[option.key], []))
@@ -215,7 +215,7 @@ def _activation_page(request, fields, activation_id, error=None, *, config=None,
         changes = _setting_changes(contrast_activation(
             user=request.user, form_id=activation_id, overrides=overrides, **fields))
     visible_budget = {k: snapshot["budget"][k] for k in (
-        "scope", "daily_founder_tokens", "token_forecast", "individual_limits", "token_exhaustion")}
+        "token_forecast", "individual_limits", "token_exhaustion")}
     topics = topic_choices()
     choice = fields["topic"]
     return render(request, "portal/nueva.html", {
@@ -230,7 +230,6 @@ def _activation_page(request, fields, activation_id, error=None, *, config=None,
         "settings_open": bool(changes or errors) or any(config.values())
                          or "preview" in request.POST or "reuse" in request.POST,
         "consumption": {None: "pending", 0: "zero", "automatic": "automatic"}.get(forecast, "exact"),
-        "pending_limit": snapshot["budget"]["daily_founder_tokens"] is None,
         "parameters": json.dumps(snapshot | {"budget": visible_budget}, ensure_ascii=False, indent=2),
     }, status=status)
 
@@ -1011,18 +1010,7 @@ def _fund_context(user, now):
     from servidor.agentes import fundadores
 
     fund = fundadores.summary(user=user, now=now)
-    amounts = fund["closing"] or fund
-    credits = {name: Decimal(amounts[name + "_micros"]) / fundadores.MICRO
-               for name in ("available", "spent", "reserved")}
-    if fund["credit_ceiling_micros"] is not None:
-        credits["limit"] = Decimal(fund["credit_ceiling_micros"]) / fundadores.MICRO
-        # La barra se llena al alcanzar el máximo. El texto conserva el exceso
-        # comunicado por el adaptador, incluso si el fondo quedó suspendido.
-        credits["bar"] = min(credits["spent"], credits["limit"])
-        fund["measured_bar"] = min(amounts["confirmed_tokens"], amounts["daily_founder_tokens"])
-        fund["held_bar"] = min(amounts["reserved_tokens"], amounts["daily_founder_tokens"])
-    fund.update(start=_utc(fund["period_start"]), end=_utc(fund["period_end"]),
-                reset=_utc(fund["tokens_reset_at"]), credits=credits)
+    fund.update(start=_utc(fund["period_start"]), end=_utc(fund["period_end"]))
     return fund
 
 

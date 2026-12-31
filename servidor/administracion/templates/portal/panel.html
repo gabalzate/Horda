@@ -126,7 +126,7 @@
     <a class="link" href="{% url 'founders' %}">{% if LANGUAGE_CODE == 'en' %}Manage founders{% else %}Gestionar fundadores{% endif %}</a>
   </div>
   <div class="usage-panels">
-    {% include 'portal/control.html#fund' %}
+    {% include 'portal/control.html#founder-usage' %}
     <div class="box usage" id="externos">
       <h3>{% translate 'Aporte externo de hoy' %}</h3>
       <p class="hint">{% translate 'Último informe de cada ejecución con reserva externa iniciada hoy en UTC.' %}</p>

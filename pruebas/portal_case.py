@@ -301,7 +301,8 @@ def research_start_access(browser, visitors, project, path):
         page = tab.get(path)
         check.assertIn("no-store", page["Cache-Control"])
         notice = one(parse_html(page.content.decode()), id="inicio-estado")
-        check.assertIn("connect the fund" if lang == "en" else "conecta el fondo", str(notice))
+        check.assertIn("configure the founders and their model limits" if lang == "en" else
+                       "configura los fundadores y los límites por modelo", str(notice))
         target = href(one(notice, "a", href=manage))
         blocked = submit(tab, start, fields)
         check.assertEqual(blocked.status_code, 409)
@@ -1127,7 +1128,7 @@ def check_summary(response, language, snapshot):
     check.assertNotIn("open", dict(details.attributes))
     check.assertIn("JSON", one(details, "summary"))
     payload = re.search(r"<pre[^>]*>(.*?)</pre>", body, re.S)[1]
-    hidden = {"credit_limit", "max_credits_per_billing_period", "additional_purchases_eur", "top_ups_eur"}
+    hidden = {"scope", "daily_founder_tokens", "credit_limit", "max_credits_per_billing_period", "additional_purchases_eur", "top_ups_eur"}
     check.assertTrue(hidden <= snapshot["budget"].keys())
     budget = {k: v for k, v in snapshot["budget"].items() if k not in hidden}
     check.assertEqual(json.loads(unescape(payload)), snapshot | {"budget": budget})
@@ -1158,8 +1159,9 @@ def check_summary(response, language, snapshot):
         check.assertEqual(terms["Visibility"], "Public")
         check.assertEqual(terms["Deliberation"], "Adaptive")
         check.assertEqual(terms["Founding agents"], "Simulated · on demand")
-    limit = snapshot["budget"]["daily_founder_tokens"]
-    check.assertEqual(terms[key], pending if limit is None else str(limit))
+    check.assertNotIn(key, body)
+    check.assertNotIn('name="cfg_daily_tokens"', body)
+    check.assertIn("límites por modelo" if language == "es" else "per-model limits", body)
     forecast = snapshot["budget"]["token_forecast"]
     label = "Consumo previsto de tokens" if language == "es" else "Estimated token usage"
     automatic = "Automático" if language == "es" else "Automatic"
@@ -1168,10 +1170,10 @@ def check_summary(response, language, snapshot):
                       {None: "pending", 0: "zero", "automatic": "automatic"}.get(forecast, "exact"))
     muted = [row for dl in elements(panel, "dl") for row in elements(dl, "div")
              if dict(one(row, "dd").attributes).get("class") == "muted"]
-    check.assertEqual(len(muted), json.dumps(snapshot).count(": null"))
+    check.assertEqual(len(muted), json.dumps(snapshot | {"budget": budget}).count(": null"))
     check.assertEqual(list(terms.values()).count(pending), len(muted))
     note = "El límite diario de tokens" if language == "es" else "The daily token limit"
-    check.assertEqual(note in footer, limit is None)
+    check.assertNotIn(note, footer)
 
 
 def consumption_variants(browser):

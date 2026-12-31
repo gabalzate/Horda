@@ -59,6 +59,7 @@ def run(directory):
         check.assertIn(f'value="{value}"', html)
     planned = data | dict(effort_Atlas='high', effort_Nara='none', tokens_Atlas='1000000',
                           model_Atlas='deepseek-v4-flash', tokens_Nara='1000000')
+    planned['tokens_Iris'] = str(2**63 - 1)
     check.assertEqual(submit(browser, endpoint, planned).status_code, 302)
     for invalid in ('HIGH', 'unsupported', ['low', 'high']):
         check.assertEqual(submit(browser, endpoint, planned | dict(effort_Atlas=invalid)).status_code, 400)
@@ -74,12 +75,15 @@ def run(directory):
         check.assertIn('puede generar cargos' if lang == 'es' else 'may incur charges', section)
         for obsolete in ('créditos', 'credits', 'model-guide', '42,000000', '42.000000'):
             check.assertNotIn(obsolete, section.lower())
-        for name, effort in [('Atlas', 'high'), ('Nara', 'none')]:
+        for name in ('Atlas', 'Nara', 'Vega', 'Lira', 'Iris'):
             preview = body.split(f'<code data-preview="{name}">', 1)[1].split('</code>', 1)[0]
             wire = json.loads(unescape(preview))
             check.assertEqual(wire['model'], planned['model_' + name])
-            check.assertEqual(wire['reasoning_effort'], effort)
-            check.assertEqual(wire['max_tokens'], 1024)
+            check.assertEqual(wire.get('reasoning_effort'), planned.get('effort_' + name))
+            check.assertEqual(wire['max_tokens'], int(planned['tokens_' + name]))
+            label = ('no es un presupuesto real de salida' if lang == 'es' else
+                     'not an actual output budget')
+            check.assertIn(label, body.split(f'<code data-preview="{name}">')[0].rsplit('<details>', 1)[1])
             check.assertNotIn('Sauces', preview)
             check.assertNotIn('Acacias', preview)
     browser.logout()

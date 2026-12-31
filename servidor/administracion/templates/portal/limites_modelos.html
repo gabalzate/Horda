@@ -1,14 +1,16 @@
 {% load l10n %}
 <section class="box stack">
   <h2>{% if en %}Cumulative token limits by model{% else %}Límites acumulados de tokens por modelo{% endif %}</h2>
-  <p>{% if en %}Leave blank to block a model, or enter 1 to 100,000,000 tokens. Changes apply the next time you configure a fund. Saving does not grant permission or reset usage. The two default limits remain unchanged.{% else %}Deja el campo vacío para bloquear un modelo o indica entre 1 y 100.000.000 de tokens. Los cambios se aplican al configurar el próximo fondo. Guardar no concede permisos ni reinicia el consumo. Los dos límites predeterminados no cambian.{% endif %}</p>
+  <p>{% if en %}Leave blank to block a model, or enter 1 to 100,000,000 tokens. Changes apply to the next authorization. Saving does not grant permission or reset usage. The two default limits remain unchanged.{% else %}Deja el campo vacío para bloquear un modelo o indica entre 1 y 100.000.000 de tokens. Los cambios se aplican a la próxima autorización. Guardar no concede permisos ni reinicia el consumo. Los dos límites predeterminados no cambian.{% endif %}</p>
   <form method="post" action="{% url 'founder_model_limits' project.pk %}" class="stack">
     {% csrf_token %}
-    {% for row in request.founder_model_limits %}
-    <label>{{ row.model }}
-      <input type="text" inputmode="numeric" data-founder-tokens name="{{ row.model }}" value="{{ row.tokens|unlocalize }}">
-    </label>
-    {% endfor %}
+    <div class="fund-grid">
+      {% for row in request.founder_model_limits %}
+      <label>{{ row.model }}
+        <input type="text" inputmode="numeric" data-founder-tokens name="{{ row.model }}" value="{{ row.tokens|unlocalize }}">
+      </label>
+      {% endfor %}
+    </div>
     <button class="button">{% if en %}Save limits{% else %}Guardar límites{% endif %}</button>
   </form>
   <script>{% include "portal/tokens_fundadores.js" %}</script>

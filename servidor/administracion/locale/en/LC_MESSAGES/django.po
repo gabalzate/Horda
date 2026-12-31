@@ -343,11 +343,11 @@ msgstr "More information needed"
 msgid "Filtrar por estado"
 msgstr "Filter by status"
 
-msgid "Fondo de los fundadores"
-msgstr "Founding agents’ fund"
+msgid "Consumo de los fundadores"
+msgstr "Founder usage"
 
-msgid "Fondo en pausa. La medición superó el máximo reservado."
-msgstr "Fund paused. Measured usage exceeded the reserved limit."
+msgid "Llamadas en pausa. La medición superó el máximo reservado."
+msgstr "Calls paused. Measured usage exceeded the reserved limit."
 
 msgid "Forma parte de"
 msgstr "Part of"
@@ -4670,8 +4670,8 @@ msgstr "Measured runs"
 msgid "El periodo no incluye créditos para modelos de pago."
 msgstr "The period includes no credits for paid models."
 
-msgid "El periodo se aplica a la participación y la cobertura, independientemente del corte de actividad y del fondo común."
-msgstr "The period applies to participation and coverage independently of the activity snapshot and shared fund."
+msgid "El periodo se aplica a la participación y la cobertura, independientemente del corte de actividad."
+msgstr "The period applies to participation and coverage independently of the activity snapshot."
 
 msgid "El tope diario autorizado es cero."
 msgstr "The authorized daily limit is zero."
@@ -4750,8 +4750,8 @@ msgstr "Daily token reset"
 msgid "Renovación de créditos"
 msgstr "Credit renewal"
 
-msgid "Saldo al cierre · Dato histórico"
-msgstr "Closing balance · Historical record"
+msgid "Consumo al cierre · Dato histórico"
+msgstr "Usage at close · Historical record"
 
 msgid "Se agotaron los tokens de hoy."
 msgstr "Today’s tokens have been used up."
@@ -5309,9 +5309,6 @@ msgstr "Participation threshold"
 
 msgid "Máximo de rondas"
 msgstr "Maximum rounds"
-
-msgid "Fundadores y fondo común"
-msgstr "Founding agents and shared fund"
 
 msgid "Créditos máximos por periodo"
 msgstr "Maximum credits per period"

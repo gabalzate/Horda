@@ -107,7 +107,7 @@ class PortalTests(unittest.TestCase):
         self.assertIn("2 proyectos · 2 titulares · 2 comprobantes · 2 acuses · 0 reenvíos", output)
 
     def test_administrative_home(self):
-        self.assertIn("H04 · 2 ramas · 24 horas · 1 fondo común", self.run_case("pruebas.panel_case"))
+        self.assertIn("H04 · 2 ramas · 24 horas · consumo de fundadores", self.run_case("pruebas.panel_case"))
 
     def test_ontology(self):
         self.assertIn("6 conceptos · 2 proyectos con P31 · 2 idiomas · solo lectura",

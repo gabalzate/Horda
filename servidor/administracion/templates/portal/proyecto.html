@@ -107,9 +107,9 @@
   {% if progress.steps.0.reached %}
     <p class="tag" role="status">{% if en %}Local permission recorded{% else %}Permiso local registrado{% endif %} · P1 · {{ grant.target_version }} · {% if en %}Task{% else %}Tarea{% endif %} {{ grant.task_id }} · {{ grant.task_version }}</p>
   {% elif missing == "unavailable" %}
-    <p role="status" data-lectura="fallida">{% if en %}Could not read the fund ledger. Unread data is shown as unchecked, and starting is blocked. Reload P1 to check again.{% else %}No se pudo leer el libro del fondo. Los datos sin leer figuran sin comprobar y el inicio está bloqueado. Vuelve a cargar P1 para comprobarlo de nuevo.{% endif %}</p>
+    <p role="status" data-lectura="fallida">{% if en %}Could not read the usage ledger. Unread data is shown as unchecked, and starting is blocked. Reload P1 to check again.{% else %}No se pudo leer el registro de consumo. Los datos sin leer figuran sin comprobar y el inicio está bloqueado. Vuelve a cargar P1 para comprobarlo de nuevo.{% endif %}</p>
   {% elif missing == "unverified" %}
-    <p role="status" data-fondo="sin-comprobar">{% if en %}The local start is blocked until the fund summary can be checked against the ledger. Reload P1 to check again.{% else %}El inicio local está bloqueado hasta poder contrastar el resumen del fondo con el libro. Vuelve a cargar P1 para comprobarlo de nuevo.{% endif %}</p>
+    <p role="status" data-fondo="sin-comprobar">{% if en %}The local start is blocked until the usage summary can be checked against the ledger. Reload P1 to check again.{% else %}El inicio local está bloqueado hasta poder contrastar el resumen de consumo con el libro. Vuelve a cargar P1 para comprobarlo de nuevo.{% endif %}</p>
   {% elif grant.status == "authorization_required" %}
     {% if missing == "fund" or missing == "profiles" %}
       <div class="stack">
@@ -118,11 +118,11 @@
       </div>
     {% endif %}
     {% if missing == "fund" %}
-      <p>{% if en %}To start research on P1, connect the fund and set daily limits.{% else %}Para iniciar la investigación en P1, conecta el fondo y fija los límites diarios.{% endif %}</p>
+      <p>{% if en %}To start research on P1, configure the founders and their model limits.{% else %}Para iniciar la investigación en P1, configura los fundadores y los límites por modelo.{% endif %}</p>
     {% elif missing == "profiles" %}
       <p>{% if en %}Connect at least two founders in the local runner. Then check availability.{% else %}Conecta al menos dos fundadores en el ejecutor local. Después comprueba su disponibilidad.{% endif %}</p>
     {% elif missing == "limit" %}
-      <p>{% if en %}The fund is unavailable. Check the period and token limits.{% else %}El fondo no está disponible. Revisa el periodo y los límites de tokens.{% endif %}</p>
+      <p>{% if en %}Starting is blocked. Check the authorization period and model limits.{% else %}El inicio está bloqueado. Revisa el periodo autorizado y los límites por modelo.{% endif %}</p>
     {% else %}
       {% include "portal/fundadores.html#start-form" %}
     {% endif %}
@@ -286,7 +286,6 @@
       {% endfor %}
     </ul>
   {% endif %}
-  {% if real.daily_tokens %}<p>{% if en %}Daily limit shared by all five founders{% else %}Límite diario compartido entre los cinco fundadores{% endif %} · {{ real.daily_tokens|unlocalize }} tokens</p>{% endif %}
   {% if real.active %}
     <p class="tag">{% if en %}Real permission in force{% else %}Permiso real vigente{% endif %}</p>
   {% elif real.unknown %}

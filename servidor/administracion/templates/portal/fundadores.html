@@ -194,6 +194,10 @@
   {% endif %}
   {% if project %}
     <section class="box stack" id="modo-real" aria-labelledby="titulo-modo-real">
+      {% if launch_checked and owner %}
+      <p role="status">{% if real.reason %}{% if en %}Preparation blocked{% else %}Preparación bloqueada{% endif %}: {{ real.reason_text }}{% elif real.active %}{% if en %}Permission already active.{% else %}Ya hay un permiso vigente.{% endif %}{% elif real.ready %}{% if en %}Review the estimates below.{% else %}Revisa las estimaciones más abajo.{% endif %}{% else %}{% if en %}Review the pending requirements.{% else %}Revisa los requisitos pendientes.{% endif %}{% endif %}
+        {% if en %}No new permission was granted.{% else %}No se ha concedido ningún permiso nuevo.{% endif %} <a href="#real-guia">{% if en %}Review next steps{% else %}Ver los siguientes pasos{% endif %}</a></p>
+      {% endif %}
       <h2 id="titulo-modo-real">{% if en %}Real mode · Atlas and Nara{% else %}Modo real · Atlas y Nara{% endif %} · P1 · V{{ project.root.version }}</h2>
       <p>{% if en %}Separate from the local simulation. Connecting and checking send nothing to the provider. After you authorize, the private runner may call external models within these limits.{% else %}Es independiente del ensayo local. Conectar y comprobar no envía nada al proveedor. Tras tu autorización, el ejecutor privado podrá llamar a modelos externos dentro de estos límites.{% endif %}</p>
       {% if real_error %}<p class="box" role="alert">{{ real_error }}</p>{% endif %}
@@ -243,7 +247,7 @@
                     {% if en %}This call prepares the fund first and then connects both profiles. It is rejected if a verified reference is missing. Repeating it does not refill the balance.{% else %}Esta llamada prepara primero el fondo y después conecta los dos perfiles. Se rechaza si falta una referencia verificada. Repetirla no repone saldo.{% endif %}</li>
                   <li>{% if en %}Keep the private runner open, with Atlas and Nara available at the same time. If contact stops, you will need to connect them again.{% else %}Mantén abierto el ejecutor privado, con Atlas y Nara disponibles a la vez. Si se interrumpe el contacto, tendrás que conectarlos de nuevo.{% endif %}</li>
                   <li>{% if en %}Check their presence with the runner's <code>--comprobar</code> option. It must find exactly Atlas and Nara.{% else %}Comprueba su presencia con la opción <code>--comprobar</code> del ejecutor. Debe encontrar exactamente a Atlas y Nara.{% endif %}</li>
-                  <li>{% if en %}Return to this portal, open Manage real mode and select Check real mode. Both profiles must appear as connected.{% else %}Vuelve a este portal, abre Gestionar el modo real y pulsa Comprobar el modo real. Los dos perfiles deben aparecer conectados.{% endif %}</li>
+                  <li>{% if en %}Return to this portal, open Manage real mode and select Prepare launch. Both profiles must appear as connected.{% else %}Vuelve a este portal, abre Gestionar el modo real y pulsa Preparar lanzamiento. Los dos perfiles deben aparecer conectados.{% endif %}</li>
                   <li data-topes="{{ step.saving }}">{% if step.saving == "keep" %}{% if en %}The saved limits match the fund and your permission is still in force. You do not need to save or authorize again.{% else %}Los topes guardados coinciden con el fondo y tu permiso sigue vigente. No hace falta guardarlos ni autorizar de nuevo.{% endif %}
                     {% elif step.saving == "revoke" %}{% if en %}Limits cannot be edited while your permission is in force. Check them again once the fund and both profiles are available. If they do not match, revoke the real permission, save the limits and prepare a new start.{% else %}Los topes no se pueden editar mientras tu permiso esté vigente. Compruébalos de nuevo cuando el fondo y los dos perfiles estén disponibles. Si no coinciden, revoca el permiso real, guarda los topes y prepara un inicio nuevo.{% endif %}
                     {% elif step.saving == "check" %}{% if en %}Limits cannot be edited until your saved permission has been checked. Check real mode again.{% else %}Los topes no se pueden editar hasta comprobar tu permiso guardado. Vuelve a comprobar el modo real.{% endif %}
@@ -282,7 +286,7 @@
         {% if real.reason %}
           <p id="real-bloqueo" role="status">{% if en %}Blocked{% else %}Bloqueado{% endif %} · {{ real.reason_text }} <code>{{ real.reason }}</code></p>
         {% endif %}
-        <a class="link" href="{% url 'project_founders' project.pk %}#modo-real">{% if en %}Check real mode{% else %}Comprobar el modo real{% endif %}</a>
+        <a class="button" href="{% url 'project_founders' project.pk %}?preparar=1#modo-real">{% if en %}Prepare launch{% else %}Preparar lanzamiento{% endif %}</a>
         {% if real.permit %}
           <p class="tag{% if not real.active %} trial{% endif %}">{% if real.active %}{% if en %}Real permission in force{% else %}Permiso real vigente{% endif %}{% elif real.unknown %}{% if en %}Real permission not checked{% else %}Permiso real sin comprobar{% endif %}{% else %}{% if en %}Real permission not in force{% else %}Permiso real sin vigencia{% endif %}{% endif %}</p>
           {% if real.active %}

@@ -3,6 +3,7 @@ from datetime import timedelta
 
 from django.http import HttpResponseBadRequest
 from django.shortcuts import redirect
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
@@ -31,4 +32,4 @@ def solicitar(request, project_id):
     except fundadores.MalformedRequest:
         return HttpResponseBadRequest()
     ConnectionRequest.objects.update_or_create(owner=request.user, defaults={"project": project})
-    return redirect("project_founders", project_id=project.pk)
+    return redirect(reverse("project_founders", args=[project.pk]) + "#sesion-privada")
