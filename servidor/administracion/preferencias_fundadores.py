@@ -1,4 +1,4 @@
-"""Preferencias de planificación: solo en la sesión del titular, nunca en el ejecutor."""
+"""Preferencias de planificación: privadas por titular, separadas del permiso."""
 from django.http import HttpResponseBadRequest
 from django.shortcuts import redirect
 from django.utils.translation import get_language
@@ -10,20 +10,24 @@ from kit.adaptadores.nan_fundadores import PeticionPrivada
 from servidor.agentes.presupuesto_real import PERFILES
 from servidor.agentes.tarifas_nan import coste, techo
 from . import fundadores
+from .models import FounderPlan
 
 NAMES = ("Atlas", "Nara", "Vega", "Lira", "Iris")
 MODELS = tuple(PERFILES.values())
 
 
-def _key(user):
-    return f"planning.founders.{user.pk}"
+def plan_titular(user) -> dict:
+    return FounderPlan.objects.filter(owner_id=user.pk).values_list("plan", flat=True).first() or {}
 
 
 def _row(name, saved):
+    if type(saved) is not dict:
+        saved = {}
     model = saved.get('model', PERFILES.get(name))
     effort = saved.get('effort', '')
     tokens = saved.get('tokens', '')
-    if model not in MODELS or (effort and effort not in EFFORTS):
+    if (model not in MODELS or effort not in ('', *EFFORTS)
+            or (saved and (type(tokens) is not int or not 0 < tokens < 2**63))):
         model, effort, tokens = None, '', ''
     row = dict(name=name, fixed=PERFILES.get(name), models=MODELS, model=model,
                tokens=tokens, efforts=EFFORTS, effort=effort)
@@ -51,8 +55,13 @@ def _prices(model):
 def manage(request, project_id):
     if request.user.is_authenticated:
         request.founder_rates = [_prices(model) for model in MODELS]
-        saved = request.session.get(_key(request.user), {})
+        saved = plan_titular(request.user)
+        if type(saved) is not dict:
+            saved = {}
         request.founder_plan = [_row(n, saved.get(n, {})) for n in NAMES]
+        forecasts = [row['tokens'] for row in request.founder_plan if row['name'] in PERFILES]
+        if all(forecasts):
+            request.founder_forecast = min(forecasts)
     return fundadores.manage(request, project_id)
 
 
@@ -74,5 +83,5 @@ def save(request, project_id):
     except ValueError:
         return HttpResponseBadRequest("Invalid plan. Nothing saved." if get_language() == "en"
                                       else "Plan no válido. No se ha guardado.")
-    request.session[_key(request.user)] = plan
+    FounderPlan.objects.update_or_create(owner=request.user, defaults={"plan": plan})
     return redirect("project_founders", project.pk)

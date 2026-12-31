@@ -183,7 +183,7 @@
       {% endif %}
     </dl>
     {% if connection.manage %}
-    <a class="button" href="{% url 'project_founders' project.pk %}#modo-real">{% if lang == "en" %}Manage connection and permission{% else %}Gestionar conexión y permiso{% endif %}</a>
+    <a class="button" href="{% url 'project_founders' project.pk %}#modo-real">{% if lang == "en" %}Review real research setup and permission{% else %}Revisar configuración y permiso de investigación real{% endif %}</a>
     {% endif %}
   </div>
   {% else %}
@@ -195,7 +195,7 @@
       <dd class="hint">{% if lang == "en" %}Incomplete diagnosis · Unavailable{% else %}Diagnóstico incompleto · No disponible{% endif %}</dd>
     </dl>
     {% if connection and connection.manage %}
-    <a class="button" href="{% url 'project_founders' project.pk %}#modo-real">{% if lang == "en" %}Manage connection and permission{% else %}Gestionar conexión y permiso{% endif %}</a>
+    <a class="button" href="{% url 'project_founders' project.pk %}#modo-real">{% if lang == "en" %}Review real research setup and permission{% else %}Revisar configuración y permiso de investigación real{% endif %}</a>
     {% endif %}
   </div>
   {% endif %}

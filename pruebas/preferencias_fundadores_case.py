@@ -44,6 +44,8 @@ def run(directory):
     for name in ("Atlas", "Nara", "Vega", "Lira", "Iris"):
         check.assertIn(f'name="tokens_{name}" value="{data["tokens_" + name]}"', html)
     check.assertEqual(html.count('value="qwen4-max" selected'), 5)
+    check.assertNotIn('Modelo fijo de ejecución', html)
+    check.assertIn('Previsión editable por turno: 123456', html)
     # El formulario anterior, sin esfuerzo, mantiene el valor del proveedor.
     check.assertIn('name="effort_Atlas"', html)
     check.assertNotIn('reasoning_effort', html)
@@ -73,6 +75,16 @@ def run(directory):
             check.assertEqual(wire['max_tokens'], 1024)
             check.assertNotIn('Sauces', preview)
             check.assertNotIn('Acacias', preview)
+    browser.logout()
+    fresh = client()
+    fresh.force_login(owner)
+    check.assertIn('value="1000000"', fresh.get(b).content.decode())
+    from servidor.administracion.preferencias_fundadores import plan_titular
+    check.assertEqual(plan_titular(owner), {
+        n: dict(model=planned['model_' + n], effort=planned.get('effort_' + n, ''),
+                tokens=int(planned['tokens_' + n])) for n in ('Atlas', 'Nara', 'Vega', 'Lira', 'Iris')
+    })
+    check.assertEqual(plan_titular(outsider), {})
     other = client()
     other.force_login(outsider)
     check.assertNotIn('value="123456"', other.get(foreign).content.decode())

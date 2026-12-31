@@ -4,7 +4,7 @@ Este módulo no abre conexiones, no lee credenciales y no define ningún
 transporte de producción. Importarlo no envía nada.
 
 ``completar(peticion, *, transporte)`` valida la petición interna v1
-``{model, messages, max_tokens, request_id}``, invoca ``transporte`` una sola
+``{model, messages, max_tokens, request_id}`` con ``effort`` opcional, invoca ``transporte`` una sola
 vez con plazo, sin herramientas ni reintento, y valida el resultado
 normalizado ``{model, content, usage}``.
 
@@ -113,6 +113,7 @@ class PeticionPrivada:
     messages: tuple
     max_tokens: int
     limite: float
+    effort: str | None = None
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -317,7 +318,13 @@ def _entero_positivo(value, maximo):
 
 def validar_peticion(peticion):
     """Devolver una copia validada o lanzar ValueError sin datos privados."""
-    if not campos_exactos(peticion, _PETICION):
+    extra = {}
+    if campos_exactos(peticion, _PETICION | {"effort"}):
+        from .esquema_nan import EFFORTS
+        if type(peticion["effort"]) is not str or peticion["effort"] not in EFFORTS:
+            raise ValueError("Nivel de pensamiento no válido")
+        extra["effort"] = peticion["effort"]
+    elif not campos_exactos(peticion, _PETICION):
         raise ValueError("Petición no válida")
     model = peticion["model"]
     if type(model) is not str or model not in MODELOS:
@@ -337,7 +344,7 @@ def validar_peticion(peticion):
                 or not _texto(item["content"])):
             raise ValueError("Mensaje no válido")
         copia.append(dict(role=item["role"], content=item["content"]))
-    return dict(model=model, messages=copia, max_tokens=peticion["max_tokens"], request_id=rid)
+    return dict(model=model, messages=copia, max_tokens=peticion["max_tokens"], request_id=rid, **extra)
 
 
 _AUSENTE = object()
@@ -809,7 +816,9 @@ def _enviar_una_vez(transporte, envio, peticion):
     # sustituyó la solicitud o el modelo, tampoco se puede atribuir el
     # consumo de una salida truncada a la reserva original.
     correlacion = {k: peticion[k] for k in ("model", "request_id")}
-    if not campos_exactos(envio, _PETICION) or not coincide_correlacion(envio, correlacion):
+    if "effort" in peticion:
+        correlacion["effort"] = peticion["effort"]
+    if not campos_exactos(envio, peticion.keys()) or not coincide_correlacion(envio, correlacion):
         raise ResultadoNoValido("Identificación del envío contradictoria")
     # El doble puede vaciar su lista privada al terminar. Conservamos las
     # referencias para detectar cambios de texto, rol o herramientas incluso
@@ -835,7 +844,8 @@ def _enviar_privado(transporte, peticion, limite):
     """Un envío al canal privado. Solo una respuesta correlacionada mide."""
     solicitud = PeticionPrivada(
         model=peticion["model"], request_id=peticion["request_id"], max_tokens=peticion["max_tokens"],
-        messages=tuple((m["role"], m["content"]) for m in peticion["messages"]), limite=limite)
+        messages=tuple((m["role"], m["content"]) for m in peticion["messages"]),
+        limite=limite, effort=peticion.get("effort"))
     try:
         valor = transporte(solicitud)
     except Exception:

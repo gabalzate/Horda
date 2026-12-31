@@ -251,6 +251,9 @@ class Casos:
         html = self.html(self.client.post(self.url("prepare_real", project), dict(fields, **ESTIMATES, **extra)))
         confirmation = self.form(html, "start_real", project)
         self.assertIsNotNone(confirmation)
+        english = '<html lang="en">' in html
+        self.assertIn('>Start research</button>' if english else '>Iniciar investigación</button>', html)
+        self.assertIn('you authorize real spending' if english else 'autorizas gasto real', html)
         return confirmation
 
     def test_alta(self):
@@ -336,6 +339,7 @@ class Casos:
             self.assertEqual(scope["execution_id"], grants[0].pk.hex)
             page = self.manage(project)
             self.assertIn("Permiso real vigente", page)
+            self.assertIn("El permiso no es un resultado", page)
             self.assertIsNone(self.form(page, "prepare_real", project))
             self.assertIn("Permiso real vigente", self.html(self.client.get(self.url("project", project))))
         # El permiso real no crea el del ensayo.

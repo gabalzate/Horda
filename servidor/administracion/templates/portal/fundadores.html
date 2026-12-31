@@ -254,7 +254,7 @@
                 {% elif real.unknown %}
                 <p>{% if en %}Reconnecting neither grants a new permission nor withdraws the saved one. You can revoke it at any time from Manage real mode.{% else %}Reconectar no concede otro permiso ni retira el guardado. Puedes revocarlo cuando quieras desde Gestionar el modo real.{% endif %}</p>
                 {% else %}
-                <p>{% if en %}Connecting, checking and saving limits do not authorize P1. Permission is a separate step. You grant it only by reviewing the scope and confirming Authorize real research on P1.{% else %}Conectar, comprobar y guardar los topes no autoriza P1. El permiso es un paso aparte. Solo lo concedes al revisar el alcance y confirmar Autorizar investigación real en P1.{% endif %}</p>
+                <p>{% if en %}Connecting, checking and saving limits do not authorize P1. Permission is a separate step. You grant it only by reviewing the scope and confirming Authorize real research on P1 with the “Start research” button.{% else %}Conectar, comprobar y guardar los topes no autoriza P1. El permiso es un paso aparte. Solo lo concedes al revisar el alcance y confirmar Autorizar investigación real en P1 mediante el botón «Iniciar investigación».{% endif %}</p>
                 {% endif %}
               </details>
               {% endif %}
@@ -282,6 +282,10 @@
         <a class="link" href="{% url 'project_founders' project.pk %}#modo-real">{% if en %}Check real mode{% else %}Comprobar el modo real{% endif %}</a>
         {% if real.permit %}
           <p class="tag{% if not real.active %} trial{% endif %}">{% if real.active %}{% if en %}Real permission in force{% else %}Permiso real vigente{% endif %}{% elif real.unknown %}{% if en %}Real permission not checked{% else %}Permiso real sin comprobar{% endif %}{% else %}{% if en %}Real permission not in force{% else %}Permiso real sin vigencia{% endif %}{% endif %}</p>
+          {% if real.active %}
+          <p>{% if en %}Permission is not a result. The next turn depends on the private runner. Check project activity for recorded work.{% else %}El permiso no es un resultado. El próximo turno depende del ejecutor privado. Consulta la actividad para ver el trabajo registrado.{% endif %}
+            <a href="{% url 'control' project.pk %}#observatorio">{% if en %}Project activity{% else %}Actividad del proyecto{% endif %}</a></p>
+          {% endif %}
           <p><code>{{ real.permit.execution_id }}</code> · {{ real.permit.target_version }} · {{ real.permit.estimated_minutes }} min · {{ real.permit.estimated_tokens }} + {{ real.permit.margin }} tokens ·
             {% if real.permit.allow_children %}{% if en %}Includes subquestions{% else %}Incluye subpreguntas{% endif %}{% else %}{% if en %}P1 only{% else %}Solo P1{% endif %}{% endif %}</p>
           <form method="post" class="stack" action="{% url 'revoke_real' project.pk %}#modo-real">
@@ -304,9 +308,11 @@
             {% if real_confirm.allow_children %}<input type="hidden" name="real_children" value="1">{% endif %}
             <p id="real-alcance">P1 · {{ real_confirm.target_version }} · {{ real_confirm.estimated_minutes }} min · {{ real_confirm.estimated_tokens }} + {{ real_confirm.margin }} tokens ·
               {% if real_confirm.allow_children %}{% if en %}Includes subquestions{% else %}Incluye subpreguntas{% endif %}{% else %}{% if en %}P1 only{% else %}Solo P1{% endif %}{% endif %}</p>
+            <p>{% if en %}Reservation per turn{% else %}Reserva por turno{% endif %}: <strong>{{ real_confirm.estimated_tokens|add:real_confirm.margin }} tokens</strong></p>
             {% include 'portal/coste_nan.html' %}
             <p class="hint" id="real-condiciones">{% if en %}This review grants no permission to spend. When you confirm, La Horda checks that Atlas and Nara are still connected to this project and that the fund period, included amount, rates and limits have stayed the same since preparation.{% else %}Esta revisión no autoriza gasto. Al confirmar, La Horda comprueba que Atlas y Nara siguen conectados a este proyecto y que el periodo, el importe incluido, las tarifas y los topes del fondo siguen iguales desde la preparación.{% endif %}</p>
-            <button class="button" type="submit" aria-describedby="real-alcance real-condiciones">{% if en %}Authorize real research on P1{% else %}Autorizar investigación real en P1{% endif %}</button>
+            <p id="real-gasto"><strong>{% if en %}By starting, you authorize real spending: the private runner may use NaN credits within the stated limits.{% else %}Al iniciar, autorizas gasto real: el ejecutor privado podrá consumir créditos de NaN dentro de los límites indicados.{% endif %}</strong></p>
+            <button class="button" type="submit" aria-describedby="real-alcance real-condiciones real-gasto">{% if en %}Start research{% else %}Iniciar investigación{% endif %}</button>
             <a href="{% url 'project_founders' project.pk %}#modo-real">{% if en %}Go back without authorizing{% else %}Volver sin autorizar{% endif %}</a>
           </form>
         {% elif not real.active and not real.unknown %}
@@ -333,7 +339,7 @@
             <input type="hidden" name="target_version" value="V{{ project.root.version }}">
             <div class="fund-grid">
               <label>{% if en %}Minutes{% else %}Minutos{% endif %}<input type="number" min="1" required name="real_minutes" value="{{ form_values.real_minutes }}"></label>
-              <label>{% if en %}Estimated tokens{% else %}Tokens previstos{% endif %}<input type="number" min="1" required name="real_tokens" value="{{ form_values.real_tokens }}"></label>
+              <label>{% if en %}Estimated tokens{% else %}Tokens previstos{% endif %}<input type="number" min="1" required name="real_tokens" value="{% firstof form_values.real_tokens request.founder_forecast %}"></label>
               <label>{% if en %}Token margin{% else %}Margen de tokens{% endif %}<input type="number" min="1" required name="real_margin" value="{{ form_values.real_margin }}"></label>
             </div>
             <label><input type="checkbox" name="real_children" value="1"> {% if en %}Also allow subquestions from a valid split (optional){% else %}Permitir también las subpreguntas de una división válida (opcional){% endif %}</label>

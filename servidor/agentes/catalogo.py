@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from types import MappingProxyType
 
 from servidor.administracion.configuracion import effective_settings
-from .presupuesto_real import PERFILES as REAL_PROFILES
+from .presupuesto_real import PERFILES as REAL_PROFILES, perfiles as project_models
 
 CATEGORIES = ("input", "cache", "output")
 FOUNDERS = frozenset({"Atlas", "Nara", "Vega", "Lira", "Iris"})
@@ -60,7 +60,12 @@ def validate_rate(price):
     if type(price) is not dict:
         raise ValueError("Tarifa no válida")
     price = price.copy()
-    if price.keys() != {"version", *CATEGORIES}:
+    fields = {"version", *CATEGORIES}
+    if "scale" in price:
+        if type(price["scale"]) is not int or price["scale"] != 100 or price.get("version") == "manual":
+            raise ValueError("Escala de tarifa no válida")
+        fields.add("scale")
+    if price.keys() != fields:
         raise ValueError("Falta una tarifa o la versión del modelo")
     _identifier(price["version"])
     for key in CATEGORIES:
@@ -97,25 +102,28 @@ def applicable(*, rates, now, period_start, period_end, mode="real"):
 
 def project_rates(models, rates, now, period_start, period_end):
     """Contrastar los dos modelos congelados para el proyecto sin alterar la plantilla."""
-    if models != REAL_PROFILES:
+    if type(models) is not dict:
         raise ValueError("Perfiles de proyecto no válidos")
-    return _applicable(models, rates, now, period_start, period_end, "real")
+    return _applicable(project_models(models), rates, now, period_start, period_end, "real")
 
 
-def require_verified(rates, now, period_start, period_end):
+def require_verified(rates, now, period_start, period_end, *, models=None):
     """Exigir que ambos modelos reales tengan una referencia vigente en este instante."""
     try:
-        checked = project_rates(dict(REAL_PROFILES), rates, now, period_start, period_end)
+        checked = project_rates(project_models(models), rates, now, period_start, period_end)
     except ValueError:
         raise PermissionError("Referencia de tarifa no verificable") from None
     if any(row["rate_state"] != "verified_rate" for row in checked.values()):
         raise PermissionError("Falta acreditar la tarifa vigente de ambos modelos")
 
 
-def verified_prices(versions, now, period_start, period_end):
+def verified_prices(versions, now, period_start, period_end, *, models=None):
     """Resolver los precios por modelo y versión. Quien solicita nunca aporta importes."""
     prices = {}
-    for model in REAL_PROFILES.values():
+    models = project_models(models)
+    if type(versions) is not dict or versions.keys() != set(models.values()):
+        raise ValueError("Falta una versión de tarifa válida por modelo")
+    for model in versions:
         reference = PROVIDER_RATES.get((model, versions[model]))
         if not isinstance(reference, Mapping):
             raise PermissionError("Falta la referencia de tarifa del modelo")
@@ -125,7 +133,7 @@ def verified_prices(versions, now, period_start, period_end):
             raise PermissionError("Referencia de tarifa no verificable") from None
         if prices[model]["version"] != versions[model]:
             raise PermissionError("La referencia contradice la versión solicitada")
-    require_verified(prices, now, period_start, period_end)
+    require_verified(prices, now, period_start, period_end, models=models)
     return prices
 
 
@@ -141,6 +149,8 @@ def _applicable(found, rates, now, period_start, period_end, mode):
         state, reason = "missing_rate", "unverified_rate"
         if price is not None:
             paid = any(price[key] for key in CATEGORIES)
+            if mode == "manual" and "scale" in price:
+                raise ValueError("El modo manual no admite escala")
             if mode == "manual" and paid:
                 raise ValueError("El modo manual no admite tarifas de pago")
             manual = mode == "manual" or price["version"] == "manual"

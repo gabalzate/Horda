@@ -47,6 +47,28 @@ class EsquemaTest(unittest.TestCase):
             nan.completar(p, transporte=doble)
         self.assertEqual(fallo.exception.usage, self.medida)
 
+    @patch.dict('os.environ', LA_HORDA_SOLO_FICTICIOS='1')
+    def test_pensamiento_por_turno(self):
+        recibidos = []
+
+        def abrir(http):
+            recibidos.append(json.loads(http.cuerpo).get('reasoning_effort'))
+            return nan.RespuestaHttp(200, nan.DESTINO, json.dumps(self.raw).encode())
+
+        doble = Sintetico(credencial=lambda: 'ficticia', abrir=abrir, esquema=EsquemaNaN())
+        p = dict(model=self.p.model, messages=[dict(role='user', content='hola')],
+                 max_tokens=12, request_id='local')
+        for nivel in ('high', 'none'):
+            self.assertEqual(nan.completar(dict(p, effort=nivel), transporte=doble)['usage'], self.medida)
+        nan.completar(p, transporte=doble)
+        for nivel in ('auto', '', None, True, []):
+            with self.assertRaises(ValueError):
+                nan.completar(dict(p, effort=nivel), transporte=doble)
+        self.assertEqual(recibidos, ['high', 'none', None])
+        from dataclasses import replace
+        with self.assertRaises(ValueError):
+            EsquemaNaN('none').codificar(replace(self.p, effort='high'))
+
     def test_rechazos(self):
         for obj, campo, valor in [(self.raw, 'model', 'otro'), (self.raw, 'choices', [self.choice]*2),
                 (self.choice, 'finish_reason', 'tool_calls'), (self.choice['message'], 'role', 'user'),

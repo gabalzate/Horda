@@ -16,8 +16,17 @@ CAMPOS_FONDO = frozenset({
 })
 
 
-def perfiles():
-    return dict(PERFILES)
+def modelos_validos(models):
+    return (type(models) is dict and models.keys() == PERFILES.keys()
+            and all(type(m) is str and m in PERFILES.values() for m in models.values()))
+
+
+def perfiles(models=None):
+    if models is None:
+        return dict(PERFILES)
+    if not modelos_validos(models):
+        raise ValueError("Perfiles de proyecto no válidos")
+    return models.copy()
 
 
 def _texto(valor):
@@ -95,7 +104,7 @@ def _condiciones(book, project_id, *, now=None):
         return "unknown_balance"
     binding = book.project_profiles.get(project_id)
     if (type(binding) is not dict or binding.get("project_id") != project_id
-            or type(binding.get("models")) is not dict or binding["models"] != PERFILES
+            or not modelos_validos(binding.get("models"))
             or type(binding.get("period_start")) is not int
             or binding.get("period_start") != config["period_start"]):
         return "project_profiles_missing"
@@ -144,7 +153,7 @@ def _validar_identidades(identidades):
     return identidades
 
 
-def copiar_campos_fondo(ficha, *, error=ValueError):
+def copiar_campos_fondo(ficha, *, error=ValueError, models=None):
     """Comprueba el formato y los topes. Cada entrada valida después sus versiones."""
     if type(ficha) is not dict or ficha.keys() != CAMPOS_FONDO:
         raise error("Los datos del fondo están incompletos o no se reconocen")
@@ -160,22 +169,22 @@ def copiar_campos_fondo(ficha, *, error=ValueError):
     if (type(individual) is not dict or individual.keys() != PERFILES.keys()
             or any(not _positivo(limit) or limit > daily for limit in individual.values())):
         raise error("Atlas y Nara necesitan un tope positivo que no supere el diario")
-    if type(versions) is not dict or versions.keys() != set(PERFILES.values()):
+    if type(versions) is not dict or versions.keys() != set(perfiles(models).values()):
         raise error("Falta una versión de tarifa válida por modelo")
     return dict(ficha, individual=individual.copy(), versions=versions.copy())
 
 
-def _validar_ficha(ficha):
+def _validar_ficha(ficha, models):
     """El libro verifica de nuevo el fondo, incluso si llega desde la terminal."""
     from . import catalogo
 
-    copia = copiar_campos_fondo(ficha)
+    copia = copiar_campos_fondo(ficha, models=models)
     for version in copia["versions"].values():
         catalogo._identifier(version)
     return copia
 
 
-def preparar_fondo(project_id, *, user, identidades, ficha, now=None):
+def preparar_fondo(project_id, *, user, identidades, ficha, now=None, models=None):
     """Alta del fondo y asociación del proyecto. No concede permiso ni acredita presencia.
 
     Devuelve True solo si añade algún asiento. Repetir los mismos datos no
@@ -186,7 +195,8 @@ def preparar_fondo(project_id, *, user, identidades, ficha, now=None):
     _validar_usuario(user)
     _titular_del_proyecto(project_id, user)
     identidades = _validar_identidades(identidades)
-    ficha = _validar_ficha(ficha)
+    models = perfiles(models)
+    ficha = _validar_ficha(ficha, models)
 
     from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
     from . import catalogo, fundadores
@@ -195,7 +205,7 @@ def preparar_fondo(project_id, *, user, identidades, ficha, now=None):
     start, end = ficha["period_start"], ficha["period_end"]
     if not catalogo.provider_window(now=instant, period_start=start, period_end=end):
         raise PermissionError("El periodo del fondo no está vigente")
-    prices = catalogo.verified_prices(ficha["versions"], instant, start, end)
+    prices = catalogo.verified_prices(ficha["versions"], instant, start, end, models=models)
     try:
         # connect bloquea el fondo y después el proyecto. Con ambos retenidos
         # repite titularidad, periodo y tarifas. Sin now fijado, vuelve a leer
@@ -208,7 +218,7 @@ def preparar_fondo(project_id, *, user, identidades, ficha, now=None):
             rates=prices, included_only=True,
             individual={identidades[name]: limit for name, limit in ficha["individual"].items()},
             reason="Alta del fondo acreditada por el titular", now=now,
-            project_id=project_id, require_verified=True, not_before=instant)
+            project_id=project_id, require_verified=True, not_before=instant, models=models)
     except (PermissionDenied, ObjectDoesNotExist):
         raise PermissionError("Proyecto no autorizado") from None
 
@@ -321,7 +331,7 @@ def _contrastar_fondo(grant, config, *, binding=None):
                 raise PermissionError("Tarifas fuera del permiso")
         if "models" in source:
             seen.add("models")
-            if type(source["models"]) is not dict or source["models"] != dict(PERFILES):
+            if type(source["models"]) is not dict or source["models"] != (PERFILES if binding is None else binding["models"]):
                 raise PermissionError("Modelos fuera del permiso")
         if "individual" in source:
             seen.add("individual")
@@ -402,8 +412,8 @@ def _reservar(turno, *, user, vincular):
             raise PermissionError(reason)
         binding = book.project_profiles[pid]
         # _condiciones ya contrastó el par completo con el catálogo.
-        name = next(name for name, model in PERFILES.items() if model == t["model"])
-        if book.config["identities"][name] != t["agent_id"]:
+        name = next((n for n in binding["models"] if book.config["identities"][n] == t["agent_id"]), None)
+        if name is None or binding["models"][name] != t["model"]:
             raise PermissionError("Identidad ajena al perfil")
         expires_at = _autorizar(project, t, user, book, name)
         total = t["estimated_tokens"] + t["margin"]

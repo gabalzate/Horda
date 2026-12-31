@@ -49,8 +49,14 @@ class EsquemaNaN:
     def codificar(self, peticion: PeticionPrivada) -> bytes:
         datos = dict(model=peticion.model, max_tokens=peticion.max_tokens, stream=False,
                      messages=[dict(role=r, content=c) for r, c in peticion.messages])
-        if self.effort is not None:
-            datos['reasoning_effort'] = self.effort
+        nivel = self.effort
+        if peticion.effort is not None:
+            if (type(peticion.effort) is not str or peticion.effort not in EFFORTS
+                    or (nivel is not None and nivel != peticion.effort)):
+                raise ValueError('Nivel de pensamiento incompatible')
+            nivel = peticion.effort
+        if nivel is not None:
+            datos['reasoning_effort'] = nivel
         return json.dumps(datos, ensure_ascii=False).encode('utf-8')
 
     def normalizar(self, peticion: PeticionPrivada, cuerpo: bytes) -> RespuestaPrivada:

@@ -1,7 +1,14 @@
 """La activación fija la pregunta original y los parámetros aplicados."""
 
+from django.conf import settings
 from django.db import models
 from django.db.models.functions import Now
+
+
+class FounderPlan(models.Model):
+    owner = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, primary_key=True,
+                                 related_name="+")
+    plan = models.JSONField()
 
 
 class Project(models.Model):

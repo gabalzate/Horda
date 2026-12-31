@@ -126,7 +126,7 @@ def _check_phase_start(data, actor, config, binding):
             or _count(data.get("margin")) != turno["margin"]
             or _count(data.get("maximum_tokens")) != turno["estimated_tokens"]
             or _count(data.get("reserved_tokens")) != total
-            or _count(data.get("reserved_micros")) != total * max(price[k] for k in CATEGORIES)):
+            or _count(data.get("reserved_micros")) != _reservation_micros(price, total)):
         raise ValueError("Reserva incompatible con la tarifa o los límites de origen")
 
 
@@ -595,20 +595,20 @@ def _validate_rate_change(book, previous, binding):
         raise ValueError("Falta acreditar la tarifa de sustitución")
 
 
-def _refresh_verified(book, rates, period_start, period_end):
+def _refresh_verified(book, rates, period_start, period_end, models):
     """Reconstruir el libro lleva tiempo. Acreditar y fechar el asiento en este instante."""
     now = int(time())
     if now < book.now:
         raise PermissionError("El reloj retrocede")
     if not period_start <= now < period_end:
         raise PermissionError("El periodo del fondo no está vigente")
-    catalogo.require_verified(rates, now, period_start, period_end)
+    catalogo.require_verified(rates, now, period_start, period_end, models=models)
     book.now = now
 
 
 def connect(*, user, identities, daily_tokens, period_start, period_end, included_micros,
             rates, included_only, reason, individual=None, now=None, require_contact=False,
-            project_id=None, require_verified=False, not_before=None):
+            project_id=None, require_verified=False, not_before=None, models=None):
     """La persona acredita el saldo incluido neto para el periodo y la ausencia de recargas.
 
     Sin proyecto conserva el ensayo. Con proyecto asocia los perfiles de
@@ -634,6 +634,9 @@ def connect(*, user, identities, daily_tokens, period_start, period_end, include
     _count(period_end)
     # La plantilla puede cambiar entre facturas sin reiniciar el proceso.
     # Cada periodo conserva los modelos con los que se validaron sus tarifas.
+    if models is not None and project_id is None:
+        raise ValueError("La selección de modelos requiere un proyecto")
+    selected = catalogo.project_models(models)
     models = catalogo.profiles()
     if type(identities) is not dict or identities.keys() != models.keys():
         raise ValueError("Se requieren los cinco perfiles fundadores")
@@ -655,7 +658,7 @@ def connect(*, user, identities, daily_tokens, period_start, period_end, include
     allowed = set(models.values())
     if project_id is not None:
         text(project_id, "Proyecto", 128)
-        allowed.update(catalogo.REAL_PROFILES.values())
+        allowed.update(selected.values())
     rates = catalogo.validate_rates(rates, allowed)
     if any(price["version"] == "manual" for price in rates.values()):
         if included_micros or not included_only or any(price["version"] != "manual" for price in rates.values()):
@@ -663,7 +666,7 @@ def connect(*, user, identities, daily_tokens, period_start, period_end, include
     # El catálogo del ensayo solo recibe modelos de su plantilla. Los precios
     # específicos quedan en el historial de asociaciones de cada proyecto.
     project_rates = {k: v for k, v in rates.items()
-                     if project_id is not None and k in catalogo.REAL_PROFILES.values()}
+                     if project_id is not None and k in selected.values()}
     pilot_rates = {k: v for k, v in rates.items() if k in models.values() and k not in project_rates}
     data = dict(identities=identities, daily_tokens=daily_tokens, period_start=period_start,
                 period_end=period_end, included_micros=included_micros, included_only=included_only,
@@ -685,7 +688,7 @@ def connect(*, user, identities, daily_tokens, period_start, period_end, include
             raise ValueError("La autorización debe corresponder al periodo vigente")
         if require_verified:
             # La referencia pudo caducar mientras se esperaban los bloqueos.
-            catalogo.require_verified(project_rates, book.now, period_start, period_end)
+            catalogo.require_verified(project_rates, book.now, period_start, period_end, models=selected)
         same = False
         if book.config:
             if project_id is not None and period_start == book.config["period_start"]:
@@ -725,7 +728,7 @@ def connect(*, user, identities, daily_tokens, period_start, period_end, include
             if project_id is not None and not pilot_rates:
                 data["trial_pending"] = True
             if require_verified and now is None:
-                _refresh_verified(book, project_rates, period_start, period_end)
+                _refresh_verified(book, project_rates, period_start, period_end, selected)
             book.record("connect", actor, reason, dict(data, credit_cap=_credit_cap()))
         if project_id is None:
             return not same
@@ -733,12 +736,12 @@ def connect(*, user, identities, daily_tokens, period_start, period_end, include
             if project.root.project_id != project.pk or project.root.author_id != actor:
                 raise PermissionError("Se requiere el titular del proyecto")
             binding = dict(project_id=project_id, period_start=period_start,
-                           models=dict(catalogo.REAL_PROFILES), rates=project_rates)
+                           models=selected, rates=project_rates)
             refresh = require_verified and now is None
             if same and project_id in book.project_profiles:
                 if refresh:
                     # También se exige cuando la repetición no añade asientos.
-                    _refresh_verified(book, project_rates, period_start, period_end)
+                    _refresh_verified(book, project_rates, period_start, period_end, selected)
                 previous = book.project_profiles[project_id]
                 if (any(previous.get(k) != binding[k]
                         for k in ("project_id", "period_start", "models"))
@@ -750,7 +753,7 @@ def connect(*, user, identities, daily_tokens, period_start, period_end, include
             if refresh:
                 # Validar la sustitución consulta la base y conectar escribe en ella.
                 # Si algo vence entretanto, se revierte también la conexión nueva.
-                _refresh_verified(book, project_rates, period_start, period_end)
+                _refresh_verified(book, project_rates, period_start, period_end, selected)
             book.record("project_profiles", actor, reason, binding)
         return True
 
@@ -917,6 +920,10 @@ def readiness(*, estimated_tokens, margin, now=None, require_contact=True, proje
         return "token_limit"
     # Atlas y Nara comparten el saldo. Las dos estimaciones anteriores
     # consultan el mismo libro, sin descontar todavía el otro original.
+    if real and len(set(binding["models"].values())) == 1:
+        remaining = catalogo.remaining_tokens(candidates[0]["model"], project_id, book.runs, book.settled)
+        if remaining is not None and 2 * total > remaining:
+            return "token_limit"
     if real and required_micros > available["available_micros"]:
         return "credit_limit"
     return None
@@ -932,6 +939,16 @@ def _profile(book, agent_id):
     raise PermissionDenied("Esta identidad no pertenece al fondo")
 
 
+def _micros(price, amount):
+    """Redondear el importe total una sola vez, sin coma flotante."""
+    scale = price.get("scale", 1)
+    return (amount + scale - 1) // scale
+
+
+def _reservation_micros(price, total):
+    return _micros(price, total * max(price[k] for k in CATEGORIES))
+
+
 def _estimate(book, profile, total, *, session_cap, scope=None, project_id=None, binding=None):
     """Contrastar el máximo completo. Una consulta siempre supone una sesión nueva."""
     config = book.config
@@ -942,7 +959,7 @@ def _estimate(book, profile, total, *, session_cap, scope=None, project_id=None,
     if not price:
         raise Rejected("unverified_rate")
     # Entrada sin caché, caché y salida forman una partición del total.
-    micros = total * max(price[key] for key in CATEGORIES)
+    micros = _reservation_micros(price, total)
     if binding is not None and micros > _ceiling(config):
         raise Rejected("credit_limit")
     _count(micros)
@@ -1063,7 +1080,8 @@ def settle(project_id, *, session, run_id, input_tokens, cache_tokens, output_to
 
 def _settlement_data(original, counts):
     """Reconstruir el comprobante con la tarifa de origen, incluso tras una renovación."""
-    micros = sum(counts[k] * original["price"][k] for k in CATEGORIES)
+    price = original["price"]
+    micros = _micros(price, sum(counts[k] * price[k] for k in CATEGORIES))
     data = {k: original[k] for k in ("project_id", "agent_id", "session_id", "run_id",
                                     "reservation_id", "period_start")}
     if "turno" in original:

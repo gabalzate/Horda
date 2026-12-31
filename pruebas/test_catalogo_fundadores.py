@@ -54,6 +54,8 @@ class CatalogoFundadores(unittest.TestCase):
             dict(PAID, version="manual"), dict(PAID, version="a\0b"), dict(PAID, input=2**63),
             dict(PAID, output=-1), dict(PAID, output=True),
             dict(PAID, output=1.5), dict(PAID, extra=0),
+            dict(PAID, scale=True), dict(PAID, scale=100.0), dict(PAID, scale=1),
+            dict(FREE, version="manual", scale=100),
         ):
             with self.assertRaises(ValueError):
                 catalogo.validate_rate(invalid)
@@ -98,6 +100,8 @@ class CatalogoFundadores(unittest.TestCase):
     def test_manual_separado_del_real(self):
         with self.assertRaises(ValueError):
             catalogo.applicable(rates={"modelo-pago": PAID}, mode="manual", **WINDOW)
+        with self.assertRaises(ValueError):
+            catalogo.applicable(rates={"modelo-libre": dict(FREE, scale=100)}, mode="manual", **WINDOW)
         view = catalogo.applicable(rates={"modelo-libre": FREE}, mode="manual", **WINDOW)
         self.assertEqual(view["Vega"]["reason"], "manual_zero_rate")
         self.assertFalse(view["Vega"]["authorizes_inference"])
