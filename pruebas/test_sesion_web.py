@@ -64,6 +64,9 @@ class PortalAutomatico(unittest.TestCase):
     def test_revocacion_antes_de_enviar(self):
         self.ejecutar('antes_envio')
 
+    def test_prueba_tokens_web(self):
+        self.ejecutar("tokens")
+
     def test_solicitud_privada_web(self):
         self.ejecutar("privada")
 
@@ -136,17 +139,21 @@ def recorrido():
     c.setUp()
     proyecto = c.create()
     instante = int(time())
-    catalogo.PROVIDER_RATES = flujo._referencias(instante)
+    tokens = sys.argv[1] == 'tokens'
+    if not tokens:
+        catalogo.PROVIDER_RATES = flujo._referencias(instante)
     ficha = flujo._fondo(instante)
     del ficha['daily_tokens']
     directorio = instalar.private(raiz / 'perfiles')
     antiguo = sys.argv[1] == 'antiguo'
     revocar = sys.argv[1] in ('antes_reserva', 'antes_envio')
-    privada = sys.argv[1].split(':')[0] == 'privada'
+    privada = tokens or sys.argv[1].split(':')[0] == 'privada'
     rechazo = sys.argv[1].partition(':')[2] if privada else ''
     reserva = privada or antiguo or revocar or sys.argv[1] == 'reserva'
     extra = sys.argv[1].removeprefix('catalogo:') if sys.argv[1].startswith('catalogo:') else None
     modelos = dict(web.MODELS)
+    if tokens:
+        modelos.update(Atlas='deepseek-v4-flash', Nara='qwen4-35b-a3b')
     if extra:
         modelos['Nara'] = extra
         ficha['versions'][extra] = 'ficticia'
@@ -171,10 +178,19 @@ def recorrido():
     if privada:
         from django.test import override_settings
         from servidor.administracion.models import WebLaunchRequest
-        ajuste = override_settings(LA_HORDA_NAN_PROJECT=proyecto.pk)
+        ajustes = {'LA_HORDA_NAN_PROJECT': proyecto.pk}
+        if tokens:
+            ajustes['LA_HORDA_NAN_TOKEN_TEST'] = True
+        ajuste = override_settings(**ajustes)
         ajuste.enable()
         c.addCleanup(ajuste.disable)
+        if tokens:
+            limites = c.form(c.manage(proyecto), 'founder_model_limits', proyecto)
+            limites[modelos['Nara']] = '500.000'
+            c.assertEqual(c.client.post(c.url('founder_model_limits', proyecto), limites).status_code, 302)
         campos = c.form(c.manage(proyecto), 'request_nan', proyecto)
+        if tokens:
+            campos['token_test'] = '1'
         campos.update(Atlas='500000', Nara='500000', consent='CONSULTAR', create='1')
         c.assertEqual(c.client.post(c.url('request_nan', proyecto), campos).status_code, 302)
         c.assertIn('Solicitud en curso', c.manage(proyecto))
@@ -215,7 +231,18 @@ def recorrido():
                     **portal_real._real_scope(request, {'intention_id'}))
                 c.assertNotIn('cost_consent', grant())
             else:
+                if tokens:
+                    c.assertIn('required type="checkbox" name="cost_consent" value="tokens-v1"', html)
+                    c.assertNotIn('name="cost_consent" value="launch-v1"', html)
+                    confirmar['cost_consent'] = 'tokens-v1'
+                    invalido = dict(confirmar, cost_consent='launch-v1')
+                    c.assertIn(c.client.post(c.url('start_real', proyecto), invalido).status_code, (400, 409))
+                    c.assertIsNone(grant())
+                    c.assertFalse(FounderAttempt.objects.exists())
+                    c.assertFalse(envios)
                 c.assertEqual(c.client.post(c.url('start_real', proyecto), confirmar).status_code, 302)
+                if tokens:
+                    c.assertEqual(grant()['cost_consent'], 'tokens-v1')
             if reserva:
                 consulta.reset_mock()
                 consulta.side_effect = capacidades
@@ -229,7 +256,7 @@ def recorrido():
         from decimal import Decimal
         saldo = Saldo(ficha['period_start'], ficha['period_end'], 150000000, Decimal(0), False, instante, None)
         caps = {m: Capacidad(m, 'chat', 64000, 64000, 32000, True, ('high',), True, 'total')
-                for m in web.MODELS.values()}
+                for m in modelos.values()}
         from dataclasses import replace
         if rechazo == 'congelado':
             saldo = replace(saldo, frozen=True)
@@ -285,15 +312,18 @@ def recorrido():
         import json
         from types import SimpleNamespace
         from servidor.agentes import sesion_portal_nan as worker
-        archivo = raiz / 'tarifas.json'
-        datos = dict(ficha, panel=panel, versions=dict.fromkeys(modelos.values(), worker.VERSION))
-        for campo in ('individual', 'period_start', 'period_end', 'included_micros'):
-            del datos[campo]
-        if rechazo == 'fecha':
-            datos.update(period_start=True, period_end=saldo.period_end)
-        archivo.write_text(json.dumps(datos))
-        archivo.chmod(0o600)
-        args = SimpleNamespace(proyecto=proyecto.pk, directorio=directorio, tarifas=archivo)
+        if tokens:
+            args = SimpleNamespace(proyecto=proyecto.pk, directorio=directorio, tarifas=None, prueba_tokens=True)
+        else:
+            archivo = raiz / 'tarifas.json'
+            datos = dict(ficha, panel=panel, versions=dict.fromkeys(modelos.values(), worker.VERSION))
+            for campo in ('individual', 'period_start', 'period_end', 'included_micros'):
+                del datos[campo]
+            if rechazo == 'fecha':
+                datos.update(period_start=True, period_end=saldo.period_end)
+            archivo.write_text(json.dumps(datos))
+            archivo.chmod(0o600)
+            args = SimpleNamespace(proyecto=proyecto.pk, directorio=directorio, tarifas=archivo)
         if rechazo:
             with c.assertRaises(PermissionError):
                 worker.consumir(args, c.owner, WebLaunchRequest.objects, inicio, lambda: False, now)
@@ -307,6 +337,10 @@ def recorrido():
         with patch.object(worker, 'sleep', side_effect=portal):
             worker.consumir(args, c.owner, WebLaunchRequest.objects, inicio, lambda: len(envios) == 2, now)
         c.assertEqual(WebLaunchRequest.objects.get().state, 'stopped')
+        if tokens:
+            from servidor.administracion.models import ModelRateConfirmation, RateConfirmation
+            c.assertFalse(RateConfirmation.objects.exists())
+            c.assertFalse(ModelRateConfirmation.objects.exists())
     else:
         vistos = sesion.conexion._perfiles_locales(directorio) if extra else {}
         sesion.atender(directorio, c.owner, ficha, dict(vistos=vistos, nuevas=True),

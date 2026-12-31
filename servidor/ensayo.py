@@ -19,6 +19,7 @@ for name in tuple(os.environ):
 SECRET_KEY = secrets.token_urlsafe(48)
 DEBUG = False
 # Solo muestra el formulario; el ejecutor privado se habilita por separado.
+LA_HORDA_NAN_TOKEN_TEST = os.environ.get("LA_HORDA_NAN_TOKEN_TEST") == "1"
 LA_HORDA_NAN_PROJECT = os.environ.get("LA_HORDA_NAN_PROJECT")
 ALLOWED_HOSTS = ["127.0.0.1", "localhost", "[::1]"]
 ROOT_URLCONF = "servidor.urls"

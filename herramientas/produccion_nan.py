@@ -41,7 +41,8 @@ def _evidencia(canal, solicitud=None):
         'Transporte privado con plazo de red, sin reintentos ni herramientas',
         'Indicador verificado de fin de respuesta sin truncamiento',
         'Credencial guardada solo en el proceso privado del ejecutor',
-        'Tarifa y versión del proveedor verificadas',
+        (nan.REQUISITO_TOKENS if len(actual) == 4 and actual[3] is True else
+         'Tarifa y versión del proveedor verificadas'),
         'Formato de medición del proveedor con caché separada',
         'Presencia del titular para el primer proyecto y el primer envío',
     )
@@ -53,6 +54,7 @@ class Cuenta:
     periodo: tuple
     limite: int
     contraste: int
+    solicitud_tokens: tuple | None = None
 
     def comprobar(self, user, book, turno):
         from servidor.administracion.models import ModelRateConfirmation, RateConfirmation
@@ -62,7 +64,7 @@ class Cuenta:
         cfg = book.config
         grant = activacion_real.permiso(pid, turno['event_id'], user=user)
         presupuesto_real._vigencia_permiso(grant, turno, book.now, cfg['period_end'])
-        if grant.get('cost_consent') != 'launch-v1':
+        if grant.get('cost_consent') != ('tokens-v1' if self.solicitud_tokens else 'launch-v1'):
             raise PermissionError('Falta la aprobación de coste del lanzamiento')
         binding = book.project_profiles[pid]
         if not any(uid == turno['agent_id'] and binding['models'].get(name) == turno['model']
@@ -76,6 +78,15 @@ class Cuenta:
         if (self.titular != user.pk or self.periodo != (cfg['period_start'], cfg['period_end'])
                 or cfg['included_micros'] != self.limite):
             raise PermissionError('Cambió la acreditación del fondo')
+        if self.solicitud_tokens is not None:
+            from servidor.agentes import prueba_tokens as prueba
+            proyecto, solicitada = self.solicitud_tokens
+            if (pid != proyecto or not prueba.solicitud_vigente(
+                    pid, binding['models'], book.now, *self.periodo, owner=user,
+                    requested_at=solicitada, state='ready')):
+                raise PermissionError('Solicitud de prueba no vigente')
+            prueba.contrastar(pid, binding['models'], binding['rates'], book.now, *self.periodo)
+            return
         for model in binding['models'].values():
             version = binding['rates'][model]['version']
             rows = (RateConfirmation.objects if version == VERSION else
@@ -112,6 +123,27 @@ def preparar(user, fondo, panel, *, referencias=None):
     from servidor.administracion.proyectos import require_administrator
     require_administrator(user)
     return _preparar(user, fondo, panel, saldo_nan.consultar(), referencias)
+
+
+def preparar_prueba(user, pid, r, propia):
+    from servidor.agentes import prueba_tokens as prueba
+    from servidor.agentes.conexion_real import _ficha
+    from servidor.administracion.proyectos import require_administrator
+    require_administrator(user)
+    if not prueba.habilitado(pid) or r.token_test is not True or r.models != prueba.MODELOS:
+        raise PermissionError
+    saldo = saldo_nan.consultar()
+    limite = 140_000_000
+    instante = int(time())
+    comprobar_saldo(saldo, limite, instante)
+    inicio, fin = saldo.period_start, saldo.period_end
+    if propia.filter(state='checking', token_test=True, observed_period_start__isnull=True,
+                     observed_period_end__isnull=True).update(observed_period_start=inicio,
+                                                              observed_period_end=fin) != 1:
+        raise PermissionError('Cambió la solicitud de prueba')
+    datos = dict(period_start=inicio, period_end=fin, included_micros=limite, included_only=True,
+                 individual=r.individual, versions=dict.fromkeys(r.models.values(), prueba.PREFIJO+pid))
+    return _ficha(datos, r.models), Cuenta(user.pk, (inicio, fin), limite, instante, (pid, r.requested_at))
 
 
 def _preparar_portal(user, datos, panel, modelos):
@@ -174,7 +206,7 @@ def enviar(cuenta, request, *, user, auth, step, rid, lease, vinculo, observado)
                         or prueba[2] != peticion or not prueba[3] <= time() <= prueba[3] + 30):
                     return
             # Solo este hilo, tras consumir el pase de tarifa, presencia y reserva.
-            _envio.actual = canal, prueba[3], peticion['request_id']
+            _envio.actual = canal, prueba[3], peticion['request_id'], cuenta.solicitud_tokens is not None
             try:
                 if canal.pendientes() or monotonic() >= limite:
                     return

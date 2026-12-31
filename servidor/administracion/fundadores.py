@@ -1572,6 +1572,7 @@ def _page(request, project, *, error=None, status=200, real_error=None, real_own
                         or _intention_changed(project, user, latest, confirm)):
                     confirm, real_error, real_own, status = None, "intention_stale", True, 409
                 else:
+                    confirm['token_test'] = 'token_test_versions' in latest.data
                     confirm['founder_plan'] = latest.data.get('founder_plan', {})
             except (*REAL_ERRORS, *BOOK_ERRORS):
                 confirm, real_error, real_own, status = None, "fund_unchecked", True, 409
@@ -1602,9 +1603,10 @@ def _page(request, project, *, error=None, status=200, real_error=None, real_own
     if project and grant is None and not (unread or real_error or confirm):
         error, status = "version", 409
     from .solicitud_conexion import solicitud_vigente
-    from .solicitud_nan import estado_web
+    from .solicitud_nan import estado_web, token_enabled
     selected = solicitud_vigente(user) if project and project.root.author_id == require_administrator(user) else None
     return render(request, "portal/fundadores.html", dict(
+        nan_token_test=token_enabled(project.pk if project else None),
         nan_state=estado_web(user, project),
         connection_requested=bool(selected and selected[0] == project.pk),
         launch_checked=request.method == "GET" and request.GET.get("preparar") == "1",
@@ -1915,7 +1917,7 @@ def start_real(request, project_id):
     scope = None
     try:
         scope = _real_scope(request, {"intention_id", "cost_consent"})
-        if request.POST.getlist("cost_consent") != ["launch-v1"]:
+        if request.POST.getlist("cost_consent") not in (["launch-v1"], ["tokens-v1"]):
             raise MalformedRequest
         scope["cost_consent"] = request.POST["cost_consent"]
         activacion_real.iniciar(project.pk, user=request.user, request=request, **scope)

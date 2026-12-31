@@ -34,10 +34,12 @@ def leer(path):
     return data
 
 
-def _comprobar_catalogo(proyecto, modelos):
+def _comprobar_catalogo(proyecto, modelos, *, exigir_plan=False):
     from herramientas import capacidades_nan
     from servidor.administracion.plan_real import Project, plan_proyecto
     plan = plan_proyecto(Project.objects.select_related('root').get(pk=proyecto), modelos)
+    if exigir_plan and plan is None:
+        raise PermissionError('Falta el plan de la prueba')
     caps = capacidades_nan.consultar(models=tuple(modelos.values()))
     for nombre, modelo in modelos.items():
         fila = plan[nombre] if plan is not None else dict(model=modelo, effort='', tokens=1)
@@ -85,19 +87,33 @@ def consumir(args, user, filas, inicio, parar, ahora):
         if servicios.permiso(raiz) is not None:
             raise PermissionError
         servicios.titular = vigente
-        datos = leer(args.tarifas)
-        panel = datos.pop('panel')
-        if (type(r.models) is not dict or set(r.models) != {'Atlas', 'Nara'}
-                or set(r.models.values()) != PRECIOS.keys() or datos['versions'] != dict.fromkeys(PRECIOS, VERSION)
-                or ('included_micros' in datos and (type(datos['included_micros']) is not int
-                    or not 0 < datos['included_micros'] <= 140_000_000))
-                or type(panel) is not dict or panel.keys() != PRECIOS.keys()
-                or any(type(v) is not list or len(v) != 3 for v in panel.values())):
-            raise ValueError
-        _comprobar_catalogo(args.proyecto, r.models)
-        vigente()
-        ficha, cuenta = _preparar_portal(user, dict(datos, individual=r.individual),
-                                        {m: tuple(v) for m, v in panel.items()}, r.models)
+        from . import prueba_tokens as prueba
+        tokens = getattr(args, 'prueba_tokens', False)
+        if tokens is not getattr(r, 'token_test', False):
+            raise PermissionError
+        if tokens:
+            if not prueba.habilitado(args.proyecto) or r.models != prueba.MODELOS:
+                raise PermissionError
+            from herramientas.produccion_nan import preparar_prueba
+            propia = propia.filter(token_test=True)
+            vigente()
+            _comprobar_catalogo(args.proyecto, r.models, exigir_plan=True)
+            vigente()
+            ficha, cuenta = preparar_prueba(user, args.proyecto, r, propia)
+        else:
+            datos = leer(args.tarifas)
+            panel = datos.pop('panel')
+            if (type(r.models) is not dict or set(r.models) != {'Atlas', 'Nara'}
+                    or set(r.models.values()) != PRECIOS.keys() or datos['versions'] != dict.fromkeys(PRECIOS, VERSION)
+                    or ('included_micros' in datos and (type(datos['included_micros']) is not int
+                        or not 0 < datos['included_micros'] <= 140_000_000))
+                    or type(panel) is not dict or panel.keys() != PRECIOS.keys()
+                    or any(type(v) is not list or len(v) != 3 for v in panel.values())):
+                raise ValueError
+            _comprobar_catalogo(args.proyecto, r.models)
+            vigente()
+            ficha, cuenta = _preparar_portal(user, dict(datos, individual=r.individual),
+                                            {m: tuple(v) for m, v in panel.items()}, r.models)
         vistos = conexion._perfiles_locales(conexion._directorio(args.directorio))
         nuevas = not (conexion._huellas_previas(user) or vistos.keys() >= conexion.perfiles().keys()
                       or conexion._pareja_anterior(conexion._anotaciones_actuales(), user))
@@ -125,8 +141,12 @@ def consumir(args, user, filas, inicio, parar, ahora):
 
 def main(argv=None):
     p = conexion._Argumentos(allow_abbrev=False, description=__doc__)
-    for nombre in ('proyecto', 'titular', 'directorio', 'tarifas'):
+    for nombre in ('proyecto', 'titular', 'directorio'):
         p.add_argument('--'+nombre, required=True, type=Path if nombre in ('directorio', 'tarifas') else str)
+    modo = p.add_mutually_exclusive_group(required=True)
+    modo.add_argument('--tarifas', type=Path)
+    modo.add_argument('--prueba-tokens', action='store_true',
+                      help='Usar estimaciones internas solo para la prueba solicitada en el portal')
     args = p.parse_args(argv)
     try:
         from django.utils.timezone import now

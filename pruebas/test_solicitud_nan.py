@@ -38,7 +38,13 @@ class SolicitudNan(unittest.TestCase):
                 self.assertEqual(browser.post(url, data).status_code, 403)
                 for bad in [dict(Atlas='0'), dict(Nara=['1','2']), dict(create=''), dict(consent=''), dict(extra='1')]:
                     self.assertEqual(submit(browser, url, data | bad).status_code, 400)
-                self.assertFalse(WebLaunchRequest.objects.exists())
+                self.assertEqual(submit(browser, url, data | dict(token_test='1')).status_code, 400)
+                with override_settings(LA_HORDA_NAN_TOKEN_TEST=True):
+                    self.assertIn('name="token_test"', browser.get(page).content.decode())
+                    self.assertEqual(submit(browser, url, data).status_code, 400)
+                    self.assertEqual(submit(browser, url, data | dict(token_test='1')).status_code, 302)
+                    self.assertTrue(WebLaunchRequest.objects.get().token_test)
+                    WebLaunchRequest.objects.filter(owner=owner).update(state='stopped')
                 from django.db import connection
                 from django.test.utils import CaptureQueriesContext
                 with CaptureQueriesContext(connection) as queries:

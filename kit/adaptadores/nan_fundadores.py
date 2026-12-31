@@ -93,6 +93,7 @@ _ENTERO_MAX = 2**63
 _MAX_TOKENS = 2**31
 
 # Requisitos sin los que el uso real permanece bloqueado.
+REQUISITO_TOKENS = 'Estimación interna y consentimiento de prueba por tokens vigentes'
 FALTANTES = (
     "Envío privado al destino acreditado sin seguir redirecciones",
     "Transporte privado con plazo de red, sin reintentos ni herramientas",
@@ -207,6 +208,9 @@ class AdaptadorPrivado(TransportePrivado):
             ejecutor = sys.modules.get('herramientas.produccion_nan')
             if ejecutor is not None:
                 acreditados = ejecutor._evidencia(self, peticion)
+                if REQUISITO_TOKENS in acreditados:
+                    faltan = tuple(REQUISITO_TOKENS if r == 'Tarifa y versión del proveedor verificadas'
+                                   else r for r in faltan)
                 faltan = tuple(r for r in faltan if r not in acreditados)
         if getattr_static(self, "_esquema", None) is None:
             faltan += (_SIN_ESQUEMA,)

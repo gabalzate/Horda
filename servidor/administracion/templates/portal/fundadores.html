@@ -88,7 +88,7 @@
     <p class="tag trial">{% if en %}Configuration not checked{% else %}Control sin comprobar{% endif %}</p>
     {% if contradicted %}<p class="hint" data-resumen="contradictorio">{% if en %}The usage summary does not match the ledger, so its figures are not shown.{% else %}El resumen de consumo no coincide con el libro. Por eso no se muestran sus cifras.{% endif %}</p>{% endif %}
     {% else %}
-    <p>{% if en %}Up to {{ balance.max_sessions }} concurrent sessions across all projects, one call at a time per session. No top-ups. Volunteer usage is tracked separately.{% else %}Hasta {{ balance.max_sessions }} sesiones simultáneas entre todos los proyectos, una llamada a la vez por sesión. Sin recargas. El uso de los voluntarios se mide aparte.{% endif %}</p>
+    <p>{% if en %}Up to {{ balance.max_sessions }} concurrent sessions across all projects, one call at a time per session. No local top-ups. Volunteer usage is tracked separately.{% else %}Hasta {{ balance.max_sessions }} sesiones simultáneas entre todos los proyectos, una llamada a la vez por sesión. Sin recargas locales. El uso de los voluntarios se mide aparte.{% endif %}</p>
     {% if balance.status == 'unconfigured' %}
       <p class="tag trial">{% if en %}Individual limits pending{% else %}Límites individuales por definir{% endif %}</p>
     {% else %}
@@ -210,7 +210,7 @@
             <li data-paso="{{ step.key }}" data-estado="{{ step.state }}"{% if step.current %} aria-current="step"{% endif %}>
               <strong>{{ step.title }}</strong> · {% if step.done %}{% if en %}done{% else %}completado{% endif %}{% elif step.current %}{% if en %}next step{% else %}siguiente paso{% endif %}{% else %}{% if en %}pending{% else %}pendiente{% endif %}{% endif %}
               <p>{{ step.text }}</p>
-              {% if step.sheet %}
+              {% if step.sheet and not nan_token_test %}
               <details id="real-ficha-fondo">
                 <summary>{% if step.done %}{% if en %}Configuration details for reconnecting or reviewing rates{% else %}Ficha del control para reconectar o revisar tarifas{% endif %}{% elif en %}How to prepare the configuration{% else %}Cómo preparar el control{% endif %}</summary>
                 {% if step.done %}<p>{% if en %}To reconnect, use the same values as the current configuration. Reconnecting does not reset model usage.{% else %}Para reconectar, usa los mismos valores del control vigente. Reconectar no reinicia el consumo por modelo.{% endif %}</p>{% endif %}
@@ -218,7 +218,7 @@
                 <ul>
                   <li><code>period_start</code>, <code>period_end</code> · {% if en %}UTC seconds. The end is exclusive.{% else %}Segundos UTC. El fin es exclusivo.{% endif %}</li>
                   <li>{% if en %}Internal spending limit for the period: check it in the private runner. It is separate from the token limit.{% else %}Tope interno de gasto del periodo: compruébalo en el ejecutor privado. Es independiente del límite de tokens.{% endif %}</li>
-                  <li><code>included_only=True</code> · {% if en %}No top-ups.{% else %}Sin recargas.{% endif %}</li>
+                  <li><code>included_only=True</code> · {% if en %}No local top-ups.{% else %}Sin recargas locales.{% endif %}</li>
                   <li><code>individual</code> · {% if en %}Daily limits by name, one for Atlas and one for Nara.{% else %}Límites diarios por nombre, uno para Atlas y otro para Nara.{% endif %}</li>
                   <li><code>versions</code> · {% if en %}Verified rate versions by model, one for each of the two models.{% else %}Versiones verificadas de la tarifa por modelo, una para cada uno de los dos modelos.{% endif %}</li>
                 </ul>
@@ -230,7 +230,7 @@
                 <p>{% if en %}The Save local limits form is only for the local simulation. It creates a configuration without paid inference; its limits cannot change during the period.{% else %}El formulario Guardar límites locales es solo para el ensayo local. Crea un control sin inferencia de pago; sus topes no pueden cambiar durante el periodo.{% endif %}</p>
               </details>
               {% endif %}
-              {% if step.connect %}
+              {% if step.connect and not nan_token_test %}
               <details id="real-conexion-privada">
                 <summary>{% if step.key == "fund" %}{% if en %}How to apply the configuration details in the private runner{% else %}Cómo aplicar la ficha en el ejecutor privado{% endif %}{% elif en %}How to connect Atlas and Nara{% else %}Cómo conectar a Atlas y Nara{% endif %}</summary>
                 <ol>
@@ -315,9 +315,11 @@
             <p>{{ name }} · <code>{{ row.model }}</code> · {% if en %}Reasoning{% else %}Pensamiento{% endif %}: {% if row.effort %}{{ row.effort }}{% elif en %}Provider default{% else %}Predeterminado del proveedor{% endif %}</p>
             {% endfor %}
             <p>{% if en %}Reservation per turn{% else %}Reserva por turno{% endif %}: <strong>{{ real_confirm.estimated_tokens|add:real_confirm.margin }} tokens</strong></p>
-            {% include 'portal/coste_nan.html' %}
+            {% if real_confirm.token_test %}<p role="alert" id="real-condiciones"><strong>{% if en %}I accept possible charges. Provider prices are unverified and automatic recharge is unknown. Token limits are not a monetary cap.{% else %}Asumo los posibles cargos. Los precios del proveedor no están verificados y se desconoce si hay recarga automática. Los límites de tokens no son un tope monetario.{% endif %}</strong></p>
+            <label><input required type="checkbox" name="cost_consent" value="tokens-v1">{% if en %}I authorize this token test.{% else %}Autorizo esta prueba por tokens.{% endif %}</label>
+            {% else %}{% include 'portal/coste_nan.html' %}
             <p class="hint" id="real-condiciones">{% if en %}This review grants no permission to spend. When you confirm, La Horda checks that Atlas and Nara are still connected to this project and that the configuration period, included amount, rates and limits have stayed the same since preparation.{% else %}Esta revisión no autoriza gasto. Al confirmar, La Horda comprueba que Atlas y Nara siguen conectados a este proyecto y que el periodo, el importe incluido, las tarifas y los topes del control siguen iguales desde la preparación.{% endif %}</p>
-            <input type="hidden" name="cost_consent" value="launch-v1">
+            <input type="hidden" name="cost_consent" value="launch-v1">{% endif %}
             <p id="real-gasto"><strong>{% if en %}By starting, you authorize real spending: as operator, you are responsible for possible additional charges and packages. Token limits are not a monetary cap. This approval covers only this launch and its authorized turns and subquestions until expiry, revocation or the token limits.{% else %}Al iniciar, autorizas gasto real: como operador, asumes los posibles cargos adicionales y el coste de los paquetes. Los límites de tokens no son un tope monetario. Confirmas al pulsar «Iniciar investigación». Esta aprobación es solo para este lanzamiento. Cubre los turnos y subpreguntas autorizados hasta el vencimiento, la revocación o los límites de tokens.{% endif %}</strong></p>
             <button class="button" type="submit" aria-describedby="real-alcance real-condiciones real-gasto">{% if en %}Start research{% else %}Iniciar investigación{% endif %}</button>
             <a href="{% url 'project_founders' project.pk %}#modo-real">{% if en %}Go back without authorizing{% else %}Volver sin autorizar{% endif %}</a>

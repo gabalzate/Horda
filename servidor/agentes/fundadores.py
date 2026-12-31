@@ -600,6 +600,11 @@ def _validate_rate_change(book, previous, binding):
            and run["period_start"] == binding["period_start"] and run["model"] in changed
            for run in book.runs.values()):
         raise ValueError("La tarifa ya tiene reservas en este periodo")
+    from . import prueba_tokens as prueba
+    if prueba.estimadas({m: r["version"] for m, r in new.items()}):
+        prueba.contrastar(binding["project_id"], binding["models"], new, book.now,
+                         binding["period_start"], book.config["period_end"])
+        return
     checked = catalogo.project_rates(binding["models"], new, book.now,
                                      binding["period_start"], book.config["period_end"])
     if any(row["model"] in changed and row["rate_state"] != "verified_rate"
@@ -607,14 +612,14 @@ def _validate_rate_change(book, previous, binding):
         raise ValueError("Falta acreditar la tarifa de sustitución")
 
 
-def _refresh_verified(book, rates, period_start, period_end, models):
+def _refresh_verified(project_id, book, rates, period_start, period_end, models):
     """Reconstruir el libro lleva tiempo. Acreditar y fechar el asiento en este instante."""
     now = int(time())
     if now < book.now:
         raise PermissionError("El reloj retrocede")
     if not period_start <= now < period_end:
         raise PermissionError("El periodo del fondo no está vigente")
-    catalogo.require_verified(rates, now, period_start, period_end, models=models)
+    catalogo.contrastar_presupuesto(project_id, rates, now, period_start, period_end, models=models)
     book.now = now
 
 
@@ -708,7 +713,7 @@ def connect(*, user, identities, daily_tokens, period_start, period_end, include
             raise ValueError("La autorización debe corresponder al periodo vigente")
         if require_verified:
             # La referencia pudo caducar mientras se esperaban los bloqueos.
-            catalogo.require_verified(project_rates, book.now, period_start, period_end, models=selected)
+            catalogo.contrastar_presupuesto(project_id, project_rates, book.now, period_start, period_end, models=selected)
         same = False
         if book.config:
             if project_id is not None and period_start == book.config["period_start"]:
@@ -748,7 +753,7 @@ def connect(*, user, identities, daily_tokens, period_start, period_end, include
             if project_id is not None and not pilot_rates:
                 data["trial_pending"] = True
             if require_verified and now is None:
-                _refresh_verified(book, project_rates, period_start, period_end, selected)
+                _refresh_verified(project_id, book, project_rates, period_start, period_end, selected)
             book.record("connect", actor, reason, dict(data, credit_cap=_credit_cap()))
         if project_id is None:
             return not same
@@ -768,7 +773,7 @@ def connect(*, user, identities, daily_tokens, period_start, period_end, include
             if same and project_id in book.project_profiles:
                 if refresh:
                     # También se exige cuando la repetición no añade asientos.
-                    _refresh_verified(book, project_rates, period_start, period_end, selected)
+                    _refresh_verified(project_id, book, project_rates, period_start, period_end, selected)
                 previous = book.project_profiles[project_id]
                 if (any(previous.get(k) != binding[k]
                         for k in ("project_id", "period_start", "models"))
@@ -782,7 +787,7 @@ def connect(*, user, identities, daily_tokens, period_start, period_end, include
             if refresh:
                 # Validar la sustitución consulta la base y conectar escribe en ella.
                 # Si algo vence entretanto, se revierte también la conexión nueva.
-                _refresh_verified(book, project_rates, period_start, period_end, selected)
+                _refresh_verified(project_id, book, project_rates, period_start, period_end, selected)
             book.record("project_profiles", actor, reason, binding)
         return True
 

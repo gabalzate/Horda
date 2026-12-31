@@ -134,11 +134,9 @@ def _condiciones(book, project_id, *, now=None):
         if not _positivo(limit) or (daily != POR_IDENTIDAD and limit > daily):
             return "individual_limit_missing"
     try:
-        checked = catalogo.project_rates(binding.get("models"), binding.get("rates"), now,
-                                         config["period_start"], config["period_end"])
-    except ValueError:
-        return "unverified_rate"
-    if any(row["rate_state"] != "verified_rate" for row in checked.values()):
+        catalogo.contrastar_presupuesto(project_id, binding["rates"], now, config["period_start"],
+                                        config["period_end"], models=binding["models"])
+    except (ValueError, PermissionError, KeyError):
         return "unverified_rate"
     return ""
 
@@ -215,7 +213,13 @@ def preparar_fondo(project_id, *, user, identidades, ficha, now=None, models=Non
     start, end = ficha["period_start"], ficha["period_end"]
     if not catalogo.provider_window(now=instant, period_start=start, period_end=end):
         raise PermissionError("El periodo del fondo no está vigente")
-    prices = catalogo.verified_prices(ficha["versions"], instant, start, end, models=models)
+    from . import prueba_tokens as prueba
+    if prueba.estimadas(ficha['versions']):
+        prices = prueba.importes(project_id, models, instant, start, end)
+        if ficha['versions'] != {m: r['version'] for m, r in prices.items()}:
+            raise PermissionError('Versiones de prueba incompatibles')
+    else:
+        prices = catalogo.verified_prices(ficha["versions"], instant, start, end, models=models)
     try:
         # connect bloquea el fondo y después el proyecto. Con ambos retenidos
         # repite titularidad, periodo y tarifas. Sin now fijado, vuelve a leer
@@ -373,6 +377,11 @@ def _autorizar(project, turno, user, book, name):
         require_active(pid)
         grant = activacion_real.permiso(pid, turno["event_id"], user=user)
         end = _vigencia_permiso(grant, turno, book.now, book.config["period_end"])
+        from . import prueba_tokens as prueba
+        rates = book.project_profiles[pid]['rates']
+        estimado = prueba.estimadas({m: r.get('version') for m, r in rates.items()})
+        if (grant.get('cost_consent') == 'tokens-v1') != estimado:
+            raise PermissionError('Consentimiento ajeno al modo del fondo')
         _contrastar_fondo(grant, book.config, binding=book.project_profiles[pid])
         if turno["phase"] == "proponer":
             tasks, _, _ = mercado._state(pid, book.now)

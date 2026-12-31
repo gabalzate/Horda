@@ -21,6 +21,10 @@ def enabled(project):
     return project and getattr(settings, 'LA_HORDA_NAN_PROJECT', None) == project.pk
 
 
+def token_enabled(project_id):
+    return bool(project_id and project_id == getattr(settings, 'LA_HORDA_NAN_PROJECT', None) and getattr(settings, 'LA_HORDA_NAN_TOKEN_TEST', False) is True)
+
+
 def _vigente(row):
     # La solicitud se reclama en cinco minutos. El acreditado caduca en una hora.
     duration = timedelta(hours=1) if row.state == 'ready' else timedelta(minutes=5)
@@ -48,7 +52,13 @@ def solicitar(request, project_id):
     data = request.POST
     names = ('Atlas', 'Nara')
     try:
-        fundadores._real_fields(request, {*names, 'consent', 'create'})
+        testing = token_enabled(project.pk)
+        fields = {*names, 'consent', 'create'}
+        if testing:
+            fields.add('token_test')
+        fundadores._real_fields(request, fields)
+        if testing and data.getlist('token_test') != ['1']:
+            raise ValueError
         if (request.GET or len(data.getlist('csrfmiddlewaretoken')) > 1
                 or data['consent'] != 'CONSULTAR' or data['create'] != '1'
                 or not all(re.fullmatch(r'[1-9][0-9]{0,18}', data[n]) for n in names)):
@@ -66,10 +76,12 @@ def solicitar(request, project_id):
         return HttpResponse("Revisa los modelos de Atlas y Nara. / Check the Atlas and Nara models.", status=409)
     with transaction.atomic():
         row, created = WebLaunchRequest.objects.select_for_update().get_or_create(
-            owner=request.user, defaults=dict(project=project, individual=limits, models=models))
+            owner=request.user, defaults=dict(token_test=testing, project=project, individual=limits, models=models))
         if not created:
             if _vigente(row):
                 return HttpResponse("Solicitud en curso. / Request in progress.", status=409)
             row.project, row.individual, row.models, row.state = project, limits, models, 'pending'
+            row.token_test = testing
+            row.observed_period_start = row.observed_period_end = None
             row.save()
     return redirect(reverse('project_founders', args=[project.pk]) + '#consulta-nan')

@@ -447,6 +447,13 @@ def _vinculo(book, project_id, config):
     except (PermissionError, ValueError):
         raise NotAuthorized("connection_changed") from None
     link = dict(period_start=start, period_end=end, included_only=True, rates_sha256=_digest(rates))
+    versions = {m: r["version"] for m, r in rates.items()}
+    if any(v.startswith("prueba-tokens-v1:") for v in versions.values()):
+        from .solicitud_nan import token_enabled
+        if (not token_enabled(project_id) or set(data["models"]) != {"Atlas", "Nara"}
+                or any(versions.get(m) != f"prueba-tokens-v1:{project_id}" for m in data["models"].values())):
+            raise NotAuthorized("connection_changed")
+        link["token_test_versions"] = versions
     if _fondo_registrado():
         # Vincular el importe inicial del periodo, nunca el disponible tras cada reserva.
         # El canal histórico anterior al alta carece de ese dato.
@@ -535,7 +542,9 @@ def _vigente(project, graph, config, *, book=None):
     if _digest(intention.data) != _digest(scope):
         return None
     expected = dict(scope, intention_id=intention.pk.hex)
-    if "cost_consent" in data:
+    if "token_test_versions" in scope:
+        expected["cost_consent"] = "tokens-v1"
+    elif "cost_consent" in data:
         expected["cost_consent"] = "launch-v1"
     return grant if _digest(data) == _digest(expected) else None
 
@@ -789,7 +798,7 @@ def iniciar(project_id, *, user, event_id, target_version, estimated_tokens, mar
         raise NotAuthorized("intention_required")
     if len(submitted) != 1:
         raise NotAuthorized("request_conflict")
-    if cost_consent is not None and (cost_consent != "launch-v1" or
+    if cost_consent is not None and (cost_consent not in ("launch-v1", "tokens-v1") or
                                      request.POST.getlist("cost_consent") != [cost_consent]):
         raise NotAuthorized("request_conflict")
     confirmed = submitted[0]
@@ -807,6 +816,9 @@ def iniciar(project_id, *, user, event_id, target_version, estimated_tokens, mar
         if intention is None:
             raise NotAuthorized("intention_unknown")
         _exigir_misma_solicitud(intention.data, limits, allow_children)
+        testing = "token_test_versions" in intention.data
+        if testing != (cost_consent == "tokens-v1"):
+            raise NotAuthorized("request_conflict")
         used = timeline(project.pk).filter(kind=PERMIT, data__intention_id=intention_id).first()
         if used is not None:
             # Retransmisión. Nunca vuelve a conceder un permiso retirado o caducado.

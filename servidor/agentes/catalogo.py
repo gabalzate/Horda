@@ -112,6 +112,16 @@ def project_rates(models, rates, now, period_start, period_end):
     return _applicable(project_models(models), rates, now, period_start, period_end, "real")
 
 
+def contrastar_presupuesto(pid, rates, now, start, end, *, models):
+    from . import prueba_tokens as prueba
+    if type(rates) is not dict or any(type(r) is not dict for r in rates.values()):
+        raise ValueError('Formato del fondo inválido')
+    if prueba.estimadas({m: r.get('version') for m, r in rates.items()}):
+        prueba.contrastar(pid, models, rates, now, start, end)
+    else:
+        require_verified(rates, now, start, end, models=models)
+
+
 def require_verified(rates, now, period_start, period_end, *, models=None):
     """Exigir que ambos modelos reales tengan una referencia vigente en este instante."""
     try:

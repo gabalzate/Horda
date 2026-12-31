@@ -33,6 +33,9 @@ class ConnectionRequest(models.Model):
 
 
 class WebLaunchRequest(models.Model):
+    observed_period_start = models.BigIntegerField(null=True)
+    observed_period_end = models.BigIntegerField(null=True)
+    token_test = models.BooleanField(default=False)
     owner = models.OneToOneField(settings.AUTH_USER_MODEL, primary_key=True, on_delete=models.CASCADE, related_name='+')
     project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name='+')
     requested_at = models.DateTimeField(auto_now=True)

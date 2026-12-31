@@ -7,6 +7,8 @@
 {% elif nan_state == 'error' %}{% if en %}Connection failed. Check the private runner, models and rates.{% else %}Falló la conexión. Revisa el ejecutor privado, los modelos y las tarifas.{% endif %}{% endif %}</p>
 {% if nan_state != 'checking' and nan_state != 'ready' and nan_state != 'pending' %}
 <form class="stack" method="post" action="{% url 'request_nan' project.pk %}">{% csrf_token %}
+{% for profile in real.profiles %}<p>{{ profile.name }} · {{ profile.model }}</p>{% endfor %}
+{% if nan_token_test %}<label><input required type="checkbox" name="token_test" value="1">{% if en %}I accept possible charges. Provider prices are unverified and automatic recharge is unknown. Token limits are not a monetary cap.{% else %}Asumo los posibles cargos. Los precios del proveedor no están verificados y se desconoce si hay recarga automática. Los límites de tokens no son un tope monetario.{% endif %}</label>{% endif %}
 <div class="fund-grid">
 <label>Atlas · {% if en %}Daily tokens{% else %}Tokens diarios{% endif %}<input required type="number" min="1" name="Atlas"></label>
 <label>Nara · {% if en %}Daily tokens{% else %}Tokens diarios{% endif %}<input required type="number" min="1" name="Nara"></label>
