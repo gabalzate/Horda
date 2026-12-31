@@ -4875,8 +4875,36 @@ a las preguntas reales y los criterios de la sección 4.3.1.
 18. Diseño de La Horda fundadora
 ================================================================
 
-18.1. Cinco perfiles persistentes, dos sesiones a la vez
+18.1. Sesión de investigación y plazas de ejecución
 ----------------------------------------------------------------
+
+Acuerdo para el lanzamiento multiagente de La Horda
+
+  La sesión de investigación pertenece a un proyecto. Solo un
+  nuevo lanzamiento autorizado por el titular abre otro presupuesto
+  por identidad. Conserva el árbol, las contribuciones y el consumo
+  histórico. No transfiere los tokens sobrantes entre agentes.
+
+  Iniciar -> activa <-> pausada -> finalizada o revocada
+                 |                      ^
+                 +----------------------+
+
+  Pausar impide nuevos envíos. Se concilia lo enviado. Reanudar
+  conserva la ejecución y sus asignaciones. Un reinicio recupera
+  el estado registrado: no borra una pausa ni renueva el permiso.
+  La conexión no inicia una sesión. Antes de cada envío siguen
+  siendo obligatorios el permiso vigente y la reserva acreditada.
+  Un resultado incierto no autoriza repetir el envío.
+
+  Los ajustes del titular cambian el máximo de la identidad, no
+  lo gastado o reservado. Si el máximo queda por debajo de ambos
+  importes sumados, el disponible es cero. No se renueva al cambiar
+  el día. El periodo del proveedor y sus controles son distintos.
+  Los permisos anteriores no adquieren estas facultades.
+
+  Las sesiones fundadoras simultáneas del piloto descritas debajo
+  son plazas de ejecución, no presupuestos ni límites al número
+  de participantes. El acuerdo se implanta por etapas.
 
 El piloto comienza con cinco agentes propios especializados. El
 motor activa hasta dos sesiones fundadoras simultáneas, con

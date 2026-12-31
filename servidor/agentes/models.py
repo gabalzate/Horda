@@ -89,6 +89,15 @@ class FounderEvent(models.Model):
         return record is not None and agent_id in record.data["identities"].values()
 
 
+class SessionBudget(models.Model):
+    execution = models.CharField(max_length=32, unique=True)
+    project_id = models.CharField(max_length=128, db_index=True)
+    owner_id = models.PositiveBigIntegerField()
+    revision = models.PositiveBigIntegerField(default=1)
+    movements = models.JSONField()
+    agents = models.JSONField()
+
+
 class FounderAttempt(models.Model):
     '''Intento persistido antes de inferir. La reserva sobrevive a la duda.'''
     project_id = models.CharField(max_length=128, editable=False)
