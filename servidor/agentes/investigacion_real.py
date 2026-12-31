@@ -148,7 +148,7 @@ def _ayuda_pendiente(rows, scope):
     return ejecucion.ayuda_pendiente_real(rows, scope)
 
 
-def _ronda(graph, node, scope, pair, *, reservado=None):
+def _ronda(graph, node, scope, pair, *, reservado=None, hermano=None, retorno=None):
     eid, cut = node["event_id"], graph.cut
     _, rows, opening = ejecucion._round(graph, eid)
     originals = _originales(rows, scope, pair, cut)
@@ -166,19 +166,42 @@ def _ronda(graph, node, scope, pair, *, reservado=None):
         disponibles = {scope['identities'][n] for n in nombres}
         inciertos = FounderAttempt.objects.filter(project_id=scope['project_id'], event_id=eid,
                                                   target_version=scope['target_version'], reconciled_at__isnull=True)
-        if reservado and reservado['execution_id'] == scope['execution_id']:
+        if hermano is not None:
+            primero = hermano.primero.turn
+            if not hermano.misma_ronda(scope) or revealed or primero['event_id'] != eid:
+                raise PermissionError('La ronda del lote cambió.')
+            exacto = dict(run_id=primero['run_id'], holder_id=primero['agent_id'],
+                          execution_id=primero['execution_id'], reservation_id=hermano.rid,
+                          request_id=primero['request_id'], task_id=primero['task_id'],
+                          task_version=primero['task_version'], state='enviando')
+            if not hermano.activo or not inciertos.filter(**exacto).exists():
+                raise PermissionError('La primera reserva del lote dejó de estar vigente.')
+            inciertos = inciertos.exclude(**exacto)
+            disponibles.discard(primero['agent_id'])
+        if reservado and reservado['execution_id'] == scope['execution_id'] and reservado['event_id'] == eid:
             presupuesto_sesion.exigir(graph.project_id, scope['execution_id'], reservado['agent_id'],
                                       reservado['estimated_tokens'] + reservado['margin'], run_id=reservado['run_id'])
             disponibles.add(reservado['agent_id'])
             inciertos = inciertos.exclude(run_id=reservado['run_id'])
+            # La reserva hermana ya fue acreditada contra el libro en _releer.
+            # No la liberamos ni la ignoramos al seleccionar turnos nuevos.
+            if (retorno is not None and retorno.primero.turn is reservado
+                    and retorno.misma_ronda(scope) and len(retorno.movimientos) == 2):
+                inciertos = retorno.pendiente_del_lote(inciertos)
+        if not disponibles:
+            return _estado('waiting', 'Sin participantes habilitados.')
         if inciertos.exists():
             return _estado('waiting', 'Falta conciliar un intento de esta ronda.')
         last = FounderAttempt.objects.filter(execution_id=scope['execution_id'], event_id=eid,
             task_id=scope['task_id'], reconciled_at__isnull=False).order_by('-pk').first()
         pendientes = continuacion_real.pendientes(pair, originals, disponibles, last.holder_id if last else None)
+        if retorno is not None and retorno.primero.turn is reservado:
+            pendientes = [p for p in pendientes if p[0] == reservado['agent_id']]
         if pendientes and not revealed:
             turn = _turno(scope, pendientes[0], "proponer", cut)
             return _Paso(scope, pair, turn, motor.contexto_real(version, cut=cut, **opts))
+        if hermano is not None:
+            return _estado('waiting', 'Sin segundo original independiente.')
     if len(originals) < 2:
         if multi:
             return _estado("waiting", "Faltan participantes para abrir la ronda.")
@@ -337,7 +360,7 @@ def _recorrer(project, graph, branches, user):
         yield _Rama(node, scope, pair, deadline)
 
 
-def _elegir(project, graph, user, *, actuar=False, transporte=None, reservado=None):
+def _elegir(project, graph, user, *, actuar=False, transporte=None, reservado=None, hermano=None, retorno=None):
     """Buscar una ronda y después un lote completo antes de devolver una espera local."""
     pid = project.pk
     if type(graph.cut) is not int or graph.cut <= 0 or project_state(pid, until=graph.cut) != "active":
@@ -352,6 +375,8 @@ def _elegir(project, graph, user, *, actuar=False, transporte=None, reservado=No
             continue
         node, scope, pair = branch.node, branch.scope, branch.pair
         eid = node["event_id"]
+        if hermano is not None and not hermano.misma_ronda(scope):
+            continue
         if actuar and scope.get('cost_consent') == 'tokens-v2':
             from herramientas.produccion_nan import Cuenta
             if type(transporte) is not Cuenta:
@@ -364,7 +389,11 @@ def _elegir(project, graph, user, *, actuar=False, transporte=None, reservado=No
                 raise PermissionError("Falta la convocatoria del intento.")
             turno_fundador.comprobar_transporte(transporte)
             graph, scope = ejecucion.convocar_real(project, graph, scope, user=user)
-        step = _ronda(graph, node, scope, pair, **({'reservado': reservado} if reservado else {}))
+        step = _ronda(graph, node, scope, pair, **({'reservado': reservado} if reservado else {}),
+                      **({'hermano': hermano} if hermano else {}), **({'retorno': retorno} if retorno else {}))
+        if hermano is not None and (isinstance(step, dict) or step.turn['phase'] != 'proponer'
+                                    or step.turn['agent_id'] == hermano.primero.turn['agent_id']):
+            return _estado('waiting', 'Sin segundo original independiente.')
         if scope.get('session_budget') and isinstance(step, dict) and step['state'] == 'waiting':
             pending = pending or step
             continue
@@ -413,7 +442,7 @@ def _plaza(step):
     return lease.copy()
 
 
-def _releer(project, user, auth, step, rid, lease):
+def _releer(project, user, auth, step, rid, lease, *, hermano=None, retorno=None):
     """Aceptar exactamente el asiento de la fase y, para proponer, la plaza O07 propia."""
     from . import fundadores, presupuesto_real
 
@@ -421,14 +450,25 @@ def _releer(project, user, auth, step, rid, lease):
     turn = step.turn
     graph = snapshot(project.pk)
     proposing = turn["phase"] == "proponer"
-    if graph.cut != turn["cut"] + (2 if proposing else 1) or proposing != (lease is not None):
+    fin_propio = turn['cut'] + (2 if proposing else 1)
+    adicionales = []
+    if retorno is not None and retorno.movimientos:
+        if (not proposing or not retorno.misma_ronda(step.scope) or retorno.primero is not step
+                or retorno.rid != rid or retorno.plaza != lease):
+            raise PermissionError('Lote ajeno al original.')
+        adicionales = retorno.leer(project.pk, fin_propio)
+        if adicionales != retorno.movimientos:
+            raise PermissionError('Cambió el historial fuera del lote.')
+    if graph.cut != fin_propio + len(adicionales) or proposing != (lease is not None):
         raise PermissionError("Cambió el corte durante la llamada.")
-    movements = list(timeline(project.pk, until=graph.cut).filter(sequence__gt=turn["cut"]))
+    movements = list(timeline(project.pk, until=fin_propio).filter(sequence__gt=turn["cut"]))
     if ([row.kind for row in movements] != (["usage.founder", "market.reserve"] if proposing else ["usage.founder"])
             or any(row.event_id != turn["event_id"] or row.actor_id != turn["agent_id"]
                    for row in movements)):
         raise PermissionError("Cambió el historial de la investigación.")
     book = fundadores._Book(None)
+    if adicionales:
+        retorno.acreditar(book)
     run = book.phase_run(turn["run_id"])  # Contrasta también el acuse único y su fecha.
     if (not run or run.get("turno") != turn or run["reservation_id"] != rid
             or book.settlement(turn["run_id"]) is not None
@@ -443,7 +483,8 @@ def _releer(project, user, auth, step, rid, lease):
         place = ejecucion.reserva_real(project, turn, uid)
         if place[2] != lease:
             raise PermissionError("La plaza cambió desde la reserva.")
-    current = _elegir(project, graph, user, **({'reservado': turn} if step.scope.get('session_budget') else {}))
+    current = _elegir(project, graph, user, **({'reservado': turn} if step.scope.get('session_budget') else {}),
+                      **({'hermano': hermano} if hermano else {}), **({'retorno': retorno} if adicionales else {}))
     if current != _Paso(step.scope, step.pair, dict(turn, cut=graph.cut), step.context):
         raise PermissionError("El paso dejó de estar autorizado.")
     # P03.comprobar estima dos tokens adicionales por perfil. Aquí ya se
@@ -488,7 +529,7 @@ def _guardar(project, step, rid, place, data):
     return _estado("proposed")
 
 
-def _finalizar(step, user, auth, rid, lease, result, request, budget, started=None, evidencia=None):
+def _finalizar(step, user, auth, rid, lease, result, request, budget, started=None, evidencia=None, *, hermano=None, retorno=None):
     turn = step.turn
     usage = result["usage"]
     blocked = _estado("blocked", "Respuesta inválida o autorización vencida.")
@@ -509,7 +550,8 @@ def _finalizar(step, user, auth, rid, lease, result, request, budget, started=No
                 stage = 'interpretacion'
                 data = deliberacion.interpretar(turn["phase"], result["content"], contexto=step.context)
                 stage = 'relectura'
-                place = _releer(project, user, auth, step, rid, lease)
+                place = _releer(project, user, auth, step, rid, lease, **({'hermano': hermano} if hermano else {}),
+                                **({'retorno': retorno} if retorno else {}))
                 stage = 'deposito'
                 outcome = _guardar(project, step, rid, place, data)
                 stage = 'vigencia'
@@ -520,7 +562,8 @@ def _finalizar(step, user, auth, rid, lease, result, request, budget, started=No
             outcome = blocked
         return outcome
 
-    outcome = budget._conciliar(turn, reservation_id=rid, usage=usage, depositar=depositar)
+    outcome = budget._conciliar(turn, reservation_id=rid, usage=usage, depositar=depositar,
+                                **({'pareja': hermano} if hermano else {}))
     if rejected:
         captura = evidencia if rejected == 'reserva' and result.get('content') is None and evidencia else {}
         diagnostico_real.registrar(turn['project_id'], turn['run_id'], 'interpretacion' if captura else rejected,
@@ -530,7 +573,7 @@ def _finalizar(step, user, auth, rid, lease, result, request, budget, started=No
     return outcome
 
 
-def paso(project_id, *, user, transporte):
+def paso(project_id, *, user, transporte, _hermano=None):
     """Avanzar una sola vez. No mantener transacciones abiertas durante la inferencia."""
     if transaction.get_connection().in_atomic_block or not transaction.get_autocommit():
         return _estado("blocked", "El paso requiere una conexión sin transacción.")
@@ -538,7 +581,12 @@ def paso(project_id, *, user, transporte):
         auth = user.get_session_auth_hash()
         _titular(user, auth)
         with _bloquear(project_id) as project:
-            step = _elegir(project, snapshot(project.pk), user, actuar=True, transporte=transporte)
+            hermano = {'hermano': _hermano} if _hermano else {}
+            def revisar(project):
+                _releer(project, user, auth, _hermano.primero, _hermano.rid, _hermano.plaza)
+            if _hermano is not None:
+                revisar(project)
+            step = _elegir(project, snapshot(project.pk), user, actuar=_hermano is None, transporte=transporte, **hermano)
         if isinstance(step, dict):
             return step
         from kit.adaptadores import nan_fundadores
@@ -560,41 +608,73 @@ def paso(project_id, *, user, transporte):
         if not privado and step.scope.get('cost_consent') == 'tokens-v2':
             raise PermissionError('Se requiere la cuenta privada del titular')
         if privado:
-            observado = transporte.previo(request, step, user=user, auth=auth)
+            observado = transporte.previo(request, step, user=user, auth=auth, **hermano)
         lease = confirmed = None
 
         def vincular(project, rid):
             nonlocal lease, confirmed
             if step.turn["phase"] == "proponer":
                 lease = _plaza(step)
-            _releer(project, user, auth, step, rid, lease)
+            _releer(project, user, auth, step, rid, lease, **hermano)
             confirmed = rid
 
         extra = {'cuenta': transporte} if privado else {}
+        if _hermano is not None:
+            extra.update(revisar_antes=revisar, pareja=_hermano)
         claim = budget._reservar(step.turn, user=user, vincular=vincular, **extra)
         if (type(claim) is not dict or claim.keys() != {"reservation_id", "claimed"}
                 or claim["claimed"] is not True or type(claim["reservation_id"]) is not str
                 or not claim["reservation_id"].strip() or claim["reservation_id"] != confirmed):
             return _estado("blocked", "Intento ya reclamado o sin reserva acreditada.")
         rid = claim["reservation_id"]
+        if _hermano is not None:
+            _hermano.segundo = step, rid, lease
         if transaction.get_connection().in_atomic_block or not transaction.get_autocommit():
             return _estado("blocked", "La reserva no quedó confirmada.")
+        retorno = None
         started = monotonic()
         try:
             with nan_fundadores._capturar_rechazo(request['request_id']) as evidencia:
                 if privado:
-                    result = produccion_nan.enviar(transporte, request, user=user, auth=auth, step=step,
-                                                   rid=rid, lease=lease, vinculo=vinculo, observado=observado)
+                    def enviar(**extra):
+                        return produccion_nan.enviar(transporte, request, user=user, auth=auth, step=step,
+                                                     rid=rid, lease=lease, vinculo=vinculo, observado=observado,
+                                                     **hermano, **extra)
+                    if (_hermano is None and step.scope.get('session_budget') is True
+                            and step.turn['phase'] == 'proponer'):
+                        from .lote_propuestas import _Pareja, solapar
+                        retorno = _Pareja(step, rid, lease)
+                        def segundo():
+                            retorno.activo = True
+                            try:
+                                return paso(project_id, user=user, transporte=transporte, _hermano=retorno)
+                            finally:
+                                retorno.activo = False
+                        result = solapar(lambda aviso: enviar(enviado=aviso), segundo)
+                    else:
+                        result = enviar()
                 else:
                     result = turno_fundador.completar_real(request, transporte=transporte, vinculo=vinculo)
         except Exception:
             # Conservar el importe reservado. La ausencia de respuesta no
             # acredita gasto cero ni permite volver a enviar la solicitud.
-            budget.conciliar(step.turn, reservation_id=rid, usage=None)
+            if _hermano is not None:
+                budget._conciliar(step.turn, reservation_id=rid, usage=None, depositar=None, pareja=_hermano)
+            else:
+                budget.conciliar(step.turn, reservation_id=rid, usage=None)
             diagnostico_real.registrar(project_id, step.turn['run_id'], 'transporte', step.turn['phase'],
                                       None, step.context, None, int((monotonic() - started) * 1000))
             return _estado("blocked", "uncertain_result")
-        return _finalizar(step, user, auth, rid, lease, result, request, budget, started, evidencia)
+        try:
+            return _finalizar(step, user, auth, rid, lease, result, request, budget, started, evidencia,
+                              **hermano, **({'retorno': retorno} if retorno else {}))
+        except Exception:
+            if not (_hermano or retorno):
+                raise
+            # Incluso si falla el depósito, conservar la medición correlacionada.
+            budget._conciliar(step.turn, reservation_id=rid, usage=result['usage'], depositar=None,
+                              **({'pareja': _hermano} if _hermano else {}))
+            return _estado('blocked', 'No se pudo confirmar el depósito del lote.')
     except (ImportError, AttributeError):
         return _estado("blocked", "Falta un componente del contrato de ejecución real.")
     except (PermissionDenied, PermissionError, Rejected, ObjectDoesNotExist):

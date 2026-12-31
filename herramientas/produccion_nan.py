@@ -1,4 +1,5 @@
 """Sesión de cuenta del ejecutor. No admite transportes proporcionados por la web."""
+from contextlib import ExitStack
 from dataclasses import dataclass
 from threading import Event, Lock, local
 from inspect import getattr_static
@@ -107,12 +108,14 @@ class Cuenta:
                                period_start=self.periodo[0], period_end=self.periodo[1]).exists():
                 raise PermissionError('Cambió la acreditación del fondo')
 
-    def previo(self, request, step, *, user, auth):
+    def previo(self, request, step, *, user, auth, hermano=None):
         from servidor.agentes import fundadores, intentos, investigacion_real as flujo
         turno = step.turn
         with fundadores._locked_project(turno['project_id']) as (book, project):
             flujo._titular(user, auth)
-            if flujo._elegir(project, flujo.snapshot(project.pk), user) != step:
+            if hermano is not None:
+                flujo._releer(project, user, auth, hermano.primero, hermano.rid, hermano.plaza)
+            if flujo._elegir(project, flujo.snapshot(project.pk), user, **({'hermano': hermano} if hermano else {})) != step:
                 raise PermissionError('Cambió el paso antes de consultar NaN')
             self.comprobar(user, book, turno)
             if intentos.reserva_previa(book, turno) is not None:
@@ -196,7 +199,7 @@ def _preparar(user, fondo, panel, saldo, referencias):
     return Cuenta(user.pk, periodo, limite, instante)
 
 
-def enviar(cuenta, request, *, user, auth, step, rid, lease, vinculo, observado):
+def enviar(cuenta, request, *, user, auth, step, rid, lease, vinculo, observado, hermano=None, enviado=None):
     """Una sola apertura tras relectura de la reserva. Ignorar resultados tardíos."""
     from django.db import connections
     if type(cuenta) is not Cuenta:
@@ -210,8 +213,10 @@ def enviar(cuenta, request, *, user, auth, step, rid, lease, vinculo, observado)
         try:
             canal = crear_canal()
             from servidor.agentes import fundadores, investigacion_real as flujo, turno_fundador
-            with fundadores._locked_project(step.turn['project_id']) as (book, project):
-                flujo._releer(project, user, auth, step, rid, lease)
+            from herramientas import https_nan
+            with ExitStack() as locks:
+                book, project = locks.enter_context(fundadores._locked_project(step.turn['project_id']))
+                flujo._releer(project, user, auth, step, rid, lease, **({'hermano': hermano} if hermano else {}))
                 sesion = cuenta.comprobar(user, book, step.turn) is True
                 if sesion != (step.scope.get('session_budget') is True):
                     return
@@ -230,14 +235,20 @@ def enviar(cuenta, request, *, user, auth, step, rid, lease, vinculo, observado)
                 if (not prueba or prueba[0] is not cuenta or prueba[1] is not step
                         or prueba[2] != peticion or not prueba[3] <= time() <= prueba[3] + 30):
                     return
-            # Solo este hilo, tras consumir el pase de tarifa, presencia y reserva.
-            _envio.actual = canal, prueba[3], peticion['request_id'], cuenta.solicitud_tokens is not None
-            try:
-                if canal.pendientes() or monotonic() >= limite:
-                    return
-                respuestas.append(nan._enviar_privado(canal, peticion, limite))
-            finally:
-                del _envio.actual
+                if not sesion or step.turn['phase'] != 'proponer':
+                    locks.close()  # Mantener la frontera histórica.
+                _envio.actual = canal, prueba[3], peticion['request_id'], cuenta.solicitud_tokens is not None
+                try:
+                    if canal.pendientes() or monotonic() >= limite:
+                        return
+                    def liberar():
+                        locks.close()
+                        if enviado is not None:
+                            enviado.set()
+                    with https_nan._al_enviar(liberar):
+                        respuestas.append(nan._enviar_privado(canal, peticion, limite))
+                finally:
+                    del _envio.actual
         except nan.SalidaInvalida as error:
             if error.usage is not None:
                 respuestas.append(dict(model=peticion['model'], content=None, usage=error.usage))

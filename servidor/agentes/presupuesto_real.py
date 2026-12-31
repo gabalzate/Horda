@@ -452,7 +452,7 @@ def reservar(turno, *, user):
     return _reservar(turno, user=user, vincular=None)
 
 
-def _reservar(turno, *, user, vincular, cuenta=None):
+def _reservar(turno, *, user, vincular, cuenta=None, revisar_antes=None, pareja=None):
     """Confirmar también la plaza, cuando corresponda, dentro del mismo bloqueo durable."""
     t = _validar_turno(turno)
     _validar_usuario(user)
@@ -478,6 +478,8 @@ def _reservar(turno, *, user, vincular, cuenta=None):
             if type(cuenta) is not Cuenta:
                 raise PermissionError('Falta la cuenta del titular')
             cuenta.comprobar(user, book, t)
+        if revisar_antes is not None:
+            revisar_antes(project)
         expires_at = _autorizar(project, t, user, book, name, cuenta)
         total = t["estimated_tokens"] + t["margin"]
         try:
@@ -488,6 +490,8 @@ def _reservar(turno, *, user, vincular, cuenta=None):
         rid = intentos.reclamar_fase(book, t, name, price, micros)
         if vincular is not None:
             vincular(project, rid)
+        if pareja is not None:
+            pareja.registrar(project, t['cut'])
         # Si la escritura cruzó un límite, revertir antes de entregar la reclamación.
         now = int(fundadores.time())
         if now < book.now or now >= expires_at or now // fundadores.DAY != book.now // fundadores.DAY:
@@ -503,7 +507,7 @@ def conciliar(turno, *, reservation_id, usage):
     return _conciliar(turno, reservation_id=reservation_id, usage=usage, depositar=None)
 
 
-def _conciliar(turno, *, reservation_id, usage, depositar):
+def _conciliar(turno, *, reservation_id, usage, depositar, pareja=None):
     """Un depósito nuevo y su medición deben confirmarse en la misma transacción."""
     # Retirar un modelo del catálogo no impide liquidar lo ya reservado.
     # conciliar_fase contrasta el turno íntegro con el intento y su asiento.
@@ -518,11 +522,16 @@ def _conciliar(turno, *, reservation_id, usage, depositar):
 
     # Un resultado tardío sigue debiendo liquidarse con su tarifa original.
     with fundadores._locked_project(t["project_id"]) as (book, project):
+        if pareja is not None:
+            from servidor.investigacion.acciones import timeline
+            corte = timeline(project.pk).values_list('sequence', flat=True).last()
         if depositar is not None:
             if usage is None:
                 raise ValueError("No se deposita sin medición")
             resultado = depositar(project)
         nuevo = intentos.conciliar_fase(book, t, reservation_id, usage)
+        if pareja is not None:
+            pareja.registrar(project, corte)
         if depositar is None:
             return nuevo
         if nuevo is not True:

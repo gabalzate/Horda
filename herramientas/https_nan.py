@@ -1,5 +1,6 @@
 """Apertura privada de La Horda. No se registra ni activa al importar."""
-from contextlib import closing
+from contextlib import closing, contextmanager
+from threading import local
 from http.client import HTTPSConnection
 from math import isfinite
 import os
@@ -11,6 +12,32 @@ from kit.adaptadores.nan_fundadores import DESTINO, RespuestaHttp, SolicitudHttp
 
 _DESTINO = urlsplit(DESTINO)
 _MAX_RESPUESTA = 1024 * 1024
+
+
+_frontera = local()
+
+
+@contextmanager
+def _al_enviar(callback):
+    if hasattr(_frontera, 'callback'):
+        raise RuntimeError('Envío anidado')
+    _frontera.callback = callback
+    try:
+        yield
+    finally:
+        del _frontera.callback
+
+
+def _notificar_envio():
+    callback = getattr(_frontera, 'callback', None)
+    if callback is not None:
+        _frontera.callback = None
+        callback()
+
+
+def _enviar_cuerpo(conexion, cuerpo, cabeceras):
+    conexion.request('POST', _DESTINO.path, body=cuerpo, headers=cabeceras)
+    _notificar_envio()
 
 
 def _cabeceras(pares):
@@ -55,7 +82,7 @@ def _envio(s):
         # getresponse puede desligar el socket si el servidor anuncia cierre.
         sock = conexion.sock
         sock.settimeout(restante())
-        conexion.request('POST', _DESTINO.path, body=s.cuerpo, headers=cabeceras)
+        _enviar_cuerpo(conexion, s.cuerpo, cabeceras)
         sock.settimeout(restante())
         with closing(conexion.getresponse()) as respuesta:
             if not 200 <= respuesta.status < 300:
