@@ -44,7 +44,7 @@ from servidor.agentes import conexion_real as real
 RAIZ = Path(__file__).resolve().parents[1]
 PID = "a" * 32
 SECRETO = "clave-ficticia-123"
-RESPUESTAS = ("2001-01-01 00:00", "2001-02-01 00:00", "5000", "10000", "4000", "3000",
+RESPUESTAS = ("2001-01-01 00:00", "2001-02-01 00:00", "5000", "4000", "3000",
               "ficticia-a", "ficticia-b", "SIN RECARGAS", "ACREDITAR")
 TOPES = ("period_start", "period_end", "daily_tokens", "individual")
 # initdb rechaza al administrador del sistema.
@@ -70,7 +70,7 @@ class FichaTests(unittest.TestCase):
                                          acreditar=lambda cuenta: None)
 
     def test_copia_independiente(self):
-        for validar in (real._ficha, real.presupuesto_real._validar_ficha):
+        for validar in (real._ficha, lambda datos: real.presupuesto_real._validar_ficha(datos, None)):
             with self.subTest(validar=validar.__name__):
                 original = ficha()
                 copia = validar(original)
@@ -83,7 +83,7 @@ class FichaTests(unittest.TestCase):
         datos = real._ficha(ficha())
         datos["individual"]["Nara"] = datos["daily_tokens"] + 1
         with self.assertRaises(ValueError):
-            real.presupuesto_real._validar_ficha(datos)
+            real.presupuesto_real._validar_ficha(datos, None)
 
     def test_la_terminal_exige_versiones_imprimibles(self):
         datos = ficha()
@@ -92,8 +92,12 @@ class FichaTests(unittest.TestCase):
             real._ficha(datos)
 
     def test_formato_invalido_no_crea_identidades(self):
-        sin_tope = ficha()
-        del sin_tope["daily_tokens"]
+        por_identidad = ficha()
+        del por_identidad["daily_tokens"]
+        self.assertEqual(real._ficha(por_identidad), ficha(daily_tokens="individual"))
+        self.assertEqual(real.presupuesto_real._validar_ficha(por_identidad, None), real._ficha(por_identidad))
+        sin_tope = dict(por_identidad)
+        del sin_tope["individual"]
         casos = (
             {}, [], sin_tope, ficha(clave=SECRETO),
             ficha(period_start=True), ficha(period_start=-1), ficha(period_end=1000),
@@ -110,7 +114,7 @@ class FichaTests(unittest.TestCase):
             for n, caso in enumerate(casos):
                 with self.subTest(caso=n):
                     with self.assertRaises(ValueError) as libro:
-                        real.presupuesto_real._validar_ficha(caso)
+                        real.presupuesto_real._validar_ficha(caso, None)
                     self.assertNotIn(SECRETO, str(libro.exception))
                     with self.assertRaises(ValueError) as error:
                         with real.conectado(destino, user=self.cuenta, servicios=self.servicios, fondo=caso):
@@ -266,7 +270,13 @@ class ConfirmacionTests(unittest.TestCase):
 
     def test_fondo_con_confirmacion_explicita(self):
         opciones = self.responder("CONECTAR CON FONDO", *RESPUESTAS)
-        self.assertEqual(opciones, dict(fondo=ficha(period_start=978_307_200, period_end=980_985_600)))
+        self.assertEqual(opciones, dict(fondo=ficha(period_start=978_307_200, period_end=980_985_600, daily_tokens='individual')))
+
+    def test_limites_con_confirmacion_explicita(self):
+        opciones = self.responder("CONECTAR CON LÍMITES", *RESPUESTAS)
+        self.assertEqual(opciones, dict(fondo=ficha(period_start=978_307_200, period_end=980_985_600, daily_tokens='individual')))
+        self.assertIn("CONECTAR CON LÍMITES", self.salida.getvalue())
+        self.assertNotIn("CONECTAR CON FONDO", self.salida.getvalue())
 
     def test_periodo_con_segundos_exactos(self):
         casos = (
@@ -278,7 +288,7 @@ class ConfirmacionTests(unittest.TestCase):
         for inicio, fin, desde, hasta in casos:
             with self.subTest(inicio=inicio, fin=fin):
                 opciones = self.responder("CONECTAR CON FONDO", inicio, fin, *RESPUESTAS[2:])
-                self.assertEqual(opciones, dict(fondo=ficha(period_start=desde, period_end=hasta)))
+                self.assertEqual(opciones, dict(fondo=ficha(period_start=desde, period_end=hasta, daily_tokens='individual')))
         with self.assertRaises(real.FondoInvalido):
             self.responder("CONECTAR CON FONDO", "2001-01-01 00:00:01", "2001-01-01 00:00:01",
                            *RESPUESTAS[2:])
@@ -689,7 +699,7 @@ def _topes(ids):
                 individual={name: config["individual"][ids[name]] for name in real.perfiles()})
 
 
-def _alta_ficticia(project_id, *, user, identidades, ficha):
+def _alta_ficticia(project_id, *, user, identidades, ficha, models=None):
     """Doble de F03. Conserva los topes solicitados y rechaza otros distintos."""
     from servidor.agentes import fundadores
     from servidor.agentes.models import FounderEvent
@@ -724,7 +734,7 @@ def _reabrir():
         servicio = real._servicios(entrada["proyecto"], titular)
         altas = []
 
-        def preparar(project_id, *, user, identidades, ficha, now=None):
+        def preparar(project_id, *, user, identidades, ficha, now=None, models=None):
             cambio = _alta_ficticia(project_id, user=user, identidades=identidades, ficha=ficha)
             altas.append((identidades, cambio))
             return cambio
@@ -855,7 +865,7 @@ def _transicion(case, carpeta):
     destino = carpeta / "fundadores"
     altas = []
 
-    def preparar(project_id, *, user, identidades, ficha, now=None):
+    def preparar(project_id, *, user, identidades, ficha, now=None, models=None):
         altas.append(identidades)
         return _alta_ficticia(project_id, user=user, identidades=identidades, ficha=ficha)
 
@@ -965,7 +975,7 @@ def _sustitucion_sin_fondo(case, carpeta):
     original, vacio, ocupado = [carpeta / nombre for nombre in ("original", "vacio", "ocupado")]
     altas = []
 
-    def preparar(project_id, *, user, identidades, ficha, now=None):
+    def preparar(project_id, *, user, identidades, ficha, now=None, models=None):
         altas.append(identidades)
         return _alta_ficticia(project_id, user=user, identidades=identidades, ficha=ficha)
 
@@ -1132,7 +1142,7 @@ def _carrera(case, carpeta, *, con_fondo, rival_con_fondo, perder=False):
         case.assertIsNone(rival.poll(), "El rival no esperó")
         case.assertFalse((carpeta / "dentro").exists())
 
-    def preparar(project_id, *, user, identidades, ficha, now=None):
+    def preparar(project_id, *, user, identidades, ficha, now=None, models=None):
         enfrentar()
         return _alta_ficticia(project_id, user=user, identidades=identidades, ficha=ficha)
 
@@ -1209,7 +1219,7 @@ def _constancia_perdida(case, carpeta):
     destino, otro = carpeta / "fundadores", carpeta / "otro"
     altas = []
 
-    def preparar(project_id, *, user, identidades, ficha, now=None):
+    def preparar(project_id, *, user, identidades, ficha, now=None, models=None):
         altas.append(identidades)
         return _alta_ficticia(project_id, user=user, identidades=identidades, ficha=ficha)
 
@@ -1333,11 +1343,14 @@ def _actor_invalido(case, carpeta):
     def exigir_rechazo(esperado=invalida):
         for fondo in (datos, None):
             case.assertEqual(_rechazo(lambda: conectar(destino, fondo)), esperado)
-            # La conexión prepara la carpeta que falta, pero ningún perfil. Se retira
-            # para que el diagnóstico siguiente la encuentre ausente.
+            # Al acreditar los límites se revisan los antecedentes antes de crear la carpeta.
             case.assertEqual(_rechazo(lambda: conectar(ausente, fondo)), esperado)
             case.assertFalse(any((ausente / name.lower()).exists() for name in catalogo.FOUNDERS))
-            shutil.rmtree(ausente)
+            if fondo is not None:
+                case.assertFalse(ausente.exists())
+            else:
+                case.assertEqual(list(ausente.iterdir()), [])
+                ausente.rmdir()
         with _sin_escrituras(case, destino) if en_disco else _sin_escrituras_sql(case):
             for directorio in (destino, ausente):
                 case.assertEqual(_rechazo(lambda: real.comprobar(
@@ -1885,7 +1898,7 @@ def _proteccion_conjunta(case, carpeta):
         exigir(identidades, real.perfiles())
         pasos.append("constancia")
 
-    def alta(project_id, *, user, identidades, ficha):
+    def alta(project_id, *, user, identidades, ficha, models=None):
         exigir(identidades, catalogo.FOUNDERS)
         cambio = _alta_ficticia(project_id, user=user, identidades=identidades, ficha=ficha)
         exigir(identidades, catalogo.FOUNDERS)
@@ -2280,7 +2293,7 @@ def _formatos_de_actor(case, carpeta):
     case.assertEqual(real._pareja_anterior("", titular), pareja)
     case.assertEqual(real._registros_anteriores("", otro), [])
     case.assertEqual(_rechazo(lambda: real._huellas_previas(otro)),
-                     (real.Impedimento, "El fondo pertenece a otro titular"))
+                     (real.Impedimento, "El periodo registrado pertenece a otro titular"))
     # Disponer de pk no sustituye la validación del administrador.
     rechazo = _rechazo(lambda: real._anotar_pareja("", pareja, user=inactivo))[0]
     case.assertTrue(issubclass(rechazo, (PermissionDenied, PermissionError)))
@@ -2312,7 +2325,7 @@ def _presencia_ilegible(case, carpeta):
     def comprobar(directorio):
         return real.comprobar(directorio, user=titular, servicios=servicio)[0]
 
-    def preparar(project_id, *, user, identidades, ficha, now=None):
+    def preparar(project_id, *, user, identidades, ficha, now=None, models=None):
         return _alta_ficticia(project_id, user=user, identidades=identidades, ficha=ficha)
 
     def rechazar():
@@ -2754,7 +2767,7 @@ def _perdida_postgres(case, carpeta):
                 perder()
                 return previas
 
-            def perdida_y_alta(project_id, *, user, identidades, ficha, now=None):
+            def perdida_y_alta(project_id, *, user, identidades, ficha, now=None, models=None):
                 # Después de la última comprobación: el alta intenta escribir igualmente.
                 perder()
                 return _alta_ficticia(project_id, user=user, identidades=identidades, ficha=ficha)
@@ -2911,7 +2924,10 @@ def _huellas_sin_confirmar(case, carpeta):
             preparar.assert_not_called()
             vincular.assert_not_called()
             # Control: sin la comprobación, esta misma reconexión sí llega a vincular.
-            with patch.object(real, "_exigir_confirmacion"):
+            # El asiento mínimo solo simula huellas; conserva el catálogo del
+            # proyecto para que el control no dependa de reconstruir ese libro.
+            with (patch.object(real, "_exigir_confirmacion"),
+                  patch.object(servicio, "modelos", return_value=servicio.modelos())):
                 case.assertEqual(rechazo_sin_confirmar(None), (AssertionError, "vínculo"))
             vincular.assert_called_once()
 
@@ -2987,7 +3003,7 @@ def _alta_independiente(case, carpeta):
     ambiguos = (real.FondoSinAcreditar, real.ANTECEDENTES_AMBIGUOS)
     altas = []
 
-    def preparar(project_id, *, user, identidades, ficha, now=None):
+    def preparar(project_id, *, user, identidades, ficha, now=None, models=None):
         cambio = _alta_ficticia(project_id, user=user, identidades=identidades, ficha=ficha)
         altas.append((identidades, cambio))
         return cambio
@@ -3404,7 +3420,7 @@ def _recorrido(case, carpeta):
     vincular = fundadores.pair_runner
     movimientos = list(timeline(proyecto.pk).values_list("sequence", "kind"))
 
-    def preparar(project_id, *, user, identidades, ficha, now=None):
+    def preparar(project_id, *, user, identidades, ficha, now=None, models=None):
         pasos.append("fondo")
         altas.append(dict(project_id=project_id, user=user, identidades=identidades, ficha=ficha))
         if rechazo:

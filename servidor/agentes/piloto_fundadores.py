@@ -63,7 +63,7 @@ def _stopping():
 
 
 def _run(args):
-    from servidor.agentes import fundadores
+    from servidor.agentes import catalogo, fundadores
     from .autonomia import connected, _owner
 
     print("La Horda · Ensayo automático local sin llamadas a proveedores ni recargas", flush=True)
@@ -72,12 +72,16 @@ def _run(args):
     print("Proyecto ·", project.pk)
     print("P1 ·", " ".join(project.root.text.split())[:250])
     amount = args.tokens_diarios
+    limits = None
     if amount is None and fundadores.summary(user=user)["status"] in {"unconfigured", "expired"}:
-        amount = int(input("Límite diario del fondo compartido ficticio para 24 horas (tokens) > "))
+        amount = fundadores.POR_IDENTIDAD
+        limits = {name: int(input(f"{name} · límite diario de tokens ficticios > "))
+                  for name in catalogo.profiles()}
     print("Este proceso hará propuestas de ensayo, deliberará y publicará ofertas en las ramas autorizadas.")
     if input("Para conectar y atender los permisos de este proyecto escribe INICIAR > ").strip() != "INICIAR":
         return 0
-    with _stopping() as stopping, connected(args.directorio, project.pk, user=user, daily_tokens=amount) as worker:
+    with _stopping() as stopping, connected(args.directorio, project.pk, user=user, daily_tokens=amount,
+                                         limits=limits) as worker:
         for name, link in worker.links.items():
             print(name, "·", link.agent_id[:12])
         print("Fundadores conectados · Vuelve a cargar P1 · Ctrl+C para desconectar", flush=True)

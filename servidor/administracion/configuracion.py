@@ -236,8 +236,7 @@ OPTIONS = (
            gettext_noop("Cinco identidades persistentes y simuladas. Como máximo dos sesiones a la vez entre todos "
                         "los proyectos y una llamada por sesión.")),
     Option("max_credits", ("budget", "max_credits_per_billing_period"), gettext_noop("Créditos máximos por periodo"),
-           gettext_noop("Tope del fondo común por periodo de facturación, compartido por todos los proyectos. "
-                        "Compras y recargas desactivadas.")),
+           gettext_noop("Hasta 140 créditos por periodo de facturación. Compras y recargas desactivadas.")),
     Option("daily_tokens", ("budget", "daily_founder_tokens"), gettext_noop("Tokens diarios de fundadores"),
            gettext_noop("Se fija de forma explícita al conectar a los fundadores. Hasta entonces no autoriza gasto.")),
     Option("token_forecast", ("budget", "token_forecast"), gettext_noop("Consumo previsto de tokens"),
@@ -246,7 +245,7 @@ OPTIONS = (
            kind="forecast", limit=16, choices=(("", gettext_noop("Por definir")), ("0", "0"),
                                      ("automatic", gettext_noop("Automático")))),
     Option("individual_limits", ("budget", "individual_limits"), gettext_noop("Límites individuales"),
-           gettext_noop("Se definen al conectar a los fundadores, dentro del límite diario común.")),
+           gettext_noop("Por definir al conectar los fundadores")),
 )
 
 _EDITABLE = {option.path: option for option in OPTIONS if option.editable}
@@ -388,15 +387,19 @@ def real_identifier(value):
             and not _has_control(value) and not any(c.isspace() for c in value))
 
 
+POR_IDENTIDAD = "individual"
+
+
 def real_limits(config, agent_ids=None) -> dict:
-    """Validar la conexión del modo real: tope diario común y uno por identidad.
+    """Validar la conexión del modo real: topes diarios por identidad o configuración histórica.
 
     Con agent_ids, exige exactamente un límite por identidad acreditada. Devuelve una
     copia normalizada. No contiene ni admite secretos, solo enteros e identificadores.
     """
-    if type(config) is not dict or set(config) != _REAL_CONFIG_KEYS:
+    if type(config) is not dict or set(config) not in ({"individual"}, _REAL_CONFIG_KEYS):
         raise ValueError("La conexión admite exactamente daily_tokens e individual")
-    daily = _real_count(config["daily_tokens"], REAL_TOKEN_MAX, "daily_tokens")
+    daily = config.get("daily_tokens", POR_IDENTIDAD)
+    maximum = REAL_TOKEN_MAX if daily == POR_IDENTIDAD else _real_count(daily, REAL_TOKEN_MAX, "daily_tokens")
     individual = config["individual"]
     if type(individual) is not dict or not individual:
         raise ValueError("individual debe asignar un límite a cada identidad")
@@ -404,7 +407,7 @@ def real_limits(config, agent_ids=None) -> dict:
     for agent_id, value in individual.items():
         if not real_identifier(agent_id):
             raise ValueError("Identidad no válida en individual")
-        limits[agent_id] = _real_count(value, daily, "individual")
+        limits[agent_id] = _real_count(value, maximum, "individual")
     if agent_ids is not None:
         expected = tuple(agent_ids)
         if len(expected) != len(limits) or set(limits) != set(expected):

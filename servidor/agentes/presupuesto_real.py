@@ -4,6 +4,8 @@ from types import MappingProxyType
 
 from kit.adaptadores.nan_fundadores import MODELOS
 
+POR_IDENTIDAD = "individual"
+
 PERFILES = MappingProxyType({"Atlas": "deepseek-v4-flash", "Nara": "qwen4-max"})
 # Retirar un perfil original no debe reactivarlo como modelo adicional.
 _ADICIONALES = MODELOS.difference(PERFILES.values())
@@ -117,7 +119,7 @@ def _condiciones(book, project_id, *, now=None):
             or binding.get("period_start") != config["period_start"]):
         return "project_profiles_missing"
     daily = config.get("daily_tokens")
-    if not _positivo(daily):
+    if daily != POR_IDENTIDAD and not _positivo(daily):
         return "daily_limit_missing"
     individual = config.get("individual")
     if type(individual) is not dict:
@@ -129,7 +131,7 @@ def _condiciones(book, project_id, *, now=None):
         return "project_profiles_missing"
     for name in PERFILES:
         limit = individual.get(identities[name])
-        if not _positivo(limit) or limit > daily:
+        if not _positivo(limit) or (daily != POR_IDENTIDAD and limit > daily):
             return "individual_limit_missing"
     try:
         checked = catalogo.project_rates(binding.get("models"), binding.get("rates"), now,
@@ -163,23 +165,23 @@ def _validar_identidades(identidades):
 
 def copiar_campos_fondo(ficha, *, error=ValueError, models=None):
     """Comprueba el formato y los topes. Cada entrada valida después sus versiones."""
-    if type(ficha) is not dict or ficha.keys() != CAMPOS_FONDO:
+    if type(ficha) is not dict or ficha.keys() not in (CAMPOS_FONDO, CAMPOS_FONDO - {"daily_tokens"}):
         raise error("Los datos del fondo están incompletos o no se reconocen")
     start, end = ficha["period_start"], ficha["period_end"]
     if type(start) is not int or start < 0 or not _positivo(end) or start >= end:
         raise error("El periodo del fondo no es válido")
     if ficha["included_only"] is not True:
         raise error("El fondo solo admite saldo incluido, sin recargas")
-    daily = ficha["daily_tokens"]
-    if not _positivo(ficha["included_micros"]) or not _positivo(daily):
+    daily = ficha.get("daily_tokens", POR_IDENTIDAD)
+    if not _positivo(ficha["included_micros"]) or (daily != POR_IDENTIDAD and not _positivo(daily)):
         raise error("El saldo incluido y el tope diario deben ser enteros positivos")
     individual, versions = ficha["individual"], ficha["versions"]
     if (type(individual) is not dict or individual.keys() != PERFILES.keys()
-            or any(not _positivo(limit) or limit > daily for limit in individual.values())):
+            or any(not _positivo(limit) or (daily != POR_IDENTIDAD and limit > daily) for limit in individual.values())):
         raise error("Atlas y Nara necesitan un tope positivo que no supere el diario")
     if type(versions) is not dict or versions.keys() != set(perfiles(models).values()):
         raise error("Falta una versión de tarifa válida por modelo")
-    return dict(ficha, individual=individual.copy(), versions=versions.copy())
+    return dict(ficha, daily_tokens=daily, individual=individual.copy(), versions=versions.copy())
 
 
 def _validar_ficha(ficha, models):
@@ -302,7 +304,7 @@ def _contrastar_fondo(grant, config, *, binding=None):
     except (KeyError, TypeError):
         raise PermissionError("Configuración del permiso inválida") from None
     if (type(period_start) is not int or type(period_end) is not int
-            or not _positivo(daily) or type(individual) is not dict or type(identities) is not dict):
+            or (daily != POR_IDENTIDAD and not _positivo(daily)) or type(individual) is not dict or type(identities) is not dict):
         raise PermissionError("Configuración del permiso inválida")
     if any(type(identities.get(name)) is not str or not identities[name].strip() for name in PERFILES):
         raise PermissionError("Configuración del permiso inválida")
@@ -315,7 +317,7 @@ def _contrastar_fondo(grant, config, *, binding=None):
         for key, value in expected.items():
             if key in source:
                 seen.add(key)
-                if type(source[key]) is not int or source[key] != value:
+                if type(source[key]) is not type(value) or source[key] != value:
                     raise PermissionError("El fondo cambió desde el permiso")
         # El libro fija el saldo del periodo. Si el permiso guarda también
         # estos datos, ninguna copia puede contradecir la acreditación.

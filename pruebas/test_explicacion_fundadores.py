@@ -20,11 +20,11 @@ class ExplicacionFundadores(unittest.TestCase):
                     self.assertIn(phrase, out)
 
     def test_bloqueo_del_proyecto(self):
-        real = dict(reason='fund_not_configured', reason_text='Fondo pendiente',
-                    guide=[dict(current=True, title='Conectar fondo')])
+        real = dict(reason='fund_not_configured', reason_text='Configuración pendiente',
+                    guide=[dict(current=True, title='Configurar límites')])
         for en, label in [(True, 'Next step'), (False, 'Siguiente paso')]:
             out = self.render('fund-block', en=en, project=True, owner=True, real=real)
-            for phrase in ('Fondo pendiente', 'Conectar fondo', label, '#real-guia'):
+            for phrase in ('Configuración pendiente', 'Configurar límites', label, '#real-guia'):
                 self.assertIn(phrase, out)
             self.assertNotIn('id="', out)
         for owner, reason in [(False, 'blocked'), (True, '')]:

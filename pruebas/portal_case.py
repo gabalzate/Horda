@@ -306,7 +306,7 @@ def research_start_access(browser, visitors, project, path):
         target = href(one(notice, "a", href=manage))
         blocked = submit(tab, start, fields)
         check.assertEqual(blocked.status_code, 409)
-        check.assertIn("Connect the fund" if lang == "en" else "Conecta primero", blocked.content.decode())
+        check.assertIn("Connect the configuration for the current period first" if lang == "en" else "Conecta primero el control para el periodo vigente", blocked.content.decode())
         for response in (tab.get(target), blocked):
             doc = parse_html(response.content.decode())
             one(doc, "form", method="post", id="fund", action=manage)

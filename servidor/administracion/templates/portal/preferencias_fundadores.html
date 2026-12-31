@@ -4,7 +4,7 @@
   <p>{% if en %}Reasoning shares the output budget with the answer. Levels are hints, not token limits. On Qwen the effect of each level may vary.{% else %}El razonamiento y la respuesta comparten el límite de salida. El nivel de pensamiento no fija una cantidad de tokens. En Qwen su efecto puede variar.{% endif %}</p>
   <p>{% if en %}Atlas and Nara require a model and token count. For other founders, select Not configured to clear the row. No tokens are reserved. Real execution may incur charges.{% else %}Atlas y Nara requieren modelo y tokens. Para borrar los datos de otro fundador, selecciona Sin configurar. No se reservan tokens. La ejecución real puede generar cargos.{% endif %}</p>
   {% if request.founder_forecast %}
-  <p>{% if en %}Editable forecast per turn: {{ request.founder_forecast }} tokens. The shared form suggests the smaller forecast for Atlas and Nara. It is not a spending limit.{% else %}Previsión editable por turno: {{ request.founder_forecast }} tokens. El formulario común sugiere la menor de las previsiones de Atlas y Nara. No es un límite de gasto.{% endif %}</p>
+  <p>{% if en %}Editable forecast per turn: {{ request.founder_forecast }} tokens. The launch form suggests the smaller forecast for Atlas and Nara. It is not a spending limit.{% else %}Previsión editable por turno: {{ request.founder_forecast }} tokens. El formulario de lanzamiento sugiere la menor de las previsiones de Atlas y Nara. No es un límite de gasto.{% endif %}</p>
   <p>{% if en %}One turn each for Atlas and Nara{% else %}Una intervención de cada uno (Atlas y Nara){% endif %}: {{ request.founder_pair_tokens }} tokens.</p>
   {% endif %}
   <form method="post" action="{% url 'founder_preferences' project.pk %}" class="stack">

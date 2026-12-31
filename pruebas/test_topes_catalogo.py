@@ -15,12 +15,26 @@ class Topes(unittest.TestCase):
         with self.assertRaises(ValueError):
             pr.perfiles(dict.fromkeys(pr.PERFILES, 'desconocido'))
 
+    def test_modo_individual_respeta_tope_del_modelo(self):
+        subprocess.run([sys.executable, '-B', '-c',
+                        'from pruebas.test_topes_catalogo import independiente; '
+                        'from pruebas.test_presupuesto_real import _libro_privado, _con_historial; '
+                        '_libro_privado(lambda case: _con_historial(case, independiente))'],
+                       check=True, timeout=60)
+
     def test_fondo_compartido(self):
         subprocess.run([sys.executable, '-B', '-c',
                         'from pruebas.test_topes_catalogo import ejercicio; '
                         'from pruebas.test_presupuesto_real import _libro_privado, _con_historial; '
                         '_libro_privado(lambda case: _con_historial(case, ejercicio))'],
                        check=True, timeout=60)
+
+
+def independiente(case, turno, config, tarifas, referencias, reloj):
+    from servidor.administracion import activacion_real
+    config['daily_tokens'] = pr.POR_IDENTIDAD
+    activacion_real.permiso()['config']['daily_tokens'] = pr.POR_IDENTIDAD
+    ejercicio(case, turno, config, tarifas, referencias, reloj)
 
 
 def ejercicio(case, turno, config, tarifas, referencias, reloj):

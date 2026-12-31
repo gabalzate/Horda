@@ -35,7 +35,7 @@ def _owner(pid, user):
     return project
 
 
-def _connect(directory, user, daily_tokens):
+def _connect(directory, user, daily_tokens, limits=None):
     config = FounderEvent.objects.filter(kind="connect").order_by("sequence").last()
     now = int(time())
     models = catalogo.profiles()
@@ -43,12 +43,20 @@ def _connect(directory, user, daily_tokens):
                    or not config.data.get("require_contact") or config.data["included_micros"]
                    or not config.data["included_only"]
                    or any(r["version"] != "manual" for r in config.data["rates"].values())):
-        raise PermissionDenied("El fondo no corresponde al ensayo local de este titular")
+        raise PermissionDenied("La configuración no corresponde al ensayo local de este titular")
     active = config and now < config.data["period_end"]
     if active and daily_tokens is not None and daily_tokens != config.data["daily_tokens"]:
         raise ValueError("Ya hay un límite diario vigente. Se conserva el periodo")
-    if not active and (type(daily_tokens) is not int or daily_tokens <= 0):
-        raise ValueError("Define los tokens diarios del fondo ficticio para este periodo")
+    if limits is not None and (active or daily_tokens != fundadores.POR_IDENTIDAD
+                               or type(limits) is not dict or limits.keys() != models.keys()
+                               or any(type(n) is not int or n < 0 for n in limits.values())):
+        raise ValueError("Comprueba los límites diarios de cada identidad")
+    if not active:
+        if daily_tokens == fundadores.POR_IDENTIDAD:
+            if limits is None:
+                raise ValueError("Define los límites diarios de cada identidad")
+        elif type(daily_tokens) is not int or daily_tokens <= 0:
+            raise ValueError("Define los límites del ensayo para este periodo")
     identities = {}
     for name in models:
         path = directory / name.lower()
@@ -60,8 +68,12 @@ def _connect(directory, user, daily_tokens):
         identities[name] = local.agent_id
     if not active:
         rates = {m: dict(version="manual", input=0, cache=0, output=0) for m in models.values()}
-        individual = {uid: min(value, daily_tokens) for uid, value in
-                      (config.data["individual"] if config else {}).items()}
+        previous = config.data["individual"] if config else {}
+        if daily_tokens == fundadores.POR_IDENTIDAD:
+            individual = {identities[name]: min(value, previous.get(identities[name], value))
+                          for name, value in limits.items()}
+        else:
+            individual = {uid: min(value, daily_tokens) for uid, value in previous.items()}
         fundadores.connect(user=user, identities=identities, daily_tokens=daily_tokens, individual=individual,
                             period_start=now, period_end=now + 86400, included_micros=0,
                             rates=rates, included_only=True, require_contact=True,
@@ -70,7 +82,7 @@ def _connect(directory, user, daily_tokens):
 
 
 @contextmanager
-def connected(directory, project_id, *, user, daily_tokens=None):
+def connected(directory, project_id, *, user, daily_tokens=None, limits=None):
     """Un solo proceso por directorio privado. La conexión no arranca una investigación."""
     _owner(project_id, user)
     if directory.resolve().is_relative_to(ensayo.ROOT):
@@ -84,7 +96,7 @@ def connected(directory, project_id, *, user, daily_tokens=None):
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise ValueError("Los fundadores ya tienen un ejecutor activo") from None
-        identities, models = _connect(directory, user, daily_tokens)
+        identities, models = _connect(directory, user, daily_tokens, limits)
         issuer = directory / "emisor"
         public = identidad.keypair(issuer)
 

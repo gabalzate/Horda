@@ -25,8 +25,10 @@ class LimitesRealesTest(unittest.TestCase):
         self.assertEqual(configuracion.real_limits(config, ["ag-a", "ag-b"]), config)
 
     def test_sin_valor_diario_por_defecto(self):
-        with self.assertRaises(ValueError):
-            configuracion.real_limits({"individual": {"ag-a": 1}})
+        config = {"individual": {"ag-a": 1}}
+        normalized = configuracion.real_limits(config, config["individual"].keys())
+        self.assertEqual(normalized, dict(config, daily_tokens="individual"))
+        self.assertEqual(configuracion.real_limits(normalized), normalized)
         self.assertIsNone(configuracion.effective_settings()["budget"]["daily_founder_tokens"])
         self.assertIsNone(configuracion.effective_settings()["budget"]["individual_limits"])
 

@@ -1018,6 +1018,7 @@ def _casos():
         def test_ficha_invalida(self):
             incompleta = ficha()
             del incompleta["daily_tokens"]
+            del incompleta["individual"]
             for datos in (
                 {}, [], incompleta, ficha(rates={ATLAS: tarifa()}),
                 ficha(period_start=True), ficha(period_start=-1), ficha(period_end=INICIO),

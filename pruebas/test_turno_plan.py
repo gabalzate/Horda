@@ -21,7 +21,7 @@ class PlanTests(unittest.TestCase):
         self.assertFalse(real.estado_presencia(cards, ids, models=self.models, now=1)['ready'])
 
     def test_una_version_por_modelo(self):
-        answers = ['1', '2', '100', '10', '5', '5', 'v1', 'SIN RECARGAS', 'ACREDITAR']
+        answers = ['1', '2', '100', '5', '5', 'v1', 'SIN RECARGAS', 'ACREDITAR']
         with patch.object(real, '_pedir_instante', side_effect=[1, 2]), patch('builtins.input', side_effect=answers[2:]):
             self.assertEqual(real._pedir_fondo(self.models)['versions'], {'qwen4-max': 'v1'})
 

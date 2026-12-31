@@ -24,7 +24,7 @@ from .contrato import Rejected
 from .consumo import tracks_usage
 from .mercado import Session, release_task, reserve_task
 from .models import FounderAttempt, FounderEvent, FounderFund, UsageReport
-from .presupuesto_real import _condiciones, _formato_turno, _titular
+from .presupuesto_real import POR_IDENTIDAD, _condiciones, _formato_turno, _titular
 
 
 MICRO = 1_000_000
@@ -428,11 +428,12 @@ class _Book:
                     reserved += row["reserved_micros"]
 
         amounts = dict(
-            daily_founder_tokens=daily, pending_runs=len(in_flight),
+            daily_founder_tokens=None if daily == POR_IDENTIDAD else daily, pending_runs=len(in_flight),
             confirmed_tokens=confirmed, reserved_tokens=pending, spent_micros=spent,
             reserved_micros=reserved, suspended=suspended,
             available_micros=max(0, ceiling - spent - reserved) if not suspended else 0,
-            available_tokens=max(0, daily - confirmed - pending) if valid and not suspended else 0,
+            available_tokens=(max((max(0, limit - by_agent.get(uid, 0)) for uid, limit in config["individual"].items()), default=0)
+                              if daily == POR_IDENTIDAD else max(0, daily - confirmed - pending)) if valid and not suspended else 0,
             period_end=config["period_end"] if config else None,
         )
         return amounts, by_agent, active, in_flight
@@ -518,6 +519,11 @@ def _connecting(project_id, now, *, verified):
             yield book, None
 
 
+def _individual_limit(config, uid):
+    daily = config["daily_tokens"]
+    return config["individual"].get(uid, 0 if daily == POR_IDENTIDAD else daily)
+
+
 def _zero_reason(limit, spent, reserved):
     if not limit:
         return "no_allowance"
@@ -561,7 +567,13 @@ def summary(*, user, now=None):
         return amounts
     credit = (_zero_reason(cap, amounts["spent_micros"], amounts["reserved_micros"])
               if config["included_only"] else "top_up_not_blocked")
-    tokens = _zero_reason(config["daily_tokens"], amounts["confirmed_tokens"], amounts["reserved_tokens"])
+    tokens = (None if config["daily_tokens"] == POR_IDENTIDAD else
+              _zero_reason(config["daily_tokens"], amounts["confirmed_tokens"], amounts["reserved_tokens"]))
+    if config["daily_tokens"] == POR_IDENTIDAD and not amounts["available_tokens"]:
+        if not any(config["individual"].values()):
+            tokens = "no_allowance"
+        else:
+            tokens = "reserved" if amounts["reserved_tokens"] else "spent"
     # Aviso visual durante las últimas 24 horas. Una retención no es gasto
     # y un plan sin créditos puede autorizar modelos de tarifa cero.
     status = "expiring" if end - book.now <= DAY else "active"
@@ -628,7 +640,8 @@ def connect(*, user, identities, daily_tokens, period_start, period_end, include
         _count(not_before)
     actor = require_administrator(user)
     minimum = 1 if project_id is not None else 0
-    _count(daily_tokens, minimum)
+    if daily_tokens != POR_IDENTIDAD or (project_id is not None and not require_verified):
+        _count(daily_tokens, minimum)
     _count(included_micros)
     _count(period_start)
     _count(period_end)
@@ -650,8 +663,12 @@ def connect(*, user, identities, daily_tokens, period_start, period_end, include
     if type(individual) is not dict or not individual.keys() <= agents:
         raise ValueError("Límite individual ajeno al fondo")
     individual = individual.copy()
+    if daily_tokens == POR_IDENTIDAD and individual.keys() != (
+            agents if project_id is None else {identities[name] for name in selected}):
+        raise ValueError("Cada perfil real requiere un límite")
     for limit in individual.values():
-        if _count(limit, minimum) > daily_tokens:
+        _count(limit, minimum)
+        if daily_tokens != POR_IDENTIDAD and limit > daily_tokens:
             raise ValueError("El límite individual supera el colectivo")
     if type(included_only) is not bool:
         raise ValueError("Política de facturación desconocida")
@@ -878,7 +895,7 @@ def _profiles(book, project_id=None, *, binding=None):
         seen = card["last_seen"] if card else None
         online = bool(available and seen and name in connected and cliente.recent_contact(
             seen, datetime.fromtimestamp(book.now, UTC).isoformat()))
-        limit = config["individual"].get(uid, config["daily_tokens"]) if config else None
+        limit = _individual_limit(config, uid) if config else None
         result.append(dict(name=name, model=model, agent_id=uid, last_seen=seen,
                            online=online, capacity=card["capacity"] if online else 0, limit=limit))
     return result
@@ -928,7 +945,7 @@ def readiness(*, estimated_tokens, margin, now=None, require_contact=True, proje
     if len(candidates) - len(failures) < 2:
         return failures[0]
     available = book.balance()[0]
-    if available["available_tokens"] < 2 * total:
+    if config["daily_tokens"] != POR_IDENTIDAD and available["available_tokens"] < 2 * total:
         return "token_limit"
     # Atlas y Nara comparten el saldo. Las dos estimaciones anteriores
     # consultan el mismo libro, sin descontar todavía el otro original.
@@ -985,7 +1002,7 @@ def _estimate(book, profile, total, *, session_cap, scope=None, project_id=None,
         raise Rejected("request_in_flight")
     if scope not in active and len(active) >= _session_limit():
         raise Rejected("session_limit")
-    individual = config["individual"].get(agent_id, config["daily_tokens"])
+    individual = _individual_limit(config, agent_id)
     if (total > min(session_cap, available["available_tokens"])
             or total + by_agent.get(agent_id, 0) > individual):
         raise Rejected("token_limit")

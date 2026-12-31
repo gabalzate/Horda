@@ -200,7 +200,8 @@ class ConexionRealTests(unittest.TestCase):
             real.atender(self.trabajador, lambda: len(vueltas) == 2, dormir=avanzar)
         self.assertEqual(len(self.portal.pasos), 1)
         self.assertNotIn(SECRETO, salida.getvalue())
-        self.assertIn("Fondo · Fondo no disponible", salida.getvalue())
+        self.assertIn("Límites · Límites no disponibles", salida.getvalue())
+        self.assertNotIn("fondo", real.__doc__.lower())
         self.assertIn(real.MOTIVO_RESERVADO, salida.getvalue())
         self.assertNotIn(SECRETO, repr(self.trabajador.estados))
 

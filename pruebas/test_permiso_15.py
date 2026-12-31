@@ -266,7 +266,7 @@ class Casos(portal.Casos):
             with mock.patch.object(views, "_connection_block", late):
                 page = self.html(self.client.post(self.url("connect_real", project), altered), 409)
             self.assertEqual(len(calls), 2)
-            self.assertIn("no coinciden con el fondo vigente", page)
+            self.assertIn("no coinciden con el control vigente", page)
         self.assertEqual(self.real_rows(project), [])
 
     def test_rechazo_con_configuracion_identica(self):
@@ -290,7 +290,7 @@ class Casos(portal.Casos):
             self.assertEqual(locked, [project.pk])
             # Al explicar el rechazo el fondo vuelve a coincidir. No se afirma que los topes difieran.
             self.assertIn("cambiaron mientras se guardaban los topes", page)
-            self.assertNotIn("no coinciden con el fondo vigente", page)
+            self.assertNotIn("no coinciden con el control vigente", page)
 
             # Otro requisito perdido tampoco se presenta como una conexión correcta.
             fields = self.form(self.manage(project), "connect_real", project)

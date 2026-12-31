@@ -48,7 +48,7 @@ from django.http import HttpRequest
 
 from servidor.investigacion.acciones import append, editing, timeline
 from servidor.investigacion.grafo import snapshot
-from .configuracion import real_estimates, real_identifier, real_limits
+from .configuracion import POR_IDENTIDAD, real_estimates, real_identifier, real_limits
 from .estado import project_state
 from . import plan_real
 from .models import Project
@@ -553,8 +553,9 @@ def _topes_del_fondo(daily, individual, identities):
 
     La igualdad no basta para acreditarlos. Python considera iguales True y 1, o 9000.0 y 9000.
     """
-    return (type(daily) is int and 0 < daily < 2**63 and type(individual) is dict
-            and all(type(individual.get(uid)) is int and 0 < individual[uid] <= daily for uid in identities))
+    return ((daily == POR_IDENTIDAD or _saldo_incluido(daily)) and type(individual) is dict
+            and all(_saldo_incluido(individual.get(uid)) and (daily == POR_IDENTIDAD or individual[uid] <= daily)
+                     for uid in identities))
 
 
 def _coincide_con_fondo(book, project_id, data):
@@ -666,7 +667,7 @@ def conectar(project_id, *, user, config, now=None):
 def _alcance(project, config, limits, allow_children, binding):
     data = config.data
     need = limits["estimated_tokens"] + limits["margin"]
-    if need > data["daily_tokens"] or any(need > v for v in data["individual"].values()):
+    if (data["daily_tokens"] != POR_IDENTIDAD and need > data["daily_tokens"]) or any(need > v for v in data["individual"].values()):
         raise ValueError("La previsión supera un límite diario o individual")
     return dict(mode=MODE, project_id=project.pk, question_id="P1", event_id=project.root_id,
                 target_version=f"V{project.root.version}", allow_children=allow_children, **limits,

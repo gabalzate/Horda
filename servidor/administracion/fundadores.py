@@ -1,4 +1,4 @@
-"""Administración local del fondo común e inicio expreso desde P1.
+"""Administración local de los límites por modelo e inicio expreso desde P1.
 
 El inicio simulado (start) y el modo real (connect_real, prepare_real, start_real y
 revoke_real) usan rutas, campos y permisos distintos. Ninguno concede el otro.
@@ -26,6 +26,7 @@ from servidor.investigacion.acciones import timeline
 from servidor.investigacion.rondas import planning_permit
 from . import activacion_real
 from .activacion_real import _contact_expiry
+from .configuracion import POR_IDENTIDAD
 from .modelos_plan import MODELS
 from .models import Project
 from .proyectos import NotAuthorized, require_administrator, require_owner
@@ -50,18 +51,19 @@ def _instant(value):
 
 def _connect(post, user):
     models = catalogo.profiles()
-    _fields(post, {"period_start", "period_end", "daily_tokens",
-                   *(prefix + name for name in models for prefix in ("identity_", "limit_"))})
+    _fields(post, {"period_start", "period_end",
+                   *(prefix + name for name in models for prefix in ("identity_", "limit_"))}, {"daily_tokens"})
     identities = {name: post["identity_" + name].strip() for name in models}
     if any(not re.fullmatch("[0-9a-f]{64}", uid) for uid in identities.values()):
         raise ValueError
     limits = {uid: _amount(post["limit_" + name]) for name, uid in identities.items()}
+    daily = _amount(post["daily_tokens"]) if "daily_tokens" in post else POR_IDENTIDAD
     rates = {model: dict(version="manual", input=0, cache=0, output=0) for model in models.values()}
-    return fundadores.connect(user=user, identities=identities, daily_tokens=_amount(post["daily_tokens"]),
+    return fundadores.connect(user=user, identities=identities, daily_tokens=daily,
                               individual=limits, period_start=_instant(post["period_start"]),
                               period_end=_instant(post["period_end"]), rates=rates,
                               included_micros=0, included_only=True, require_contact=True,
-                              reason="Fondo compartido para el kit local sin inferencia")
+                              reason="Límites por perfil del kit local sin inferencia")
 
 
 def _project(project_id):
@@ -84,7 +86,7 @@ def _read(query, **arguments):
 
 # Estados que emite fundadores.summary. Cualquier otro deja el fondo sin comprobar.
 FUND_STATUSES = frozenset({"unconfigured", "expired", "suspended", "active", "expiring", "exhausted"})
-SUMMARY_AMOUNTS = ("daily_founder_tokens", "available_tokens", "reserved_tokens", "confirmed_tokens")
+SUMMARY_AMOUNTS = ("available_tokens", "reserved_tokens", "confirmed_tokens")
 SUMMARY_PERIOD = ("period_start", "period_end")
 # Mismo umbral que fundadores.summary. Con este margen exacto el estado ya es expiring.
 EXPIRING_MARGIN = 86400
@@ -134,7 +136,9 @@ def _checked_summary(user):
         valid = (start is None and end is None and balance["daily_founder_tokens"] is None
                  and type(available) is int and available == 0 and suspended is False)
     else:
-        valid = (type(start) is int and type(end) is int and 0 < start < end and start <= after
+        daily = balance["daily_founder_tokens"]
+        valid = ((daily is None or type(daily) is int and daily >= 0)
+                 and type(start) is int and type(end) is int and 0 < start < end and start <= after
                  and _period_matches(status, end, before, after)
                  and type(suspended) is bool
                  and (status == "expired" or suspended is (status == "suspended"))
@@ -155,7 +159,9 @@ def _summary_contradicts(balance, link):
     if config is None:
         return balance["status"] != "unconfigured"
     return (not isinstance(config, dict) or balance["status"] == "unconfigured"
-            or balance["daily_founder_tokens"] != config.get("daily_tokens")
+            or "daily_tokens" not in config
+            or (config["daily_tokens"] != POR_IDENTIDAD if balance["daily_founder_tokens"] is None
+                else config["daily_tokens"] != balance["daily_founder_tokens"])
             or any(balance[field] != config.get(field) for field in SUMMARY_PERIOD))
 
 
@@ -407,8 +413,8 @@ REAL_REASONS = {
         "Atlas and Nara must both be connected. Open the private runner and check again."),
     # Propio del portal. activacion_real devuelve profiles_offline también si no pudo leer el libro.
     "presence_unchecked": (
-        "No se pudo comprobar si Atlas y Nara están conectados. Vuelve a comprobar el modo real antes de reconectarlos.",
-        "Could not check whether Atlas and Nara are connected. Check real mode again before reconnecting them."),
+        "No se pudo comprobar si Atlas y Nara están conectados. Vuelve a pulsar Preparar lanzamiento antes de reconectarlos.",
+        "Could not check whether Atlas and Nara are connected. Select Prepare launch again before reconnecting them."),
     # Propio del portal. El rechazo de un POST y la lectura posterior de la misma página se contradicen.
     "presence_inconclusive": (
         "La lectura de la conexión de Atlas y Nara no fue concluyente y la solicitud no se aplicó. "
@@ -417,28 +423,28 @@ REAL_REASONS = {
         "Review the current status and try again."),
     # Propio del portal. El libro del fondo no se pudo leer.
     "fund_unchecked": (
-        "No se pudo leer el fondo. El inicio queda bloqueado hasta poder comprobarlo.",
-        "Could not read the fund. Starting is blocked until it can be checked."),
+        "No se pudo leer el control. El inicio queda bloqueado hasta poder comprobarlo.",
+        "Could not read the configuration. Starting is blocked until it can be checked."),
     # Propios del portal. El resumen del fondo desmiente un diagnóstico anterior favorable.
     "fund_expired": (
-        "El periodo del fondo terminó. El inicio queda bloqueado hasta que haya un fondo vigente.",
-        "The fund period has ended. Starting is blocked until there is a current fund."),
+        "El periodo del control terminó. El inicio queda bloqueado hasta que haya un control vigente.",
+        "The configuration period has ended. Starting is blocked until there is a current configuration."),
     "fund_suspended": (
-        "El fondo está suspendido. El inicio queda bloqueado hasta resolver los usos pendientes.",
-        "The fund is suspended. Starting is blocked until pending usage is resolved."),
+        "El control está suspendido. El inicio queda bloqueado hasta resolver los usos pendientes.",
+        "The configuration is suspended. Starting is blocked until pending usage is resolved."),
     # Propio del portal. El libro contiene un fondo que no sirve todavía para este proyecto.
     "fund_incomplete": (
-        "El fondo actual no está completo para este proyecto. Revisa el periodo, el saldo, los topes, las identidades "
+        "El control actual no está completo para este proyecto. Revisa el periodo, el saldo, los topes, las identidades "
         "y el vínculo en el ejecutor privado antes de guardar los límites aquí.",
-        "The current fund is not complete for this project. Check its period, balance, limits, identities "
+        "The current configuration is not complete for this project. Check its period, balance, limits, identities "
         "and project link in the private runner before saving limits here."),
     "not_connected": (
         "Fija los límites diarios de Atlas y Nara.",
         "Set the daily limits for Atlas and Nara."),
     "connection_changed": (
-        "La conexión guardada no supera la comprobación con el fondo. La causa puede estar en los topes, "
+        "La conexión guardada no supera la comprobación con el control. La causa puede estar en los topes, "
         "las identidades, los modelos o la tarifa. Revisa los pasos pendientes.",
-        "The saved connection does not pass the check against the fund. The cause may be the limits, "
+        "The saved connection does not pass the check against the configuration. The cause may be the limits, "
         "identities, models or rates. Review the pending steps."),
     "execution_version_changed": (
         "P1 cambió de versión. Vuelve a cargar la página.",
@@ -456,11 +462,11 @@ REAL_REASONS = {
         "El control de gasto mantiene bloqueado el modo real.",
         "Spending control is keeping real mode blocked."),
     "project_profiles_missing": (
-        "Falta vincular el fondo del modo real a este proyecto.",
-        "The real-mode fund is not linked to this project."),
+        "Falta vincular el control del modo real a este proyecto.",
+        "The real-mode configuration is not linked to this project."),
     "fund_not_configured": (
-        "Falta un fondo vigente para el modo real.",
-        "Real mode has no current fund."),
+        "Falta un control vigente para el modo real.",
+        "Real mode has no current configuration."),
     "cannot_prevent_top_up": (
         "Falta acreditar que el proveedor no hará recargas.",
         "There is no proof that the provider will not top up."),
@@ -495,19 +501,19 @@ REAL_REASONS = {
         "El proyecto está en pausa.",
         "The project is paused."),
     "limits": (
-        "Indica límites enteros positivos. Cada límite individual debe caber en el límite diario.",
-        "Enter whole positive limits. Each individual limit must fit the daily limit."),
+        "Indica un límite entero positivo por identidad.",
+        "Enter a positive whole-number limit for each identity."),
     # Propio del portal. La solicitud de topes no coincide con el fondo vigente.
     "limits_mismatch": (
-        "Los topes enviados o las identidades conectadas no coinciden con el fondo vigente. No se guardó ningún cambio. "
-        "Comprueba el modo real e introduce los mismos valores que en la ficha del fondo.",
-        "The submitted limits or connected identities do not match the current fund. No changes were saved. "
-        "Check real mode and enter the same values as in the fund details."),
+        "Los topes enviados o las identidades conectadas no coinciden con el control vigente. No se guardó ningún cambio. "
+        "Pulsa Preparar lanzamiento e introduce los mismos valores que en la ficha del control.",
+        "The submitted limits or connected identities do not match the current configuration. No changes were saved. "
+        "Select Prepare launch and enter the same values as in the configuration details."),
     # Propio del portal. El contraste bajo bloqueo rechazó los topes, pero una lectura posterior no halla diferencias.
     "concurrent_change": (
-        "El fondo o la conexión de Atlas y Nara cambiaron mientras se guardaban los topes. La solicitud no se aplicó. "
+        "El control o la conexión de Atlas y Nara cambiaron mientras se guardaban los topes. La solicitud no se aplicó. "
         "Revisa el estado actual y vuelve a intentarlo.",
-        "The fund or the connection of Atlas and Nara changed while the limits were being saved. "
+        "The configuration or the connection of Atlas and Nara changed while the limits were being saved. "
         "The request was not applied. Review the current status and try again."),
     "estimates": (
         "Indica minutos, tokens y margen enteros positivos. La suma de tokens y margen debe caber en los límites.",
@@ -558,7 +564,7 @@ SIMULATED_CODES = frozenset({"dato_ficticio_pendiente", "requisito_ficticio_nuev
 # Un libro incompleto o con otro formato se explica como bloqueo, nunca como fondo preparado.
 BOOK_ERRORS = (AttributeError, KeyError, OverflowError, TypeError, ValueError)
 REAL_STEPS = {
-    "fund": ("Fondo", "Fund"),
+    "fund": ("Control", "Configuration"),
     "rates": ("Tarifa", "Rates"),
     "presence": ("Atlas y Nara", "Atlas and Nara"),
     "limits": ("Topes del proyecto", "Project limits"),
@@ -567,100 +573,100 @@ REAL_STEPS = {
 # Textos cerrados. La guía nunca incluye datos del ejecutor ni mensajes internos.
 REAL_GUIDE = {
     ("fund", "done"): (
-        "Fondo preparado para este proyecto.",
-        "The fund is ready for this project."),
+        "Control preparado para este proyecto.",
+        "The configuration is ready for this project."),
     ("fund", "absent"): (
-        "Aún no hay fondo. Prepáralo en el ejecutor privado con la ficha de abajo.",
-        "There is no fund yet. Prepare it in the private runner with the details below."),
+        "Aún no hay control. Prepáralo en el ejecutor privado con la ficha de abajo.",
+        "There is no configuration yet. Prepare it in the private runner with the details below."),
     ("fund", "expired"): (
-        "El periodo del fondo terminó. Prepara el siguiente en el ejecutor privado.",
-        "The fund period has ended. Prepare the next one in the private runner."),
+        "El periodo del control terminó. Prepara el siguiente en el ejecutor privado.",
+        "The configuration period has ended. Prepare the next one in the private runner."),
     ("fund", "suspended"): (
-        "El fondo está suspendido. Revisa los usos pendientes en el ejecutor privado.",
-        "The fund is suspended. Review pending usage in the private runner."),
+        "El control está suspendido. Revisa los usos pendientes en el ejecutor privado.",
+        "The configuration is suspended. Review pending usage in the private runner."),
     ("fund", "local"): (
         "Los tokens del ensayo no autorizan llamadas reales. "
-        "El fondo local no admite cambios hasta que termine su periodo. Después podrás preparar el del modo real.",
+        "El control local no admite cambios hasta que termine su periodo. Después podrás preparar el del modo real.",
         "Simulation tokens do not authorize real calls. "
-        "The local fund cannot change until its period ends. You can then prepare the real-mode fund."),
+        "The local configuration cannot change until its period ends. You can then prepare the real-mode configuration."),
     ("fund", "unlinked"): (
-        "Hay un fondo, pero falta vincularlo a este proyecto desde el ejecutor privado.",
-        "There is a fund, but the private runner has not linked it to this project."),
+        "Hay un control, pero falta vincularlo a este proyecto desde el ejecutor privado.",
+        "There is a configuration, but the private runner has not linked it to this project."),
     ("fund", "blocked"): (
-        "El control de gasto no acepta el fondo actual. Revisa el ejecutor privado.",
-        "Spending control does not accept the current fund. Check the private runner."),
+        "El control de gasto no acepta el control actual. Revisa el ejecutor privado.",
+        "Spending control does not accept the current configuration. Check the private runner."),
     ("fund", "unverified"): (
-        "Hay un fondo, pero falta acreditar que sirve para este proyecto. "
+        "Hay un control, pero falta acreditar que sirve para este proyecto. "
         "Revisa el periodo, el saldo, los topes y el vínculo en el ejecutor privado.",
-        "There is a fund, but it is not yet verified for this project. "
+        "There is a configuration, but it is not yet verified for this project. "
         "Check its period, balance, limits and project link in the private runner."),
     ("fund", "unchecked"): (
-        "No se pudo comprobar el fondo. El inicio queda bloqueado. "
-        "Vuelve a comprobar el modo real antes de preparar otro fondo.",
-        "Could not check the fund. Starting is blocked. "
-        "Check real mode again before preparing another fund."),
+        "No se pudo comprobar el control. El inicio queda bloqueado. "
+        "Vuelve a pulsar Preparar lanzamiento antes de preparar otro control.",
+        "Could not check the configuration. Starting is blocked. "
+        "Select Prepare launch again before preparing another configuration."),
     ("rates", "done"): (
         "El control de gasto acepta las tarifas de los dos modelos.",
         "Spending control accepts the rates for the two models."),
     ("rates", "pending"): RATES_TEXT,
     ("rates", "unchecked"): (
-        "Sin comprobar. El ejecutor privado contrasta las tarifas al preparar el fondo y lo rechaza si falta una referencia.",
-        "Not checked. The private runner checks rates when preparing the fund and rejects it if a reference is missing."),
+        "Sin comprobar. El ejecutor privado contrasta las tarifas al preparar el control y lo rechaza si falta una referencia.",
+        "Not checked. The private runner checks rates when preparing the configuration and rejects it if a reference is missing."),
     ("presence", "done"): (
         "Los dos perfiles están conectados.",
         "Both profiles are connected."),
     ("presence", "expired"): (
-        "La conexión caducó. Vuelve a abrir el ejecutor privado y comprueba el modo real.",
-        "The connection has expired. Reopen the private runner and check real mode."),
+        "La conexión caducó. Vuelve a abrir el ejecutor privado y pulsa Preparar lanzamiento.",
+        "The connection has expired. Reopen the private runner and select Prepare launch."),
     ("presence", "partial"): (
         "Solo un perfil está acreditado y conectado. Atlas y Nara deben estarlo a la vez.",
         "Only one profile is accredited and connected. Atlas and Nara must both be connected at the same time."),
     ("presence", "changed"): (
-        "Los últimos contactos no coinciden con las identidades, los modelos o el periodo del fondo. Revisa el ejecutor privado.",
-        "The latest contacts do not match the fund's identities, models or period. Check the private runner."),
+        "Los últimos contactos no coinciden con las identidades, los modelos o el periodo del control. Revisa el ejecutor privado.",
+        "The latest contacts do not match the configuration's identities, models or period. Check the private runner."),
     ("presence", "missing"): (
         "Falta conectar los dos perfiles a la vez desde el ejecutor privado.",
         "Both profiles still need to connect at the same time from the private runner."),
     ("presence", "unchecked"): (
         "No se pudo comprobar la conexión de Atlas y Nara. El inicio queda bloqueado. "
-        "Vuelve a comprobar el modo real antes de reconectarlos.",
+        "Vuelve a pulsar Preparar lanzamiento antes de reconectarlos.",
         "Could not check the connection of Atlas and Nara. Starting is blocked. "
-        "Check real mode again before reconnecting them."),
+        "Select Prepare launch again before reconnecting them."),
     ("limits", "done"): (
-        "Topes guardados y contrastados con el fondo.",
-        "Limits saved and checked against the fund."),
+        "Topes guardados y contrastados con el control.",
+        "Limits saved and checked against the configuration."),
     ("limits", "unchecked"): (
-        "Topes guardados. Falta comprobar que coinciden con los del fondo.",
-        "Limits saved. They still need to be checked against the fund."),
+        "Topes guardados. Falta comprobar que coinciden con los del control.",
+        "Limits saved. They still need to be checked against the configuration."),
     ("limits", "pending"): (
-        "Con los dos perfiles conectados, fija el tope diario compartido entre los cinco fundadores y los topes de Atlas y Nara. "
-        "Deben ser positivos y coincidir con los del fondo.",
-        "Once both profiles are connected, set the daily limit shared by all five founders and the limits for Atlas and Nara. "
-        "They must be positive and match the fund."),
+        "Con los dos perfiles conectados, fija los topes de Atlas y Nara. "
+        "Deben ser positivos y coincidir con los del control.",
+        "Once both profiles are connected, set the limits for Atlas and Nara. "
+        "They must be positive and match the configuration."),
     ("limits", "changed"): (
-        "Los topes, las identidades o los modelos no coinciden con el fondo o con la conexión actual. Revísalos y guárdalos de nuevo.",
-        "The limits, identities or models do not match the fund or the current connection. Review them and save again."),
+        "Los topes, las identidades o los modelos no coinciden con el control o con la conexión actual. Revísalos y guárdalos de nuevo.",
+        "The limits, identities or models do not match the configuration or the current connection. Review them and save again."),
     # Variantes de texto. El estado publicado sigue siendo pending o changed.
     ("limits", "pending_deferred"): (
-        "Faltan los topes del proyecto. Podrás fijarlos aquí cuando haya un fondo válido. Resuelve antes el paso del fondo.",
-        "The project limits are not set. You can set them here once there is a valid fund. Resolve the fund step first."),
+        "Faltan los topes del proyecto. Podrás fijarlos aquí cuando haya un control válido. Resuelve antes el paso del control.",
+        "The project limits are not set. You can set them here once there is a valid configuration. Resolve the configuration step first."),
     ("limits", "changed_deferred"): (
-        "Los topes, las identidades o los modelos no coinciden con el fondo o con la conexión actual. "
-        "No se pueden editar hasta que haya un fondo válido. Resuelve antes el paso del fondo.",
-        "The limits, identities or models do not match the fund or the current connection. "
-        "They cannot be edited until there is a valid fund. Resolve the fund step first."),
+        "Los topes, las identidades o los modelos no coinciden con el control o con la conexión actual. "
+        "No se pueden editar hasta que haya un control válido. Resuelve antes el paso del control.",
+        "The limits, identities or models do not match the configuration or the current connection. "
+        "They cannot be edited until there is a valid configuration. Resolve the configuration step first."),
     ("limits", "pending_retry"): (
-        "Faltan los topes del proyecto. Vuelve a comprobar el modo real antes de fijarlos.",
-        "The project limits are not set. Check real mode again before setting them."),
+        "Faltan los topes del proyecto. Vuelve a pulsar Preparar lanzamiento antes de fijarlos.",
+        "The project limits are not set. Select Prepare launch again before setting them."),
     ("limits", "changed_retry"): (
-        "Los topes, las identidades o los modelos no coinciden con el fondo o con la conexión actual. "
-        "Vuelve a comprobar el modo real antes de editar los topes.",
-        "The limits, identities or models do not match the fund or the current connection. "
-        "Check real mode again before editing the limits."),
+        "Los topes, las identidades o los modelos no coinciden con el control o con la conexión actual. "
+        "Vuelve a pulsar Preparar lanzamiento antes de editar los topes.",
+        "The limits, identities or models do not match the configuration or the current connection. "
+        "Select Prepare launch again before editing the limits."),
     ("limits", "changed_held"): (
-        "Los topes, las identidades o los modelos no coinciden con el fondo o con la conexión actual. "
+        "Los topes, las identidades o los modelos no coinciden con el control o con la conexión actual. "
         "No se pueden editar mientras tu permiso esté vigente o sin comprobar. Para cambiarlos, revócalo antes.",
-        "The limits, identities or models do not match the fund or the current connection. "
+        "The limits, identities or models do not match the configuration or the current connection. "
         "They cannot be edited while your permission is in force or unchecked. To change them, revoke it first."),
     ("permission", "done"): (
         "Permiso concedido. Puedes revocarlo cuando quieras.",
@@ -673,9 +679,9 @@ REAL_GUIDE = {
         "The saved permission is not in force. Review the previous steps and prepare a new start."),
     ("permission", "unchecked"): (
         "No se pudo comprobar si el permiso guardado sigue vigente. El inicio queda bloqueado. "
-        "Vuelve a comprobar el modo real antes de autorizar otra vez. Puedes revocar el permiso cuando quieras.",
+        "Vuelve a pulsar Preparar lanzamiento antes de autorizar otra vez. Puedes revocar el permiso cuando quieras.",
         "Could not check whether the saved permission is still in force. Starting is blocked. "
-        "Check real mode again before authorizing anything else. You can revoke the permission at any time."),
+        "Select Prepare launch again before authorizing anything else. You can revoke the permission at any time."),
     ("permission", "waiting"): (
         "Podrás autorizar P1 cuando no quede ningún bloqueo. Nada empieza sin tu confirmación.",
         "You can authorize P1 once nothing is blocked. Nothing starts without your confirmation."),
@@ -1277,10 +1283,9 @@ def real_info(project, user, balance=None, read_profiles=None, read_link=None):
     config = rows.filter(kind=activacion_real.CONFIG).last()
     # Las dos páginas y los valores iniciales del formulario comparten estos topes.
     # Conservar el asiento para el diagnóstico, pero publicar solo una configuración válida.
-    daily, limits = None, {}
+    limits = {}
     if config and _read(activacion_real._config_valida, project=project, row=config):
         data = config.data
-        daily = data["daily_tokens"]
         limits = {name: data["individual"][uid] for name, uid in data["profiles"].items()}
     # Un permiso sin revocar puede retirarse también en pausa o si cambió la conexión.
     permit = rows.filter(kind=activacion_real.PERMIT).last()
@@ -1345,7 +1350,7 @@ def real_info(project, user, balance=None, read_profiles=None, read_link=None):
         profiles=[dict(item, limit=limits.get(item["name"])) for item in profiles or ()
                   if item["name"] in REAL_MODELS and item["model"] in MODELS
                   and item["model"] == expected.get(item["name"])],
-        presence_checked=presence != "unchecked", online=online, daily_tokens=daily,
+        presence_checked=presence != "unchecked", online=online,
         guide=guide, permit=dict(permit.data, execution_id=permit.pk.hex) if permit else None)
 
 
@@ -1436,7 +1441,10 @@ def _scope_error(project, exc, scope, intention_id=None):
         return "estimates", True
     saved = timeline(project.pk, event_id=project.root_id).filter(kind=activacion_real.CONFIG).last()
     try:
-        limits = (saved.data["daily_tokens"], *saved.data["individual"].values())
+        daily = saved.data["daily_tokens"]
+        limits = list(saved.data["individual"].values())
+        if daily != POR_IDENTIDAD:
+            limits.append(daily)
         return "estimates", any(scope["estimated_tokens"] + scope["margin"] > limit for limit in limits)
     except BOOK_ERRORS:
         return "estimates", False
@@ -1519,7 +1527,7 @@ def project_start(project, user):
 
 def _form_values(post):
     """Recuperar fechas e importes corregibles sin devolver texto libre en un rechazo."""
-    fields = ("daily_tokens", "real_daily_tokens", "real_minutes", "real_tokens", "real_margin",
+    fields = ("real_minutes", "real_tokens", "real_margin",
               *SCOPE_ESTIMATES, *("limit_" + name for name in catalogo.FOUNDERS),
               *("real_limit_" + name for name in REAL_MODELS))
     values = {}
@@ -1571,7 +1579,6 @@ def _page(request, project, *, error=None, status=200, real_error=None, real_own
     if real:
         for item in real["profiles"]:
             item["proposed"] = values.get("real_limit_" + item["name"], item["limit"] or "")
-        real["proposed_daily"] = values.get("real_daily_tokens", real["daily_tokens"] or "")
     # La misma lectura que decidió los formularios del modo real.
     balance = read_balance()
     profiles = read_profiles()
@@ -1766,15 +1773,16 @@ def connect_real(request, project_id):
     try:
         # Solo un ValueError de este tramo procede del formulario. Los demás son lecturas del estado.
         form = True
-        data = _real_fields(request, {"real_daily_tokens", *("real_limit_" + name for name in present)})
-        config = dict(daily_tokens=_amount(data["real_daily_tokens"], 1),
-                      individual={uid: _amount(data["real_limit_" + name], 1) for name, uid in present.items()})
-        activacion_real.real_limits(config, present.values())
+        data = _real_fields(request, {"real_limit_" + name for name in present}, {"real_daily_tokens"})
+        config = dict(individual={uid: _amount(data["real_limit_" + name], 1) for name, uid in present.items()})
+        if "real_daily_tokens" in data:
+            config["daily_tokens"] = _amount(data["real_daily_tokens"], 1)
+        normalized = activacion_real.real_limits(config, present.values())
         form = False
         # Lo más cerca posible de la escritura, porque el fondo pudo cambiar desde que se mostró el formulario.
         readers = dict(read_balance=_summary_reader(request.user),
                        read_profiles=_profiles_reader(project, request.user), read_link=read_link)
-        block = _connection_block(project, request.user, config, present, **readers)
+        block = _connection_block(project, request.user, normalized, present, **readers)
         if block:
             return _page(request, project, real_error=block, real_own=True, status=409, **readers)
         try:
@@ -1796,7 +1804,7 @@ def connect_real(request, project_id):
         reason, block = rejected or state["reason"], ""
         if reason == "connection_changed":
             # El fondo cambió tras la comprobación previa. Unas lecturas nuevas explican la causa concreta.
-            block = _connection_block(project, request.user, config, present)
+            block = _connection_block(project, request.user, normalized, present)
             if rejected and not block:
                 # El contraste bajo bloqueo rechazó esta solicitud, pero ahora todo coincide. No se
                 # atribuye a los topes una diferencia que la lectura actual desmiente.

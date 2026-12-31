@@ -121,6 +121,7 @@ def recorrido():
     instante = int(time())
     catalogo.PROVIDER_RATES = flujo._referencias(instante)
     ficha = flujo._fondo(instante)
+    del ficha['daily_tokens']
     directorio = instalar.private(raiz / 'perfiles')
     reserva = sys.argv[1] == 'reserva'
     extra = sys.argv[1].removeprefix('catalogo:') if sys.argv[1].startswith('catalogo:') else None
@@ -156,7 +157,7 @@ def recorrido():
         if len(pasos) == 1:
             c.assertFalse(envios)
             campos = c.form(c.manage(proyecto), 'connect_real', proyecto)
-            campos['real_daily_tokens'] = str(ficha['daily_tokens'])
+            c.assertNotIn('real_daily_tokens', campos)
             for nombre, limite in ficha['individual'].items():
                 campos['real_limit_' + nombre] = str(limite)
             c.assertEqual(c.client.post(c.url('connect_real', proyecto), campos).status_code, 302)

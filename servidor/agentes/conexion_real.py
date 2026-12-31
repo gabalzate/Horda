@@ -9,7 +9,7 @@ Recorrido:
 
 1. ``--comprobar`` muestra los estados y termina. No crea identidades, no
    registra presencia y no envía nada.
-2. Sin esa opción, el proceso identifica a Atlas y Nara. Si el fondo ya consta,
+2. Sin esa opción, el proceso identifica a Atlas y Nara. Si el periodo ya está acreditado,
    registra su presencia en el proyecto y la renueva. Si no consta, solo prepara
    y vigila los perfiles locales: no los vincula al libro, no registra presencia
    y no trabaja. Conectar no autoriza ni arranca.
@@ -17,44 +17,44 @@ Recorrido:
    permiso, lo relee antes de cada paso y deja de trabajar si se retira.
 4. Ctrl+C desconecta al terminar el paso en curso y retira la presencia.
 
-El fondo se acredita aparte, solo si el titular escribe ``CONECTAR CON FONDO``.
+Los límites se acreditan aparte, si el titular elige ``CONECTAR CON LÍMITES``.
 Se piden entonces los datos no secretos del periodo y se preparan las cinco
-identidades fundadoras. Vega, Lira e Iris solo constan en el fondo: no se
-vinculan ni trabajan. Acreditar el fondo no inicia P1 ni repone saldo.
-Si Atlas y Nara ya se conectaron sin fondo, usa su mismo directorio. Cuando faltan
+identidades fundadoras. Vega, Lira e Iris solo figuran en el registro del periodo: no se
+vinculan ni trabajan. Acreditar los límites no inicia P1 ni repone saldo.
+Si Atlas y Nara ya se conectaron sin acreditar el periodo, usa su mismo directorio. Cuando faltan
 en el indicado y no constan antecedentes, la terminal exige escribir
-``IDENTIDADES NUEVAS`` para crearlos, tanto con fondo como sin él.
+``IDENTIDADES NUEVAS`` para crearlos, se acredite o no el periodo.
 Esa decisión se contrasta de nuevo con el directorio ya bloqueado. Si los perfiles
 cambiaron desde la comprobación, la conexión se rechaza sin crear ninguno.
 Un perfil cuenta como presente solo si su selección, su marcador y su clave coinciden
 con la huella guardada. Si el contenido no lo acredita, se bloquea sin preguntar,
 abrir ni crear perfiles, también con ``--comprobar``.
 Tras la última apertura se comprueban juntos los perfiles y se mantienen sus
-bloqueos de lectura hasta terminar la preparación local o el alta del fondo.
+bloqueos de lectura hasta terminar la preparación local o el alta del periodo.
 Antes de anotar la pareja se vuelve a verificar la sesión del titular.
 ``--comprobar`` solo lee las huellas y no abre ningún perfil.
 Una identidad nueva se genera en una carpeta privada aparte y se publica de una vez.
 Si entretanto apareció otra en su lugar, se conserva la que apareció y se rechaza la conexión.
-La primera conexión sin fondo anota las dos huellas en la base compartida antes de
+La primera conexión sin acreditar el periodo anota las dos huellas en la base compartida antes de
 entregarlas, en una transacción que rechaza otra pareja con cualquier motor. Las
-siguientes, con fondo o sin él, exigen esa misma pareja y se bloquean si constan
+siguientes, se acredite o no el periodo, exigen esa misma pareja y se bloquean si constan
 varias. En una base en memoria la constancia dura lo mismo que la base. No se conecta
 dentro de una transacción ajena: revertirla borraría la constancia ya utilizada. En
 SQLite y PostgreSQL se detecta también la que se abrió directamente con SQL.
 Además, los procesos se excluyen sobre el propio archivo de SQLite o con un bloqueo
-consultivo de PostgreSQL. Solo la primera alta del fondo exige esa exclusión.
+consultivo de PostgreSQL. Solo la primera alta del periodo exige esa exclusión.
 Si el motor no puede revertir la creación de tablas, la preparación local sin
-fondo requiere que la tabla de constancias ya exista. El archivo contiguo con
+acreditar el periodo requiere que la tabla de constancias ya exista. El archivo contiguo con
 el sufijo ``.fundadores`` solo se lee, por si una versión anterior anotó allí su
 pareja. ``--comprobar`` contrasta los mismos antecedentes, sin escribir.
-Un fondo ya acreditado, también por otra vía, no exime de ese contraste: si sus huellas
+Un periodo ya acreditado, también por otra vía, no exime de ese contraste: si sus huellas
 de Atlas y Nara contradicen un antecedente, ningún directorio conecta. La falta de
 antecedentes no impide reconectar una instalación histórica. Si el último alta no
 conserva las cinco identidades, válidas y distintas, se bloquea sin preparar perfiles.
-Tras confirmar la pareja sin fondo, el ejecutor toma el bloqueo del libro que
+Tras confirmar la pareja sin acreditar el periodo, el ejecutor toma el bloqueo del libro que
 usa el alta independiente. Contrasta de nuevo las huellas y mantiene el bloqueo
 hasta acreditar ambos perfiles locales. Lo libera antes de entregar el trabajador.
-Si el fondo se acredita después, hay que volver a conectar: la preparación local
+Si el periodo se acredita después, hay que volver a conectar: la preparación local
 nunca se convierte por sí sola en una conexión.
 
 El directorio privado queda fuera del proyecto. La contraseña local se escribe
@@ -102,7 +102,7 @@ ETIQUETAS = {
     "identidades": "Identidades",
     "presencia": "Presencia",
     "transporte": "Transporte",
-    "fondo": "Fondo",
+    "fondo": "Límites",
     "permiso": "Permiso",
 }
 TEXTOS = {
@@ -119,7 +119,7 @@ TEXTOS = {
 # Únicos motivos externos que se muestran. Cualquier otro texto se descarta.
 MOTIVOS = {
     "uncertain_result": "Resultado incierto. Se conserva la reserva sin reenvío.",
-    "fund_not_configured": "Falta configurar el fondo o su periodo no está vigente",
+    "fund_not_configured": "Falta configurar los límites o su periodo no está vigente",
     "cannot_prevent_top_up": "No consta que las recargas estén excluidas",
     "unknown_balance": "Falta acreditar el saldo incluido",
     "project_profiles_missing": "Faltan los perfiles del proyecto",
@@ -133,12 +133,12 @@ PERFILES_CAMBIADOS = "Los perfiles locales cambiaron tras la comprobación. Revi
 PERFIL_INDETERMINADO = "No se puede acreditar la identidad de un perfil local. Revisa el directorio antes de conectar"
 ANTECEDENTES_AMBIGUOS = "Hay conexiones anteriores contradictorias de Atlas y Nara. Revísalas antes de conectar"
 CONSTANCIA_INVALIDA = "La constancia de las conexiones anteriores no es válida. Revísala antes de conectar"
-IDENTIDADES_INVALIDAS = "El fondo registrado no conserva cinco identidades válidas y distintas. Revísalo antes de conectar"
-BASE_SIN_EXCLUSION = "Esta base no garantiza la exclusión necesaria para acreditar el fondo"
+IDENTIDADES_INVALIDAS = "El registro del periodo no conserva cinco identidades válidas y distintas. Revísalo antes de conectar"
+BASE_SIN_EXCLUSION = "Esta base no garantiza la exclusión necesaria para acreditar los límites"
 EXCLUSION_PERDIDA = "Se perdió la exclusión de la base compartida durante la conexión. Vuelve a conectar"
 TRANSACCION_ABIERTA = "Hay una transacción pendiente en la base compartida. Ciérrala antes de conectar"
-PREPARACION_LOCAL = "Solo hay preparación local. Acredita el fondo y vuelve a conectar"
-FONDO_RECIENTE = "El fondo se acreditó durante la preparación local. Vuelve a conectar"
+PREPARACION_LOCAL = "Solo hay preparación local. Acredita los límites y vuelve a conectar"
+FONDO_RECIENTE = "El periodo se acreditó durante la preparación local. Vuelve a conectar"
 # Tabla auxiliar de la base compartida. Solo guarda titular y huellas, sin claves.
 TABLA_CONSTANCIA = "agentes_constancia_fundadores"
 # Clave fija del bloqueo consultivo. PostgreSQL ya la delimita a cada base de datos.
@@ -285,7 +285,7 @@ def estados(servicios, identidades, event_id, *, transporte=None, now=None):
         presencia=_consultar(lambda: estado_presencia(servicios.presencia(), identidades, now=now, models=_modelos_servicio(servicios)),
                              "El portal no acredita a Atlas y Nara"),
         transporte=estado_transporte(transporte),
-        fondo=_consultar(servicios.fondo, "Fondo no disponible"),
+        fondo=_consultar(servicios.fondo, "Límites no disponibles"),
         permiso=_consultar(permiso, "Esperando el inicio de P1 en el portal"),
     )
 
@@ -513,7 +513,7 @@ def _huellas_previas(user):
     if config is None:
         return {}
     if config.actor_id != require_administrator(user):
-        raise Impedimento("El fondo pertenece a otro titular")
+        raise Impedimento("El periodo registrado pertenece a otro titular")
     try:
         return presupuesto_real._validar_identidades(config.data["identities"])
     except (KeyError, TypeError, ValueError):
@@ -856,7 +856,7 @@ def _revalidar_pareja(identidades, *, user, exigir_fondo=False):
     """Comparar los dos perfiles activos con la última alta del titular, y devolverla."""
     fondo = _huellas_previas(user)
     if not fondo and exigir_fondo:
-        raise FondoSinAcreditar("No consta el alta del fondo")
+        raise FondoSinAcreditar("No consta el alta del periodo")
     if fondo and any(fondo.get(name) != identidades[name] for name in perfiles()):
         raise Impedimento(DIRECTORIO_ORIGINAL)
     return fondo
@@ -1199,11 +1199,11 @@ def _preparar_fondo(directory, previas, ficha, *, user, servicios, anotaciones, 
                 servicios.project_id, user=user, identidades=identidades.copy(), ficha=ficha, models=_modelos_servicio(servicios))
         except PermissionError as exc:
             raise FondoSinAcreditar(
-                _motivo(str(exc), "El fondo no está acreditado para esta conexión")) from None
+                _motivo(str(exc), "El periodo no está acreditado para esta conexión")) from None
         except ValueError:
-            raise FondoInvalido("Los datos del fondo no son válidos") from None
+            raise FondoInvalido("Los datos del periodo no son válidos") from None
     if type(cambio) is not bool:
-        raise Impedimento("El alta del fondo no devolvió una confirmación válida")
+        raise Impedimento("El alta del periodo no devolvió una confirmación válida")
     return {name: identidades[name] for name in perfiles()}
 
 
@@ -1347,9 +1347,23 @@ def _conectado(directory, *, user, servicios, transporte=None, fondo=None, confi
         # Con fondo, la cuenta es obligatoria aunque los servicios no sepan acreditarla.
         presupuesto_real._validar_usuario(user)
     _acreditar_cuenta(servicios, user)
-    ficha = None if fondo is None else _ficha(fondo, _modelos_servicio(servicios))
+    ficha = None
+    if fondo is not None:
+        if hasattr(servicios, "modelos"):
+            # La selección de modelos reconstruye el libro. Diagnosticar primero
+            # los antecedentes, sin crear el directorio; se revalidan al vincular.
+            _exigir_confirmacion()
+            with _constancia() as anotaciones:
+                previas = _huellas_previas(user)
+                if previas:
+                    _contrastar_huellas(previas, anotaciones, user=user)
+                else:
+                    _pareja_anterior(anotaciones, user)
+                ficha = _ficha(fondo, _modelos_servicio(servicios))
+        else:
+            ficha = _ficha(fondo)
     if ficha is not None and not callable(getattr(presupuesto_real, "preparar_fondo", None)):
-        raise FondoSinAcreditar("El alta privada del fondo todavía no está disponible")
+        raise FondoSinAcreditar("El alta privada del periodo todavía no está disponible")
     if user is not None:
         # También al reconectar: las huellas leídas podrían estar aún sin confirmar.
         _exigir_confirmacion()
@@ -1464,7 +1478,7 @@ class _Argumentos(argparse.ArgumentParser):
 
 def _argumentos(argv):
     parser = _Argumentos(prog="python -m servidor.agentes.conexion_real", allow_abbrev=False,
-                         description="Ejecutor privado de Atlas y Nara. Espera el permiso del portal")
+                         description="Ejecutor privado de Atlas y Nara. CONECTAR CON LÍMITES acredita los límites sin conceder permiso")
     parser.add_argument("--proyecto", required=True, help="Identificador del proyecto")
     parser.add_argument("--directorio", required=True, type=Path,
                         help="Directorio privado de identidades, fuera del proyecto")
@@ -1497,7 +1511,7 @@ def _pedir_fondo(models=None):
     ficha = dict(period_start=_pedir_instante("Inicio del periodo"),
                  period_end=_pedir_instante("Fin del periodo, exclusivo"),
                  included_micros=_pedir_entero("Saldo incluido, en microcréditos"),
-                 daily_tokens=_pedir_entero("Tope diario compartido, en tokens"))
+                 daily_tokens=presupuesto_real.POR_IDENTIDAD)
     ficha["individual"] = {name: _pedir_entero("Tope diario de " + name + ", en tokens")
                            for name in perfiles()}
     ficha["versions"] = {model: input("Versión de la tarifa de " + model + " > ").strip()
@@ -1506,16 +1520,16 @@ def _pedir_fondo(models=None):
         "Si las recargas están excluidas escribe SIN RECARGAS > ").strip() == "SIN RECARGAS"
     ficha = _ficha(ficha, models)
     if input("Para solicitar el alta con estos datos escribe ACREDITAR > ").strip() != "ACREDITAR":
-        raise Impedimento("Alta del fondo cancelada. No se ha conectado")
+        raise Impedimento("Alta del periodo cancelada. No se ha conectado")
     return ficha
 
 
 def _confirmar_conexion(models=None):
     """Opciones de conexión, o None si el titular no confirma."""
-    print("Conectar registra la presencia si ya consta el fondo. El inicio se autoriza después en el portal.")
-    print("Para acreditar además el fondo del periodo escribe CONECTAR CON FONDO.")
-    orden = input("Para conectar este proyecto escribe CONECTAR > ").strip()
-    if orden == "CONECTAR CON FONDO":
+    print("Conectar registra la presencia si ya constan los límites. El inicio se autoriza después en el portal.")
+    print("Para acreditar además los límites del periodo escribe CONECTAR CON LÍMITES.")
+    orden = input("Para acreditar los límites escribe CONECTAR CON LÍMITES. Para conectar este proyecto escribe CONECTAR > ").strip()
+    if orden in ("CONECTAR CON LÍMITES", "CONECTAR CON FONDO"):
         return dict(fondo=_pedir_fondo(models))
     return {} if orden == "CONECTAR" else None
 

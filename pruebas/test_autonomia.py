@@ -30,6 +30,9 @@ class AutonomyTests(unittest.TestCase):
     def test_from_project(self):
         self._run("project")
 
+    def test_fresh_terminal(self):
+        self._run("fresh")
+
     def test_terminal(self):
         self._run("terminal")
 
@@ -222,6 +225,9 @@ def terminal(root):
     directory.mkdir(mode=0o700)
     with patch.object(fundadores, "connect", previous):
         autonomia._connect(directory, admin, 900)
+    with check.assertRaises(ValueError), autonomia.connected(directory, pid, user=admin):
+        check.fail("Un periodo vencido no se renueva sin límites explícitos")
+    check.assertEqual(FounderEvent.objects.filter(kind="connect").count(), 1)
     with autonomia.connected(directory, pid, user=admin, daily_tokens=500):
         limits = {p["name"]: p["limit"] for p in fundadores.profiles(user=admin)}
         check.assertEqual((limits["Atlas"], limits["Nara"], limits["Iris"]), (180, 500, 0))
@@ -260,5 +266,30 @@ def terminal(root):
     print("OK autonomía")
 
 
+def fresh(root):
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    from pruebas.portal_case import administrator, check, setup
+    setup(root)
+    from servidor.administracion.proyectos import activate
+    from servidor.agentes import catalogo, fundadores, piloto_fundadores
+    _, admin = administrator()
+    project = activate(user=admin, question="¿Qué trenes admiten bicicletas?")
+    limits = {name: i for i, name in enumerate(catalogo.profiles())}
+    def answer(prompt):
+        if "INICIAR" in prompt:
+            return "INICIAR"
+        return str(next(value for name, value in limits.items() if name in prompt))
+    args = SimpleNamespace(proyecto=project.pk, directorio=root / "perfiles", tokens_diarios=None)
+    from contextlib import nullcontext
+    with (patch.object(piloto_fundadores, "_signin", return_value=admin),
+          patch.object(piloto_fundadores, "_stopping", return_value=nullcontext(lambda: True)),
+          patch("builtins.input", side_effect=answer)):
+        check.assertEqual(piloto_fundadores._run(args), 0)
+    check.assertEqual({p["name"]: p["limit"] for p in fundadores.profiles(user=admin)}, limits)
+    check.assertIsNone(fundadores.summary(user=admin)["daily_founder_tokens"])
+    print("OK autonomía")
+
+
 if __name__ == "__main__":
-    (terminal if sys.argv[2] == "terminal" else exercise)(Path(sys.argv[1]))
+    {"terminal": terminal, "project": exercise, "fresh": fresh}[sys.argv[2]](Path(sys.argv[1]))

@@ -28,9 +28,9 @@ STEP = re.compile(r'data-paso="(\w+)" data-estado="(\w+)"')
 ALERT = re.compile(r'<p class="box" role="alert">([^<]*)</p>')
 CONNECTION = re.compile(r'<details id="real-conexion-privada">(.*?)</details>', re.DOTALL)
 SHEET = re.compile(r'<details id="real-ficha-fondo">(.*?)</details>', re.DOTALL)
-FIELDS = ("period_start", "period_end", "included_only=True", "daily_tokens", "individual",
+FIELDS = ("period_start", "period_end", "included_only=True", "individual",
           "versions")
-CONNECT_CALL = "<code>conexion_real.conectado(directory, user=user, servicios=servicios, fondo=fondo)</code>"
+CONNECT_CALL = "<code>conexion_real.conectado</code>"
 SECRET = "Bearer secreto-ficticio"
 DAY = 86400
 # Segundos hasta el fin del periodo ficticio. Con un día o menos, el estado ya no puede ser active.
@@ -81,7 +81,7 @@ class Casos(Utilidades):
                 if model._meta.managed and not model._meta.proxy and model._meta.app_label != "sessions"}
 
     def resumen(self, status="active", **changes):
-        """Resumen ficticio completo y coherente con el estado. Sin fondo se conserva el efectivo."""
+        """Resumen ficticio completo y coherente con el estado. Sin control se conserva el efectivo."""
         from servidor.agentes import fundadores
 
         current = dict(fundadores.summary(user=self.owner), status=status)
@@ -138,7 +138,7 @@ class Casos(Utilidades):
         self.assertEqual((steps["fund"], steps["presence"], steps["limits"], steps["permission"]),
                          ("absent", "missing", "pending", "waiting"))
         self.assertIn(steps["rates"], ("pending", "unchecked"))
-        self.assertIn("Cómo preparar el fondo", page)
+        self.assertIn("Cómo preparar el control", page)
         self.assertNotIn("included_micros", page)
         self.assertIn("Tope interno de gasto del periodo", page)
         for field in FIELDS:
@@ -146,7 +146,7 @@ class Casos(Utilidades):
         link = self.url("project_founders", project)
         self.assertIn(f'href="{link}#modo-real"', page)
         page = self.html(self.client.get(link))
-        self.assertIn(f'href="{link}?preparar=1#modo-real">Preparar lanzamiento</a>', page)
+        self.assertIn(f'href="{link}?preparar=1#modo-real"', page)
         refreshed = self.html(self.client.get(link, {"preparar": "1"}))
         self.assertIn("Preparación bloqueada", refreshed)
         self.assertIn("No se ha concedido ningún permiso", refreshed)
@@ -156,12 +156,12 @@ class Casos(Utilidades):
         # La conexión privada se explica completa, en orden y en los dos idiomas.
         for language, texts in (
                 ("es", ("En el ejecutor privado, llama a", CONNECT_CALL, "Indícala siempre de forma explícita",
-                        "Repetirla no repone saldo", "Atlas y Nara disponibles a la vez", "<code>--comprobar</code>",
+                        "Repetirla no reinicia el consumo por modelo", "Atlas y Nara disponibles a la vez", "<code>--comprobar</code>",
                         "Vuelve a este portal", "Preparar lanzamiento", "introduce los mismos valores",
                         "Conectar, comprobar y guardar los topes no autoriza P1",
                         "Autorizar investigación real en P1")),
                 ("en", ("In the private runner, call", CONNECT_CALL, "Always pass them explicitly",
-                        "Repeating it does not refill the balance", "Atlas and Nara available at the same time",
+                        "Repeating it does not reset model usage", "Atlas and Nara available at the same time",
                         "<code>--comprobar</code>", "Return to this portal", "Prepare launch",
                         "enter the same", "Connecting, checking and saving limits do not authorize P1",
                         "Authorize real research on P1"))):
@@ -498,12 +498,12 @@ class Casos(Utilidades):
         self.check_discrepancy(ages=(1, 1), unread=True)
 
     def test_vinculo_perdido_tras_acreditacion(self):
-        """El fondo y los dos contactos siguen presentes, pero ya no hay vínculo con el proyecto."""
+        """El control y los dos contactos siguen presentes, pero ya no hay vínculo con el proyecto."""
         self.check_discrepancy(ages=(1, 1), linked=False, code="fund_incomplete",
                                fund_steps=("unlinked", "unchecked", "unchecked"))
 
     def test_fondo_desaparecido_tras_acreditacion(self):
-        """El diagnóstico contó con un fondo completo que la lectura posterior ya no encuentra."""
+        """El diagnóstico contó con un control completo que la lectura posterior ya no encuentra."""
         self.check_discrepancy(ages=(1, 1), gone=True, code="fund_unchecked",
                                fund_steps=("unchecked", "unchecked", "unchecked"))
 
@@ -600,7 +600,7 @@ class Casos(Utilidades):
         project = self.create()
 
         def state(status="active", balance=None, **link):
-            """Fondo, tarifa, topes, motivo y acciones. El diagnóstico previo siempre ve el fondo completo."""
+            """Control, tarifa, topes, motivo y acciones. El diagnóstico previo siempre ve el control completo."""
             with (self.ledger(project, ages=(1, 1), status=status, balance=balance),
                   mock.patch.object(views, "_linked_fund", **link) as read):
                 info = views.real_info(project, self.owner)
@@ -815,7 +815,7 @@ class Casos(Utilidades):
                         detail = f"{language} · {name} · {failed} · {error.__name__}"
                         page = self.html(client.get(self.url(name, project)))
                         self.assertEqual(page.count('data-lectura="fallida"'), 1, detail)
-                        self.assertIn(("No se pudo leer el libro del fondo", "Could not read the fund ledger")[en],
+                        self.assertIn(("No se pudo leer el registro de consumo", "Could not read the usage ledger")[en],
                                       page, detail)
                         self.assertNotIn(SECRET, page, detail)
                         steps = self.steps(page)
@@ -830,8 +830,8 @@ class Casos(Utilidades):
                             self.assertIn(f"<code>{code}</code>", page, detail)
                     # page es la de gestión. Lo que no se leyó no se presenta como saldo ni como desconexión.
                     if "summary" in failed:
-                        self.assertIn(("Fondo sin comprobar", "Fund not checked")[en], page)
-                        self.assertNotIn(("Límite diario por definir", "Daily limit pending")[en], page)
+                        self.assertIn(("Control sin comprobar", "Configuration not checked")[en], page)
+                        self.assertNotIn(("Límites individuales por definir", "Individual limits pending")[en], page)
                     if "profiles" in failed:
                         self.assertIn(("Conexiones sin comprobar", "Connections not checked")[en], page)
                         self.assertNotIn("0 / 5", page)
@@ -1129,7 +1129,8 @@ class Casos(Utilidades):
                     for field in portal.ESTIMATES:
                         for wrong in ("0", "-1", "1.5", ""):
                             check(name, dict(data, **{field: wrong}), "estimates")
-                malformed("connect_real", limits, "real_daily_tokens")
+                malformed("connect_real", limits, "real_limit_Nara")
+                check("connect_real", dict(limits, real_daily_tokens=["1", "1"]), "request")
                 check("connect_real", dict(limits, real_limit_Atlas="0"), "limits")
         # Ningún rechazo guarda topes, prepara otro inicio ni concede un permiso.
         self.assertEqual([row.kind for row in self.real_rows(project)], ["real.config", "real.intent"])
@@ -1145,10 +1146,10 @@ class Casos(Utilidades):
         project = self.create()
         with self.requirements():
             self.assertEqual(self.connect(project).status_code, 302)
-        languages = (("es", "Ficha del fondo para reconectar o revisar tarifas",
-                      "usa los mismos valores del fondo vigente", "La ficha del primer paso"),
-                     ("en", "Fund details for reconnecting or reviewing rates",
-                      "use the same values as the current fund", "The fund details from the first step"))
+        languages = (("es", "Ficha del control para reconectar o revisar tarifas",
+                      "usa los mismos valores del control vigente", "La ficha del primer paso"),
+                     ("en", "Configuration details for reconnecting or reviewing rates",
+                      "use the same values as the current configuration", "The configuration details from the first step"))
         for code, age, rates, presence in (("", 3600, "done", "expired"),
                                            ("", None, "done", "missing"),
                                            ("rates_unverified", 1, "pending", "done"),
@@ -1183,7 +1184,7 @@ class Casos(Utilidades):
                         self.assertIn(reference, guide, detail)
 
     def test_fondo_ausente_con_presencia(self):
-        """La presencia previa al fondo no oculta la llamada que lo prepara."""
+        """La presencia previa al control no oculta la llamada que lo prepara."""
         project = self.create()
 
         def check(presence, place):
@@ -1204,8 +1205,8 @@ class Casos(Utilidades):
                     connections = CONNECTION.findall(page)
                     self.assertEqual(len(connections), 1, detail)
                     self.assertIn(CONNECT_CALL, connections[0], detail)
-                    self.assertIn(("Esta llamada prepara primero el fondo" if language == "es" else
-                                   "This call prepares the fund first"), connections[0], detail)
+                    self.assertIn(("Esta llamada prepara primero el control" if language == "es" else
+                                   "This call prepares the configuration first"), connections[0], detail)
                     # La llamada acompaña al paso pendiente, no a uno completado.
                     before = page[:page.index('id="real-conexion-privada"')]
                     self.assertEqual(STEP.findall(before)[-1][0], place, detail)
@@ -1268,8 +1269,8 @@ class Casos(Utilidades):
         with self.requirements():
             fields = self.form(self.manage(project), "revoke_real", project)
             self.assertEqual(self.client.post(self.url("revoke_real", project), fields).status_code, 302)
-        check(3600, "saved", ("No hace falta guardarlos de nuevo salvo que cambie el fondo",
-                              "You do not need to save them again unless the fund changes"), active=False)
+        check(3600, "saved", ("No hace falta guardarlos de nuevo salvo que cambie el control",
+                              "You do not need to save them again unless the configuration changes"), active=False)
         self.assertEqual(len(self.rows(project, "real.config")), 1)
         self.assertEqual(len(self.rows(project, "real.permit")), 1)
 
@@ -1332,7 +1333,7 @@ class Casos(Utilidades):
                 self.assertEqual(state(""), ("done", "done", "done"))
 
     def test_origen_del_rechazo(self):
-        """Un código propio del proyecto emitido por el control de gasto no acredita el fondo."""
+        """Un código propio del proyecto emitido por el control de gasto no acredita el control."""
         from servidor.administracion import activacion_real as real, fundadores as views
 
         project = self.create()
@@ -1651,8 +1652,8 @@ class Casos(Utilidades):
                         steps = self.info(project)
                         self.assertEqual((steps["fund"], steps["rates"], steps["limits"]),
                                          ("done", "pending", expected))
-                for language, text in (("es", "Falta comprobar que coinciden con los del fondo"),
-                                       ("en", "They still need to be checked against the fund")):
+                for language, text in (("es", "Falta comprobar que coinciden con los del control"),
+                                       ("en", "They still need to be checked against the configuration")):
                     with self.ledger(project, linked=False), translation.override(language):
                         guide = views.real_info(project, self.owner)["guide"]
                         self.assertTrue(any(text in step["text"] for step in guide))
@@ -1808,7 +1809,7 @@ class Casos(Utilidades):
         self.assertEqual([row.kind for row in self.real_rows(project)], ["real.config"])
 
     def test_topes_con_formulario_anterior(self):
-        """Un formulario obtenido antes del cambio no guarda topes con el fondo existente bloqueado."""
+        """Un formulario obtenido antes del cambio no guarda topes con el control existente bloqueado."""
         from servidor.administracion import activacion_real as real, fundadores as views
         from servidor.agentes import fundadores
 
@@ -1957,7 +1958,7 @@ class Casos(Utilidades):
                     # Un libro sin fondo no convierte un resumen mal formado en una ausencia corroborada.
                     page = self.html(self.client.post(self.url("connect_real", project), fields), 409)
                 connect.assert_not_called()
-                check(page, f"{summary} · POST sin fondo")
+                check(page, f"{summary} · POST sin control")
                 self.assertEqual(ALERT.findall(page), [views.REAL_REASONS["fund_unchecked"][0]], str(summary))
                 # Con un fondo completo y los topes correctos, solo el resumen impide guardar.
                 with (self.ledger(project, ages=(1, 1)),
@@ -2070,7 +2071,7 @@ class Casos(Utilidades):
         self.assertEqual([row.kind for row in self.real_rows(project)], ["real.config", "real.intent"])
 
     def test_periodo_discrepante(self):
-        """Dos lecturas válidas por separado no acreditan el fondo si no describen el mismo."""
+        """Dos lecturas válidas por separado no acreditan el control si no describen el mismo."""
         from servidor.administracion import activacion_real as real, fundadores as views
         from servidor.agentes import fundadores
 
@@ -2341,10 +2342,10 @@ class Casos(Utilidades):
                 self.assertIsNone(self.form(page, name, project), f"{detail} · {name}")
 
         def check_hidden(page, en, detail):
-            """Solo la página de gestión contiene la ficha del fondo compartido."""
-            self.assertIn(("Fondo sin comprobar", "Fund not checked")[en], page, detail)
-            self.assertIn(("El resumen del fondo no coincide con el libro",
-                           "The fund summary does not match the ledger")[en], page, detail)
+            """Solo la página de gestión contiene la ficha del control compartido."""
+            self.assertIn(("Control sin comprobar", "Configuration not checked")[en], page, detail)
+            self.assertIn(("El resumen de consumo no coincide con el libro",
+                           "The usage summary does not match the ledger")[en], page, detail)
 
         def check_all(real, *, saved):
             for en, language in enumerate(("es", "en")):
@@ -2389,12 +2390,13 @@ class Casos(Utilidades):
             # Un vínculo ausente no oculta por sí solo las cifras que el libro sí corrobora.
             for en, language in enumerate(("es", "en")):
                 client = self.login(self.owner, language)
-                with (self.ledger(project, ages=(1, 1), linked=False, balance=dict(available_tokens=available)),
+                with (self.ledger(project, ages=(1, 1), linked=False, balance=dict(available_tokens=available, confirmed_tokens=51)),
                       mock.patch.object(real, "_presentes", lambda *_: present),
                       mock.patch.object(views, "start_info", return_value=grant)):
                     page = self.manage(project, client)
                 self.assertEqual(self.steps(page)["fund"], "unlinked", language)
-                self.assertIn(f"{available} {('disponibles', 'available')[en]}", page, language)
+                self.assertNotIn(f"{available} {('disponibles', 'available')[en]}", page, language)
+                self.assertIn(f"51 {('medidos', 'measured')[en]}", page, language)
                 self.assertNotIn('data-resumen="contradictorio"', page, language)
         self.assertEqual([row.kind for row in self.real_rows(project)], ["real.config"])
 
@@ -2418,9 +2420,9 @@ class Casos(Utilidades):
         # Estado y cambios del resumen, sustitución de la lectura del vínculo y si la contradicción está acreditada.
         blocked = (("unconfigured", {}, None, True), ("expired", differs, None, True), ("active", differs, None, True),
                    ("unconfigured", {}, failed, False), ("active", usable, failed, False))
-        reason = ("El inicio local está bloqueado hasta poder contrastar el resumen del fondo con el libro",
-                  "The local start is blocked until the fund summary can be checked against the ledger")
-        unchecked = ("Fondo sin comprobar", "Fund not checked")
+        reason = ("El inicio local está bloqueado hasta poder contrastar el resumen de consumo con el libro",
+                  "The local start is blocked until the usage summary can be checked against the ledger")
+        unchecked = ("Control sin comprobar", "Configuration not checked")
         command = "./piloto fundadores"
 
         @contextmanager
@@ -2460,9 +2462,9 @@ class Casos(Utilidades):
                     for page in (managed, rejected):
                         self.assertIn(unchecked[en], page, detail)
                         self.assertEqual('data-resumen="contradictorio"' in page, contradicted, detail)
-                    self.assertIn(("La solicitud no se aplicó porque el fondo está sin comprobar",
-                                   "The request was not applied because the fund is not checked")[en], rejected, detail)
-                    self.assertNotIn(("Conecta primero el fondo", "Connect the fund for the current period first")[en],
+                    self.assertIn(("La solicitud no se aplicó porque el control está sin comprobar",
+                                   "The request was not applied because the configuration is not checked")[en], rejected, detail)
+                    self.assertNotIn(("Conecta primero el control", "Connect the configuration for the current period first")[en],
                                      rejected, detail)
 
                 # Otra cuenta administradora y la gestión general aplican el mismo contraste.
@@ -2495,7 +2497,7 @@ class Casos(Utilidades):
         self.assertEqual(self.rows(project, "execution.start"), [])
 
     def test_ensayo_sin_saldo(self):
-        """Con el fondo suspendido o sin tokens, ni P1, ni la gestión, ni un POST rechazado ofrecen el inicio."""
+        """Con el control suspendido o sin tokens, ni P1, ni la gestión, ni un POST rechazado ofrecen el inicio."""
         from servidor.administracion import fundadores as views
         from servidor.agentes.contrato import Rejected
 
@@ -2507,8 +2509,8 @@ class Casos(Utilidades):
 
         project = self.create()
         grant = views.start_info(project, self.owner)
-        text = ("El fondo no está disponible. Revisa el periodo y los límites de tokens.",
-                "The fund is unavailable. Check the period and token limits.")
+        text = ("El inicio está bloqueado. Revisa el periodo autorizado y los límites por modelo.",
+                "Starting is blocked. Check the authorization period and model limits.")
         with self.requirements():
             for en, language in enumerate(("es", "en")):
                 client = self.login(self.owner, language)
@@ -2544,11 +2546,11 @@ class Casos(Utilidades):
         project = self.create()
         grant = views.start_info(project, self.owner)
         names = catalogo.profiles().keys()
-        required = {"csrfmiddlewaretoken", "period_start", "period_end", "daily_tokens",
+        required = {"csrfmiddlewaretoken", "period_start", "period_end",
                     *(prefix + name for name in names for prefix in ("identity_", "limit_"))}
         identities = {name: sha256(name.encode()).hexdigest() for name in names}
-        text = ("El fondo local solo se puede configurar con las cinco",
-                "The local fund can only be set up with all five")
+        text = ("El control local solo se puede configurar con las cinco",
+                "The local configuration can only be set up with all five")
         with self.requirements():
             for en, language in enumerate(("es", "en")):
                 client = self.login(self.owner, language)
@@ -2571,12 +2573,18 @@ class Casos(Utilidades):
                         self.assertEqual(set(fields), required, detail)
                         self.assertEqual({name: fields["identity_" + name] for name in names}, identities, detail)
                         # Solo se rellenan los campos que el formulario deja vacíos.
-                        fields.update({"limit_" + name: "100" for name in names}, daily_tokens="500",
+                        fields.update({"limit_" + name: "100" for name in names},
                                       period_start="2030-01-01T00:00", period_end="2030-01-02T00:00")
+                        incomplete = {k: v for k, v in fields.items() if k != "limit_Nara"}
+                        self.assertEqual(client.post(self.url("project_founders", project), incomplete).status_code, 400)
+                        connect.assert_not_called()
+                        if en:
+                            fields["daily_tokens"] = "700"  # POST histórico explícito.
                         response = client.post(self.url("project_founders", project), fields)
                         self.assertEqual(response.status_code, 302, detail)
                         connect.assert_called_once()
                         sent = connect.call_args.kwargs
+                        self.assertEqual(sent["daily_tokens"], 700 if en else fundadores.POR_IDENTIDAD, detail)
                         self.assertEqual(sent["identities"], identities, detail)
                         self.assertEqual(sent["individual"], dict.fromkeys(identities.values(), 100), detail)
                 self.assertEqual(self.stored(), before, language)
@@ -2627,7 +2635,7 @@ class Casos(Utilidades):
                 self.assertEqual(set(results), {("changed", "connection_changed")})
 
     def test_ausencia_exige_lectura(self):
-        """Sin fondo durante el diagnóstico, un fallo posterior del vínculo no acredita la ausencia."""
+        """Sin control durante el diagnóstico, un fallo posterior del vínculo no acredita la ausencia."""
         from servidor.administracion import fundadores as views
         from servidor.agentes import fundadores
 
@@ -2749,7 +2757,7 @@ class Casos(Utilidades):
                                              ("done", limits, "waiting"), detail)
                             self.assertIn(views.REAL_GUIDE["limits", limits + "_retry"][en], page, detail)
                             self.assertIn('data-topes="retry"', page, detail)
-                            self.assertIn(("Vuelve a comprobar el modo real", "Check real mode again")[en],
+                            self.assertIn(("Vuelve a pulsar Preparar lanzamiento", "Select Prepare launch again")[en],
                                           SHEET.search(page).group(1), detail)
                             for wrong in (SECRET, views.REAL_GUIDE["limits", limits][en], 'data-topes="save"',
                                           ("Después guarda los mismos valores", "Then save the same values")[en]):
@@ -2930,9 +2938,9 @@ class Casos(Utilidades):
         # Respuesta, estado del fondo y señal propia de la página de gestión y de la del proyecto.
         cases = (
             (self.resumen("expired", available_tokens=1), "expired", ("Periodo vencido", "Period expired"),
-             ("conecta el fondo y fija los límites diarios", "connect the fund and set daily limits")),
-            (dict(good, status="suspended", suspended=True), "suspended", ("Fondo suspendido", "Fund suspended"),
-             ("El fondo no está disponible", "The fund is unavailable")),
+             ("configura los fundadores y los límites por modelo", "configure the founders and their model limits")),
+            (dict(good, status="suspended", suspended=True), "suspended", ("Control suspendido", "Configuration suspended"),
+             ("El inicio está bloqueado", "Starting is blocked")),
             (ValueError(SECRET), "unchecked", unread, unread),
             (KeyError(SECRET), "unchecked", unread, unread))
 
@@ -3007,13 +3015,13 @@ class Casos(Utilidades):
         self.assertEqual(len(self.rows(project, "real.revoke")), 1)
 
     def test_aviso_del_ensayo(self):
-        """El aviso de inferencia simulada se identifica como propio del ensayo, no del fondo real."""
+        """El aviso de inferencia simulada se identifica como propio del ensayo, no del control real."""
         project = self.create()
         with self.requirements():
             self.assertEqual(self.connect(project).status_code, 302)
             for language, title, notice, scope in (
-                    ("es", "Ensayo local", "Sin inferencia de pago. Disponibilidad del proveedor desconocida", "no describe el fondo del modo real"),
-                    ("en", "Local simulation", "No paid inference. Provider availability unknown", "does not describe the real-mode fund")):
+                    ("es", "Ensayo local", "Sin inferencia de pago. Disponibilidad del proveedor desconocida", "no describe el control del modo real"),
+                    ("en", "Local simulation", "No paid inference. Provider availability unknown", "does not describe the real-mode configuration")):
                 page = self.manage(project, self.login(self.owner, language))
                 self.assertEqual(self.steps(page)["fund"], "done")
                 notes = re.findall(r'<p class="hint" data-aviso="ensayo">(.*?)</p>', page, re.DOTALL)
@@ -3035,11 +3043,33 @@ class Casos(Utilidades):
                      "Daily tokens shared by all five founders", "for both")):
                 client = self.login(self.owner, language)
                 page = self.manage(project, client)
-                self.assertIn(shared, page)
-                self.assertIn(field, page)
+                self.assertNotIn(shared, page)
+                self.assertNotIn(field, page)
+                for name in ('Atlas', 'Nara'):
+                    self.assertIn(f'name="real_limit_{name}"', page)
+                for name in ('real_daily_tokens', 'daily_tokens'):
+                    self.assertNotIn(f'name="{name}"', page)
                 for html in (page, self.html(client.get(self.url("project", project)))):
-                    self.assertIn(shared, html)
+                    self.assertNotIn(shared, html)
                     self.assertNotIn(("Límite diario " if language == "es" else "Daily limit ") + old, html)
+
+    def test_conexion_por_perfil(self):
+        project = self.create()
+        with self.requirements():
+            fields = self.form(self.manage(project), "connect_real", project)
+            fields.update(real_limit_Atlas="9000", real_limit_Nara="8000")
+            self.assertEqual(self.client.post(self.url("connect_real", project), fields).status_code, 302)
+            row, = self.real_rows(project)
+            self.assertEqual(row.kind, "real.config")
+            self.assertEqual(sorted(row.data["individual"].values()), [8000, 9000])
+            from servidor.administracion.configuracion import POR_IDENTIDAD
+            self.assertEqual(row.data["daily_tokens"], POR_IDENTIDAD)
+            with self.ledger(project, ages=(1, 1), fund=dict(daily_tokens=POR_IDENTIDAD),
+                             balance=dict(daily_founder_tokens=None, available_tokens=9000)):
+                page = self.manage(project)
+                self.assertEqual(self.steps(page)["fund"], "done")
+                self.assertEqual(self.steps(page)["limits"], "done")
+                self.assertIsNotNone(self.form(page, "prepare_real", project))
 
     def test_ingles(self):
         from django.core.cache import cache
@@ -3049,7 +3079,7 @@ class Casos(Utilidades):
         with self.requirements(fund="rates_unverified"):
             self.assertEqual(self.connect(project).status_code, 302)
             page = self.manage(project, english)
-            for text in ("Steps for real mode", "There is no fund yet", "Rates pending",
+            for text in ("Steps for real mode", "There is no configuration yet", "Rates pending",
                          "You can authorize P1 once nothing is blocked"):
                 self.assertIn(text, page)
             self.assertNotIn("Pasos para el modo real", page)
@@ -3107,12 +3137,12 @@ class Casos(Utilidades):
                 self.assertNotIn('id="real-guia"', self.html(other.get(self.url(name, project))))
 
     def test_maximos_privados(self):
-        """Los máximos se muestran incluso sin fondo. Una lectura inválida no pasa a la plantilla."""
+        """Los máximos se muestran incluso sin control. Una lectura inválida no pasa a la plantilla."""
         from servidor.agentes import fundadores
 
         project = self.create()
         with self.requirements():
-            for language, label in (("es", "Fondo sin comprobar"), ("en", "Fund not checked")):
+            for language, label in (("es", "Control sin comprobar"), ("en", "Configuration not checked")):
                 client = self.login(self.owner, language)
                 before = self.stored()
                 for status in ("unconfigured", "active"):
@@ -3159,7 +3189,8 @@ class Casos(Utilidades):
                             self.assertIsNone(self.form(page, "prepare_real", project))
                             if name == "project_founders":
                                 fields = self.form(page, "connect_real", project)
-                                self.assertEqual({fields[key] for key in portal.LIMITS}, {""})
+                                self.assertNotIn("real_daily_tokens", fields)
+                                self.assertEqual([fields["real_limit_" + name] for name in ("Atlas", "Nara")], ["", ""])
                 self.assertEqual(self.stored(), before)
 
     def test_valores_rechazados(self):
@@ -3305,7 +3336,7 @@ class Casos(Utilidades):
         self.assertIn(f"./piloto fundadores --proyecto {project.pk}", page)
         fields = self.form(self.manage(project), "project_founders", project)
         self.assertIsNotNone(fields)
-        self.assertLessEqual({"period_start", "period_end", "daily_tokens", "identity_Atlas", "limit_Nara"},
+        self.assertLessEqual({"period_start", "period_end", "identity_Atlas", "limit_Nara"},
                              set(fields))
         self.assertFalse(any(name.startswith("real_") for name in fields))
 
@@ -3504,6 +3535,9 @@ class OrientacionTests(unittest.TestCase):
 
     def test_topes_descritos_igual_en_dos_lenguas(self):
         self.check("test_topes")
+
+    def test_conexion_por_perfil(self):
+        self.check("test_conexion_por_perfil")
 
     def test_guia_en_ingles(self):
         self.check("test_ingles")
