@@ -193,13 +193,21 @@ class AdaptadorPrivado(TransportePrivado):
     def __repr__(self):
         return f"<{type(self).__name__}>"
 
-    def pendientes(self):
+    def pendientes(self, peticion=None):
         """Evidencia que falta, leída sin ejecutar código del adaptador."""
         tipo = type(self)
         sintetico = solo_ficticios() and all(
             getattr_static(tipo, n, None) is v
             for n, v in (("ficticio", True), ("local_only", True), ("produccion", False)))
         faltan = () if sintetico else tuple(requisitos_pendientes())
+        if tipo is AdaptadorPrivado and faltan:
+            # El kit no importa ni inicia el ejecutor. Sin envío privado activo
+            # no existe evidencia de los requisitos específicos del turno.
+            import sys
+            ejecutor = sys.modules.get('herramientas.produccion_nan')
+            if ejecutor is not None:
+                acreditados = ejecutor._evidencia(self, peticion)
+                faltan = tuple(r for r in faltan if r not in acreditados)
         if getattr_static(self, "_esquema", None) is None:
             faltan += (_SIN_ESQUEMA,)
         return faltan
@@ -209,36 +217,46 @@ class AdaptadorPrivado(TransportePrivado):
         if (type(peticion) is not PeticionPrivada or type(peticion.limite) not in (int, float)
                 or not -float("inf") < peticion.limite < float("inf")):
             raise ValueError("Petición privada no válida")
-        if AdaptadorPrivado.pendientes(self):
+        if AdaptadorPrivado.pendientes(self, peticion):
             raise PermissionError("Faltan requisitos del adaptador privado")
-        if monotonic() >= peticion.limite:
-            raise TimeoutError("Plazo vencido antes de abrir")
         esquema = getattr_static(self, "_esquema")
-        cuerpo = esquema.codificar(peticion)
-        if type(cuerpo) is not bytes:
-            raise ValueError("Cuerpo no válido")
-        if monotonic() >= peticion.limite:
-            raise TimeoutError("Plazo vencido al codificar")
-        token = getattr_static(self, "_credencial")()
-        if not _texto(token) or not all("!" <= c <= "~" for c in token):
-            raise PermissionError("Credencial no disponible en el ejecutor")
-        restante = peticion.limite - monotonic()
-        if restante <= 0:
-            raise TimeoutError("Plazo vencido antes de abrir")
-        solicitud = SolicitudHttp(cabeceras=(("Authorization", "Bearer " + token),
-                                             ("Content-Type", "application/json")),
-                                  cuerpo=cuerpo, plazo=restante)
-        del token
+        solicitud = _preparar_http(peticion, esquema, getattr_static(self, "_credencial"))
+        if AdaptadorPrivado.pendientes(self, peticion):
+            raise PermissionError("Acreditación caducada antes de abrir")
         respuesta = getattr_static(self, "_abrir")(solicitud)
         del solicitud
-        if monotonic() >= peticion.limite:
-            raise TimeoutError("Respuesta fuera de plazo")
-        # Una redirección, otro destino final o un error no se siguen ni se repiten.
-        if (type(respuesta) is not RespuestaHttp or type(respuesta.estado) is not int
-                or not 200 <= respuesta.estado < 300 or respuesta.destino != DESTINO
-                or type(respuesta.cuerpo) is not bytes):
-            raise ConnectionError("Respuesta no admitida")
-        return esquema.normalizar(peticion, respuesta.cuerpo)
+        return _validar_http(peticion, esquema, respuesta)
+
+
+def _preparar_http(peticion, esquema, credencial):
+    if monotonic() >= peticion.limite:
+        raise TimeoutError("Plazo vencido antes de abrir")
+    cuerpo = esquema.codificar(peticion)
+    if type(cuerpo) is not bytes:
+        raise ValueError("Cuerpo no válido")
+    if monotonic() >= peticion.limite:
+        raise TimeoutError("Plazo vencido al codificar")
+    token = credencial()
+    if not _texto(token) or not all("!" <= c <= "~" for c in token):
+        raise PermissionError("Credencial no disponible en el ejecutor")
+    restante = peticion.limite - monotonic()
+    if restante <= 0:
+        raise TimeoutError("Plazo vencido antes de abrir")
+    solicitud = SolicitudHttp(cabeceras=(("Authorization", "Bearer " + token),
+                                         ("Content-Type", "application/json")),
+                              cuerpo=cuerpo, plazo=restante)
+    return solicitud
+
+
+def _validar_http(peticion, esquema, respuesta):
+    if monotonic() >= peticion.limite:
+        raise TimeoutError("Respuesta fuera de plazo")
+    # Una redirección, otro destino final o un error no se siguen ni se repiten.
+    if (type(respuesta) is not RespuestaHttp or type(respuesta.estado) is not int
+            or not 200 <= respuesta.estado < 300 or respuesta.destino != DESTINO
+            or type(respuesta.cuerpo) is not bytes):
+        raise ConnectionError("Respuesta no admitida")
+    return esquema.normalizar(peticion, respuesta.cuerpo)
 
 
 class FalloEnvio(Exception):

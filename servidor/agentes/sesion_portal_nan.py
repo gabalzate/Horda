@@ -26,14 +26,30 @@ def leer(path):
         if len(raw) > 16384 or os.fstat(fd).st_ctime_ns != s.st_ctime_ns:
             raise ValueError
         data = json.loads(raw, object_pairs_hook=unicos)
-    if (type(data) is not dict or data.keys() != {'included_only', 'period_start', 'period_end',
-            'included_micros', 'versions', 'panel'} or data['included_only'] is not True):
+    obligatorios = {'included_only', 'versions', 'panel'}
+    fechas = {'period_start', 'period_end'}
+    if (type(data) is not dict or not obligatorios <= data.keys() <= obligatorios | fechas | {'included_micros'}
+            or (data.keys() & fechas not in (set(), fechas)) or data['included_only'] is not True):
         raise ValueError
     return data
 
 
+def _comprobar_catalogo(proyecto, modelos):
+    from herramientas import capacidades_nan
+    from servidor.administracion.plan_real import Project, plan_proyecto
+    plan = plan_proyecto(Project.objects.select_related('root').get(pk=proyecto), modelos)
+    caps = capacidades_nan.consultar(models=tuple(modelos.values()))
+    for nombre, modelo in modelos.items():
+        fila = plan[nombre] if plan is not None else dict(model=modelo, effort='', tokens=1)
+        if fila['model'] != modelo:
+            raise PermissionError('Modelo ajeno al plan')
+        # La previsión no es un máximo de salida por petición. Los tamaños
+        # efectivos se contrastan antes de cada turno.
+        caps[modelo].exigir(fila['effort'] or None, 1, 1)
+
+
 def consumir(args, user, filas, inicio, parar, ahora):
-    from herramientas.produccion_nan import preparar
+    from herramientas.produccion_nan import _preparar_portal
     servicios = conexion._servicios(args.proyecto, user)
     titular = servicios.titular
     base = filas.filter(owner=user, project_id=args.proyecto, requested_at__gt=inicio)
@@ -73,15 +89,15 @@ def consumir(args, user, filas, inicio, parar, ahora):
         panel = datos.pop('panel')
         if (type(r.models) is not dict or set(r.models) != {'Atlas', 'Nara'}
                 or set(r.models.values()) != PRECIOS.keys() or datos['versions'] != dict.fromkeys(PRECIOS, VERSION)
-                or type(datos['included_micros']) is not int or not 0 < datos['included_micros'] <= 140_000_000
+                or ('included_micros' in datos and (type(datos['included_micros']) is not int
+                    or not 0 < datos['included_micros'] <= 140_000_000))
                 or type(panel) is not dict or panel.keys() != PRECIOS.keys()
                 or any(type(v) is not list or len(v) != 3 for v in panel.values())):
             raise ValueError
-        ficha = conexion._ficha(dict(datos, individual=r.individual), r.models)
-        from herramientas import capacidades_nan
-        capacidades_nan.consultar(models=tuple(ficha['versions']))
+        _comprobar_catalogo(args.proyecto, r.models)
         vigente()
-        cuenta = preparar(user, ficha, {m: tuple(v) for m, v in panel.items()})
+        ficha, cuenta = _preparar_portal(user, dict(datos, individual=r.individual),
+                                        {m: tuple(v) for m, v in panel.items()}, r.models)
         vistos = conexion._perfiles_locales(conexion._directorio(args.directorio))
         nuevas = not (conexion._huellas_previas(user) or vistos.keys() >= conexion.perfiles().keys()
                       or conexion._pareja_anterior(conexion._anotaciones_actuales(), user))

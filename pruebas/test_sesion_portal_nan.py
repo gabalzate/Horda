@@ -45,7 +45,10 @@ class Solicitud(unittest.TestCase):
         def ejecutar():
             parar = iter([False, True])
             s.consumir(N(proyecto='p'), u, self.Filas(r), t, lambda: next(parar), lambda: t+timedelta(seconds=2))
-        with patch.object(s.conexion, '_servicios', return_value=servicio), patch.object(s, 'sleep'):
+        with (patch.object(s.conexion, '_servicios', return_value=servicio), patch.object(s, 'sleep'),
+              patch('herramientas.saldo_nan.consultar') as uso, patch('herramientas.capacidades_nan.consultar') as catalogo):
+            self.addCleanup(uso.assert_not_called)
+            self.addCleanup(catalogo.assert_not_called)
             ejecutar()
             self.assertEqual(r.state, 'pending')
             r.requested_at += timedelta(seconds=1)
@@ -86,8 +89,8 @@ class Solicitud(unittest.TestCase):
             doble(s.conexion, '_anotaciones_actuales', {})
             conectado = doble(s.conexion, '_conectado', nullcontext(trabajador))
             from herramientas import produccion_nan
-            doble(produccion_nan.capacidades_nan, 'consultar', {})
-            doble(produccion_nan, 'preparar', cuenta)
+            doble(s, '_comprobar_catalogo', None)
+            doble(produccion_nan, '_preparar_portal', ({}, cuenta))
             doble(s, 'sleep', None)
             doble(s, 'leer', dict(period_start=1, period_end=2, included_micros=1, included_only=True,
                                    versions=dict.fromkeys(s.PRECIOS, s.VERSION),

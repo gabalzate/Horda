@@ -1,4 +1,4 @@
-"""Chat NaN para ensayos locales. El desglose de caché es hipotético."""
+"""Chat NaN. Exigir el desglose de caché y no deducir valores ausentes."""
 from dataclasses import dataclass
 import json
 

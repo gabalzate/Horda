@@ -1,6 +1,8 @@
 """Sesión de cuenta del ejecutor. No admite transportes proporcionados por la web."""
 from dataclasses import dataclass
-from threading import Event
+from threading import Event, Lock, local
+from inspect import getattr_static
+from weakref import WeakKeyDictionary
 from time import monotonic, time
 
 from herramientas import capacidades_nan, saldo_nan
@@ -8,6 +10,41 @@ from herramientas.acreditacion_nan import acreditar, comprobar_saldo
 from herramientas.canal_nan import crear_canal
 from kit.adaptadores import nan_fundadores as nan
 from servidor.agentes.precios_nan import VERSION
+
+
+class _Pase:
+    """Identidad efímera emitida tras verificar saldo y capacidades."""
+
+
+_pases = WeakKeyDictionary()
+_cerrojo = Lock()
+_envio = local()
+
+
+def _evidencia(canal, solicitud=None):
+    """Ninguna autorización global: solo el canal exacto del envío en curso."""
+    actual = getattr(_envio, 'actual', None)
+    if (not actual or actual[0] is not canal or type(canal) is not nan.AdaptadorPrivado
+            or not actual[1] <= time() <= actual[1] + 30
+            or (solicitud is not None and solicitud.request_id != actual[2])):
+        return ()
+    from herramientas import credencial_nan, https_nan
+    from kit.adaptadores.esquema_nan import EsquemaNaN
+    if (getattr_static(canal, '_abrir') is not https_nan.abrir
+            or getattr_static(canal, '_credencial') is not credencial_nan.credencial
+            or type(getattr_static(canal, '_esquema')) is not EsquemaNaN):
+        return ()
+    # EsquemaNaN exige fin y desglose sin inferir caché ausente (NaN docs/api,
+    # UsageRow). Toda condición futura o distinta sigue pendiente.
+    return (
+        'Envío privado al destino acreditado sin seguir redirecciones',
+        'Transporte privado con plazo de red, sin reintentos ni herramientas',
+        'Indicador verificado de fin de respuesta sin truncamiento',
+        'Credencial guardada solo en el proceso privado del ejecutor',
+        'Tarifa y versión del proveedor verificadas',
+        'Formato de medición del proveedor con caché separada',
+        'Presencia del titular para el primer proyecto y el primer envío',
+    )
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -36,15 +73,16 @@ class Cuenta:
         if not conexion_real.estado_presencia(cards, cfg['identities'], now=book.now,
                                                models=binding['models'])['ready']:
             raise PermissionError('Falta la pareja del titular')
-        rates = book.project_profiles[turno['project_id']]['rates']
-        version = rates[turno['model']]['version']
-        rows = (RateConfirmation.objects if version == VERSION else
-                ModelRateConfirmation.objects.filter(model_id=turno['model'], limite=self.limite))
         if (self.titular != user.pk or self.periodo != (cfg['period_start'], cfg['period_end'])
-                or cfg['included_micros'] != self.limite
-                or not rows.filter(version=version, operator=user,
-                    checked_at=self.contraste, period_start=self.periodo[0], period_end=self.periodo[1]).exists()):
+                or cfg['included_micros'] != self.limite):
             raise PermissionError('Cambió la acreditación del fondo')
+        for model in binding['models'].values():
+            version = binding['rates'][model]['version']
+            rows = (RateConfirmation.objects if version == VERSION else
+                    ModelRateConfirmation.objects.filter(model_id=model, limite=self.limite))
+            if not rows.filter(version=version, operator=user, checked_at=self.contraste,
+                               period_start=self.periodo[0], period_end=self.periodo[1]).exists():
+                raise PermissionError('Cambió la acreditación del fondo')
 
     def previo(self, request, step, *, user, auth):
         from servidor.agentes import fundadores, intentos, investigacion_real as flujo
@@ -64,13 +102,35 @@ class Cuenta:
         comprobar_saldo(saldo, self.limite, int(time()))
         if self.periodo != (saldo.period_start, saldo.period_end):
             raise PermissionError('El periodo ha cambiado')
-        return saldo.observed_at
+        pase = _Pase()
+        with _cerrojo:
+            _pases[pase] = (self, step, nan.validar_peticion(request), saldo.observed_at)
+        return pase
 
 
 def preparar(user, fondo, panel, *, referencias=None):
     from servidor.administracion.proyectos import require_administrator
     require_administrator(user)
+    return _preparar(user, fondo, panel, saldo_nan.consultar(), referencias)
+
+
+def _preparar_portal(user, datos, panel, modelos):
+    from servidor.administracion.proyectos import require_administrator
+    from servidor.agentes.conexion_real import _ficha
+    require_administrator(user)
     saldo = saldo_nan.consultar()
+    fondo = dict(datos)
+    for campo in ('period_start', 'period_end'):
+        actual = getattr(saldo, campo)
+        if campo in fondo and (type(fondo[campo]) is not int or fondo[campo] != actual):
+            raise PermissionError('Periodo distinto del declarado')
+        fondo[campo] = actual
+    fondo.setdefault('included_micros', 140_000_000)
+    ficha = _ficha(fondo, modelos)
+    return ficha, _preparar(user, ficha, panel, saldo, None)
+
+
+def _preparar(user, fondo, panel, saldo, referencias):
     periodo = (saldo.period_start, saldo.period_end)
     if periodo != (fondo['period_start'], fondo['period_end']) or fondo['included_only'] is not True:
         raise PermissionError('Periodo o exclusión de recargas sin acreditar')
@@ -99,8 +159,6 @@ def enviar(cuenta, request, *, user, auth, step, rid, lease, vinculo, observado)
     def ejecutar():
         try:
             canal = crear_canal()
-            if canal.pendientes():
-                return
             from servidor.agentes import fundadores, investigacion_real as flujo, turno_fundador
             with fundadores._locked_project(step.turn['project_id']) as (book, project):
                 flujo._releer(project, user, auth, step, rid, lease)
@@ -108,10 +166,21 @@ def enviar(cuenta, request, *, user, auth, step, rid, lease, vinculo, observado)
                 turno = flujo._para_peticion(step.scope, step.turn)
                 if vinculo is not cuenta or turno_fundador.peticion_real(turno, step.context) != peticion:
                     return
-            if not observado <= time() <= observado + 30:
-                return
-            if monotonic() < limite:
+                if type(observado) is not _Pase:
+                    return
+                with _cerrojo:
+                    prueba = _pases.pop(observado, None)
+                if (not prueba or prueba[0] is not cuenta or prueba[1] is not step
+                        or prueba[2] != peticion or not prueba[3] <= time() <= prueba[3] + 30):
+                    return
+            # Solo este hilo, tras consumir el pase de tarifa, presencia y reserva.
+            _envio.actual = canal, prueba[3], peticion['request_id']
+            try:
+                if canal.pendientes() or monotonic() >= limite:
+                    return
                 respuestas.append(nan._enviar_privado(canal, peticion, limite))
+            finally:
+                del _envio.actual
         except nan.SalidaInvalida as error:
             if error.usage is not None:
                 respuestas.append(dict(model=peticion['model'], content=None, usage=error.usage))

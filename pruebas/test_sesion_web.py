@@ -67,6 +67,11 @@ class PortalAutomatico(unittest.TestCase):
     def test_solicitud_privada_web(self):
         self.ejecutar("privada")
 
+    def test_preflight_rechaza_sin_gasto(self):
+        for motivo in ('congelado', 'caducado', 'insuficiente', 'fecha', 'capacidad'):
+            with self.subTest(motivo=motivo):
+                self.ejecutar('privada:' + motivo)
+
     def test_reserva_nan(self):
         self.ejecutar('reserva')
 
@@ -137,7 +142,8 @@ def recorrido():
     directorio = instalar.private(raiz / 'perfiles')
     antiguo = sys.argv[1] == 'antiguo'
     revocar = sys.argv[1] in ('antes_reserva', 'antes_envio')
-    privada = sys.argv[1] == 'privada'
+    privada = sys.argv[1].split(':')[0] == 'privada'
+    rechazo = sys.argv[1].partition(':')[2] if privada else ''
     reserva = privada or antiguo or revocar or sys.argv[1] == 'reserva'
     extra = sys.argv[1].removeprefix('catalogo:') if sys.argv[1].startswith('catalogo:') else None
     modelos = dict(web.MODELS)
@@ -182,6 +188,8 @@ def recorrido():
         pasos.append(len(envios))
         if len(pasos) == 1:
             c.assertFalse(envios)
+            if privada:
+                cuenta_api.assert_called_once_with()
             campos = c.form(c.manage(proyecto), 'connect_real', proyecto)
             c.assertNotIn('real_daily_tokens', campos)
             for nombre, limite in ficha['individual'].items():
@@ -222,10 +230,20 @@ def recorrido():
         saldo = Saldo(ficha['period_start'], ficha['period_end'], 150000000, Decimal(0), False, instante, None)
         caps = {m: Capacidad(m, 'chat', 64000, 64000, 32000, True, ('high',), True, 'total')
                 for m in web.MODELS.values()}
+        from dataclasses import replace
+        if rechazo == 'congelado':
+            saldo = replace(saldo, frozen=True)
+        elif rechazo == 'caducado':
+            saldo = replace(saldo, period_end=instante)
+        elif rechazo == 'insuficiente':
+            saldo = replace(saldo, remaining_micros=140_099_999)
+        elif rechazo == 'capacidad':
+            m = modelos['Atlas']
+            caps[m] = replace(caps[m], reasoning_effort_levels=())
         panel = {'deepseek-v4-flash': ('10,5', '0,21', '42'), 'qwen4-max': ('70,65', '3,55', '212')}
         from servidor.administracion import activacion_real
         c.addCleanup(patch.stopall)
-        patch.object(prod.saldo_nan, 'consultar', return_value=saldo).start()
+        cuenta_api = patch.object(prod.saldo_nan, 'consultar', return_value=saldo).start()
         consulta = patch.object(prod.capacidades_nan, 'consultar', return_value=caps).start()
         canal = transporte
 
@@ -245,7 +263,12 @@ def recorrido():
                 revocar_permiso()
             return caps
 
-        patch.object(prod, 'crear_canal', side_effect=crear).start()
+        if privada:
+            # Mantener el ensamblaje privado: sustituir solo la clave y la apertura HTTPS.
+            patch('herramientas.credencial_nan.credencial', return_value='ficticia').start()
+            patch('herramientas.https_nan.abrir', side_effect=canal._abrir).start()
+        else:
+            patch.object(prod, 'crear_canal', side_effect=crear).start()
         if not privada:
             transporte = prod.preparar(c.owner, ficha, panel)
     if extra:
@@ -264,10 +287,23 @@ def recorrido():
         from servidor.agentes import sesion_portal_nan as worker
         archivo = raiz / 'tarifas.json'
         datos = dict(ficha, panel=panel, versions=dict.fromkeys(modelos.values(), worker.VERSION))
-        del datos['individual']
+        for campo in ('individual', 'period_start', 'period_end', 'included_micros'):
+            del datos[campo]
+        if rechazo == 'fecha':
+            datos.update(period_start=True, period_end=saldo.period_end)
         archivo.write_text(json.dumps(datos))
         archivo.chmod(0o600)
         args = SimpleNamespace(proyecto=proyecto.pk, directorio=directorio, tarifas=archivo)
+        if rechazo:
+            with c.assertRaises(PermissionError):
+                worker.consumir(args, c.owner, WebLaunchRequest.objects, inicio, lambda: False, now)
+            c.assertEqual(cuenta_api.call_count, int(rechazo != 'capacidad'))
+            c.assertEqual(WebLaunchRequest.objects.get().state, 'error')
+            c.assertFalse(FounderAttempt.objects.exists())
+            c.assertFalse(envios)
+            c.doCleanups()
+            print('Sesión comprobada')
+            return
         with patch.object(worker, 'sleep', side_effect=portal):
             worker.consumir(args, c.owner, WebLaunchRequest.objects, inicio, lambda: len(envios) == 2, now)
         c.assertEqual(WebLaunchRequest.objects.get().state, 'stopped')
