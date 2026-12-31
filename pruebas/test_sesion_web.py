@@ -50,6 +50,9 @@ class PortalAutomatico(unittest.TestCase):
     def test_turno_adaptativo_tras_cinco_originales(self):
         self.ejecutar('adaptativo')
 
+    def test_recuperar_critica(self):
+        self.ejecutar('recuperar')
+
     def test_portal_hasta_chat_privado(self):
         self.ejecutar('chat')
 
@@ -108,7 +111,7 @@ class PortalAutomatico(unittest.TestCase):
             self.assertIn('Sesión comprobada', result.stdout)
 
 
-def canal_local(envios, barrera=None):
+def canal_local(envios, barrera=None, recuperar=False):
     import json
     from kit.adaptadores.esquema_nan import EsquemaNaN
     from kit.adaptadores.nan_fundadores import AdaptadorPrivado, DESTINO, RespuestaHttp
@@ -131,12 +134,13 @@ def canal_local(envios, barrera=None):
                 barrera['segundo'].set()
         contexto = json.loads(datos['messages'][1]['content'])
         contenido = respuesta(contexto, datos['model'])
+        truncada = recuperar and len(envios) == 6 and 'own_sequence' in contexto
         if 'general_objective' in contenido:
             contenido['branches'] = [dict(text='¿Qué salas están libres?', contribution='Comparar salas')]
         mensaje = dict(role='assistant', content=json.dumps(contenido))
         uso = dict(prompt_tokens=11, completion_tokens=60, total_tokens=71,
                    prompt_tokens_details=dict(cached_tokens=1))
-        cuerpo = dict(model=datos['model'], choices=[dict(finish_reason='stop', message=mensaje)], usage=uso)
+        cuerpo = dict(model=datos['model'], choices=[dict(finish_reason='length' if truncada else 'stop', message=mensaje)], usage=uso)
         return RespuestaHttp(200, DESTINO, json.dumps(cuerpo).encode())
 
     return CanalLocal(credencial=lambda: 'ficticia', abrir=abrir, esquema=EsquemaNaN())
@@ -163,7 +167,8 @@ def recorrido():
     c = Portal()
     c.setUpClass()
     c.setUp()
-    adaptativo = sys.argv[1] == 'adaptativo'
+    recuperar = sys.argv[1] == 'recuperar'
+    adaptativo = recuperar or sys.argv[1] == 'adaptativo'
     if adaptativo:
         # El proveedor ficticio divide esta pregunta en Norte y Sur.
         from pruebas.test_recorrido_13c import QUESTION
@@ -391,7 +396,7 @@ def recorrido():
 
     from threading import Event
     barrera = dict(activa=False, segundo=Event(), solapado=False) if multi else None
-    transporte = canal_local(envios, barrera) if chat else flujo._transporte(envios, False)
+    transporte = canal_local(envios, barrera, recuperar) if chat else flujo._transporte(envios, False)
     if reserva:
         from herramientas import produccion_nan as prod
         from herramientas.saldo_nan import Saldo
@@ -603,7 +608,11 @@ def recorrido():
                 llamadas=[]
                 if adaptativo:
                     from pruebas.ensayo_adaptativo import tras_originales
-                    comprobar_critica = tras_originales(c, proyecto, grant, envios, modelos)
+                    control = None
+                    if recuperar:
+                        from pruebas.ensayo_recuperar_critica import Recuperacion
+                        control = Recuperacion(c, proyecto, envios, modelos)
+                    comprobar_critica = tras_originales(c, proyecto, grant, envios, modelos, control)
                     fallos = []
                 def parada():
                     if len(envios)<5:

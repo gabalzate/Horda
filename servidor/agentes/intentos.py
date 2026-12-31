@@ -25,9 +25,12 @@ AMBITO = ("project_id", "event_id", "target_version", "task_id", "task_version",
 def _destino_fase(turno):
     # Ninguna tarea de propuesta tiene id vacío. En el debate la fase
     # distingue las dos reservas sin inventar tareas ni plazas de mercado.
+    from .recuperar_critica import PREFIJO
+    retry = turno['phase'] == 'criticar' and turno['request_id'].startswith(PREFIJO)
     return dict(project_id=turno["project_id"], event_id=turno["event_id"],
                 target_version=turno["target_version"], holder_id=turno["agent_id"],
-                task_id=turno.get("task_id", ""), task_version=turno.get("task_version", turno["phase"]))
+                task_id=turno.get("task_id", ""),
+                task_version='criticar-recuperada' if retry else turno.get("task_version", turno["phase"]))
 
 
 def _corresponde(attempt, run, turno):
@@ -80,9 +83,17 @@ def reserva_previa(book, turno):
     if (run or FounderAttempt.objects.filter(run_id=turno["run_id"]).exists()
             or UsageReport.objects.filter(agent_id=turno["agent_id"], run_id=turno["run_id"]).exists()):
         raise ValueError("Ejecución ya registrada")
-    superseded = _sustituidos(book, turno)
+    from . import recuperar_critica
+    if turno['request_id'].startswith(recuperar_critica.PREFIJO):
+        superseded = recuperar_critica.sustituido(book, turno)
+    else:
+        superseded = _sustituidos(book, turno)
     for row in book.runs.values():
         other = row.get("turno")
+        if (type(other) is dict and turno['phase'] == other.get('phase') == 'criticar'
+                and turno['question_id'] == 'P1' and other.get('execution_id') == turno['execution_id']
+                and other.get('run_id') not in superseded):
+            raise PermissionError('Fase ya reclamada')
         if type(other) is dict and all(other.get(k) == turno[k] for k in (
                 "project_id", "event_id", "target_version", "agent_id", "phase")):
             if other.get('run_id') in superseded:

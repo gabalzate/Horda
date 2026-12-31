@@ -48,11 +48,15 @@ def exercise():
 
     admin = sample_admin()
     loader = MigrationLoader(connection)
-    check.assertEqual(loader.graph.leaf_nodes("agentes"), [("agentes", "0009_founder_attempt")])
+    hoja = ("agentes", "0012_recuperar_critica")
+    check.assertEqual(loader.graph.leaf_nodes("agentes"), [hoja])
+    check.assertIn(("agentes", "0009_founder_attempt"), loader.graph.forwards_plan(hoja))
     call_command("migrate", "agentes", "0008", verbosity=0)
     project, other = [activate(user=admin, question="¿Cuánto demora el bus de la isla?") for _ in range(2)]
     key, event = project.pk, project.root_id
     first = timeline(key).get()
+    call_command("migrate", "agentes", "0009", verbosity=0)
+    check.assertEqual(timeline(key).get(), first)
     call_command("migrate", "agentes", verbosity=0)
     check.assertEqual(timeline(key).get(), first)
     limits = dict(estimated_minutes=6, estimated_tokens=90, margin=10)
@@ -206,6 +210,17 @@ def exercise():
     with check.assertRaises(IrreversibleError):
         call_command("migrate", "agentes", "0008", verbosity=0)
     check.assertEqual(FounderAttempt.objects.count(), 2)
+    anteriores = list(FounderAttempt.objects.order_by('pk').values())
+    call_command('migrate', 'agentes', '0011', verbosity=0)
+    anterior = loader.project_state([('agentes', '0011_turn_policies')]).apps.get_model('agentes', 'SessionBudget')
+    presupuesto = anterior.objects.create(project_id=key, owner_id=admin.pk, execution=grant['execution_id'],
+                                          revision=2, movements=['inicio'], agents={'Atlas': {'asignado': 500}},
+                                          turn_policies=['automatico'])
+    datos = anterior.objects.values().get(pk=presupuesto.pk)
+    call_command('migrate', *hoja, verbosity=0)
+    vigente = loader.project_state([hoja]).apps.get_model('agentes', 'SessionBudget')
+    check.assertEqual(vigente.objects.values().get(pk=presupuesto.pk), dict(datos, critique_retry_attempt=None))
+    check.assertEqual(list(FounderAttempt.objects.order_by('pk').values()), anteriores)
     print("OK inicio", key, event, grant["execution_id"], pending["cut"], ack["sequence"])
 
 

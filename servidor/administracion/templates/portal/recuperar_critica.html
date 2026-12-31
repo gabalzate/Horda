@@ -1,0 +1,12 @@
+<form method="post" action="{% url 'control_sesion' project.pk %}">
+{% csrf_token %}
+<input type="hidden" name="ejecucion" value="{{ critica.ejecucion }}">
+<input type="hidden" name="revision" value="{{ critica.revision|stringformat:'d' }}">
+<input type="hidden" name="intento" value="{{ critica.intento|stringformat:'d' }}">
+<fieldset><legend>{% if en %}Retry critique{% else %}Reintentar crítica{% endif %}</legend>
+<p>{% if en %}The attempt by {{ critica.agente }} was reconciled without a valid critique. The {{ critica.consumido }} tokens used remain charged.{% else %}El intento de {{ critica.agente }} se concilió sin una crítica válida. Los {{ critica.consumido }} tokens consumidos siguen cargados.{% endif %}</p>
+<label><input type="checkbox" name="confirmar" value="1" required>
+{% if en %}I authorize one extra intervention from the existing budget, without launching a new session.{% else %}Autorizo una intervención adicional con el presupuesto existente, sin iniciar otra sesión.{% endif %}</label>
+<input type="hidden" name="accion" value="recuperar_critica">
+<button type="submit">{% if en %}Authorize retry{% else %}Autorizar reintento{% endif %}</button></fieldset>
+</form>

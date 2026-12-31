@@ -40,7 +40,7 @@ def _bloquear(project_id):
             yield project
 
 
-def _turno(scope, profile, phase, cut):
+def _turno_base(scope, profile, phase, cut):
     agent, model = profile
     fields = ("project_id", "event_id", "question_id", "target_version", "execution_id", "permission_sequence")
     turn = {k: scope[k] for k in fields}
@@ -51,6 +51,15 @@ def _turno(scope, profile, phase, cut):
     key = sha256(json.dumps(turn, sort_keys=True, allow_nan=False).encode()).hexdigest()
     turn.update(request_id="real-" + key, run_id=key[:32], cut=cut,
                 estimated_tokens=scope["limits"]["estimated_tokens"], margin=scope["limits"]["margin"])
+    return turn
+
+
+def _turno(scope, profile, phase, cut):
+    turn = _turno_base(scope, profile, phase, cut)
+    if (phase == 'criticar' and scope.get('session_budget') and scope.get('cost_consent') == 'tokens-v2'
+            and turn['question_id'] == 'P1'):
+        from . import recuperar_critica
+        return recuperar_critica.turno(turn)
     return turn
 
 

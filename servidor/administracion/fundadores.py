@@ -1829,7 +1829,11 @@ def _session_context(project, user):
     reinicio = (row.requested_at.isoformat() if session and session['estado'] in ('activa', 'pausada')
                 and row.state == 'stopped' else '')
     turnos = _turnos(project, user, session) if session and dynamic else {}
-    return dict(turnos=turnos, connected_allocations=row.individual if row and row.state == 'ready' and getattr(row, 'session_budget', False) else {},
+    critica = None
+    if session and session['estado'] == 'activa':
+        from servidor.agentes.recuperar_critica import oferta
+        critica = oferta(project, user=user)
+    return dict(critica=critica, turnos=turnos, connected_allocations=row.individual if row and row.state == 'ready' and getattr(row, 'session_budget', False) else {},
                 plan_revision=revision_plan(plan) if dynamic else None,
                 prerequisite=prerequisite, prerequisite_text=errors[prerequisite][get_language() == 'en'] if prerequisite else '',
                 session_code=code if code in errors else 'connection_failed', session_summary=session, session_restart=reinicio, missing_caps=faltan, session_ready=bool(row and row.state == 'ready' and
@@ -1871,6 +1875,21 @@ def _turnos(project, user, session):
 def control_sesion(request, project_id):
     from django.http import HttpResponse
     project = _owned(request, project_id)
+    if request.POST.get('accion') == 'recuperar_critica':
+        try:
+            data = _real_fields(request, {'ejecucion', 'revision', 'accion', 'intento', 'confirmar'})
+            if request.GET or not data['ejecucion'] or data['confirmar'] != '1':
+                raise ValueError
+            revision = _amount(data['revision'])
+            intento = _amount(data['intento'], 1)
+        except ValueError:
+            return HttpResponse(status=400)
+        from servidor.agentes.recuperar_critica import autorizar
+        try:
+            autorizar(project, user=request.user, ejecucion=data['ejecucion'], revision=revision, intento=intento)
+        except (ValueError, PermissionError):
+            return HttpResponse('Refresh the session.' if get_language() == 'en' else 'Actualiza la sesión.', status=409)
+        return redirect(reverse('project_founders', args=[project.pk]) + '#sesion-investigacion')
     if request.POST.get('accion') == 'configurar':
         from .solicitud_nan import modo_titular
         from servidor.agentes.politica_turno import configurar

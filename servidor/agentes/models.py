@@ -97,6 +97,7 @@ class SessionBudget(models.Model):
     movements = models.JSONField()
     agents = models.JSONField()
     turn_policies = models.JSONField(default=list)
+    critique_retry_attempt = models.PositiveBigIntegerField(null=True)
 
 
 class FounderAttempt(models.Model):
