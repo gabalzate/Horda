@@ -101,3 +101,12 @@ class SourceClarification(models.Model):
                                   related_name="clarification")
     text = models.TextField()
     received_at = models.DateTimeField(db_default=Now(), editable=False)
+
+
+class RateConfirmation(models.Model):
+    """Solo la fecha del contraste privado: no contiene saldo ni credenciales."""
+    version = models.CharField(max_length=128, primary_key=True)
+    operator = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='+')
+    period_start = models.BigIntegerField()
+    period_end = models.BigIntegerField()
+    checked_at = models.BigIntegerField()

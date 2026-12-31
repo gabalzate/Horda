@@ -117,6 +117,13 @@ def require_verified(rates, now, period_start, period_end, *, models=None):
         raise PermissionError("Falta acreditar la tarifa vigente de ambos modelos")
 
 
+def _referencia(model, version, start, end):
+    from .precios_nan import VERSION, referencia
+    if version == VERSION:
+        return referencia(model, start, end)
+    return PROVIDER_RATES.get((model, version))
+
+
 def verified_prices(versions, now, period_start, period_end, *, models=None):
     """Resolver los precios por modelo y versión. Quien solicita nunca aporta importes."""
     prices = {}
@@ -124,7 +131,7 @@ def verified_prices(versions, now, period_start, period_end, *, models=None):
     if type(versions) is not dict or versions.keys() != set(models.values()):
         raise ValueError("Falta una versión de tarifa válida por modelo")
     for model in versions:
-        reference = PROVIDER_RATES.get((model, versions[model]))
+        reference = _referencia(model, versions[model], period_start, period_end)
         if not isinstance(reference, Mapping):
             raise PermissionError("Falta la referencia de tarifa del modelo")
         try:
@@ -154,7 +161,7 @@ def _applicable(found, rates, now, period_start, period_end, mode):
             if mode == "manual" and paid:
                 raise ValueError("El modo manual no admite tarifas de pago")
             manual = mode == "manual" or price["version"] == "manual"
-            reference = None if manual else PROVIDER_RATES.get((model, price["version"]))
+            reference = None if manual else _referencia(model, price["version"], period_start, period_end)
             if current and reference is not None:
                 if not isinstance(reference, Mapping) or not {"provider", "rate", "start", "end"} <= reference.keys():
                     raise ValueError("Referencia de proveedor incompleta")

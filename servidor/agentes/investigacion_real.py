@@ -441,6 +441,10 @@ def paso(project_id, *, user, transporte):
                 or coverage["ready"] is not True or coverage["reason"] != ""):
             return _estado("blocked", "El fondo no acredita la cobertura del turno.")
         request = turno_fundador.peticion_real(_para_peticion(step.scope, step.turn), step.context)
+        from herramientas import produccion_nan
+        privado = type(transporte) is produccion_nan.Cuenta
+        if privado:
+            observado = transporte.previo(request, step.turn)
         lease = confirmed = None
 
         def vincular(project, rid):
@@ -459,7 +463,11 @@ def paso(project_id, *, user, transporte):
         if transaction.get_connection().in_atomic_block or not transaction.get_autocommit():
             return _estado("blocked", "La reserva no quedó confirmada.")
         try:
-            result = turno_fundador.completar_real(request, transporte=transporte, vinculo=vinculo)
+            if privado:
+                result = produccion_nan.enviar(transporte, request, user=user, auth=auth, step=step,
+                                               rid=rid, lease=lease, vinculo=vinculo, observado=observado)
+            else:
+                result = turno_fundador.completar_real(request, transporte=transporte, vinculo=vinculo)
         except Exception:
             # Conservar el importe reservado. La ausencia de respuesta no
             # acredita gasto cero ni permite volver a enviar la solicitud.

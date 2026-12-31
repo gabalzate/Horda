@@ -45,7 +45,15 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description='Atender solicitudes web del titular durante un periodo. '
                                      'No concede permisos de gasto. Ctrl+C desconecta la pareja.')
     parser.add_argument('--directorio', type=Path, required=True, help='Directorio privado de identidades')
+    parser.add_argument('--nan', action='store_true', help='Exigir HTTPS NaN. Bloqueado sin garantía de saldo incluido.')
     args = parser.parse_args(argv)
+    if args.nan:
+        from herramientas import produccion_nan
+        try:
+            produccion_nan._garantia()
+        except PermissionError as error:
+            print(str(error), file=sys.stderr)
+            return 1
     if not sys.stdin.isatty():
         parser.error('Se necesita la terminal interactiva del titular')
     os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'servidor.ensayo')
@@ -63,11 +71,23 @@ def main(argv=None):
         if input('Para atender solicitudes nuevas del portal escribe ATENDER > ').strip() != 'ATENDER':
             return 0
         fondo = conexion._pedir_fondo()
+        transporte = None
+        if args.nan:
+            from .precios_nan import PRECIOS, VERSION
+            if set(fondo['versions'].values()) != {VERSION}:
+                raise PermissionError
+            panel = {model: tuple(input(f'{model} · créditos por millón ({tipo}) > ').strip()
+                                  for tipo in ('entrada nueva', 'caché', 'salida')) for model in PRECIOS}
+            print('Tope del periodo en microcréditos:', fondo['included_micros'])
+            if input('Para consultar saldo y catálogo durante esta sesión escribe CONSULTAR > ') != 'CONSULTAR':
+                return 0
+            transporte = produccion_nan.preparar(user, fondo, panel)
         confirmacion = conexion._confirmar_identidades(args.directorio, user)
         inicio = now()
         print('Solicita la conexión desde Fundadores. Ctrl+C para salir.', flush=True)
         with _stopping() as parar:
-            atender(args.directorio, user, fondo, confirmacion, parar, leer=solicitud_vigente, inicio=inicio)
+            atender(args.directorio, user, fondo, confirmacion, parar, leer=solicitud_vigente, inicio=inicio,
+                    transporte=transporte)
     except (KeyboardInterrupt, EOFError):
         return 0
     except (PermissionError, PermissionDenied, ValueError, conexion.Impedimento):

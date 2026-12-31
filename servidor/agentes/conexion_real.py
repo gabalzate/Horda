@@ -211,6 +211,13 @@ def estado_transporte(transporte=None):
     Solo es un diagnóstico: no concede permiso. La reserva y el envío repiten
     por su cuenta comprobaciones más estrictas.
     """
+    from herramientas import produccion_nan
+    if type(transporte) is produccion_nan.Cuenta:
+        try:
+            produccion_nan._garantia()
+            return _estado(True)
+        except PermissionError:
+            return _estado(False, "Sin garantía de exclusión de paquetes")
     if transporte is None:
         if nan_fundadores.solo_ficticios():
             return _estado(False, "Modo solo ficticios")

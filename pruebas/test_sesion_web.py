@@ -47,6 +47,17 @@ class PortalAutomatico(unittest.TestCase):
     def test_portal_hasta_chat_privado(self):
         self.ejecutar('chat')
 
+    def test_bloqueo_sin_garantia(self):
+        import subprocess
+        import sys
+        cmd = [sys.executable, '-B', '-m', 'servidor.agentes.sesion_web', '--directorio', 'ficticio', '--nan']
+        r = subprocess.run(cmd, capture_output=True, text=True)
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (1, '',
+            'NaN no acredita la exclusión de paquetes y cargos adicionales\n'))
+
+    def test_reserva_nan(self):
+        self.ejecutar('reserva')
+
     def ejecutar(self, modo):
         import os
         import subprocess
@@ -111,7 +122,8 @@ def recorrido():
     catalogo.PROVIDER_RATES = flujo._referencias(instante)
     ficha = flujo._fondo(instante)
     directorio = instalar.private(raiz / 'perfiles')
-    chat = sys.argv[1] == 'chat'
+    reserva = sys.argv[1] == 'reserva'
+    chat = reserva or sys.argv[1] == 'chat'
     if chat:
         plan = c.form(c.manage(proyecto), 'founder_preferences', proyecto)
         for name in ('Atlas', 'Nara', 'Vega', 'Lira', 'Iris'):
@@ -149,9 +161,27 @@ def recorrido():
             c.assertEqual(c.client.post(c.url('start_real', proyecto), confirmar).status_code, 302)
         c.assertLessEqual(len(pasos), 4)
 
+    transporte = canal_local(envios) if chat else flujo._transporte(envios, False)
+    if reserva:
+        from herramientas import produccion_nan as prod
+        from herramientas.saldo_nan import Saldo
+        from herramientas.capacidades_nan import Capacidad
+        from decimal import Decimal
+        saldo = Saldo(ficha['period_start'], ficha['period_end'], 150000000, Decimal(0), False, instante, None)
+        caps = {m: Capacidad(m, 'chat', 64000, 64000, 32000, True, ('high',), True, 'total')
+                for m in web.MODELS.values()}
+        panel = {'deepseek-v4-flash': ('10,5', '0,21', '42'), 'qwen4-max': ('70,65', '3,55', '212')}
+        with c.assertRaises(PermissionError):
+            prod.preparar(c.owner, ficha, panel)
+        c.addCleanup(patch.stopall)
+        patch.object(prod, '_garantia', return_value=None).start()
+        patch.object(prod.saldo_nan, 'consultar', return_value=saldo).start()
+        patch.object(prod.capacidades_nan, 'consultar', return_value=caps).start()
+        patch.object(prod, 'crear_canal', return_value=transporte).start()
+        transporte = prod.preparar(c.owner, ficha, panel)
     sesion.atender(directorio, c.owner, ficha, dict(vistos={}, nuevas=True),
                    lambda: len(envios) == 2, leer=solicitud_vigente, inicio=inicio,
-                   esperar=portal, transporte=canal_local(envios) if chat else flujo._transporte(envios, False))
+                   esperar=portal, transporte=transporte)
     c.assertEqual(pasos, [0, 1])
     c.assertEqual(FounderAttempt.objects.filter(reconciled_at__isnull=False).count(), 2)
     c.assertIn('Original cerrado', flujo._panel(c, proyecto))
