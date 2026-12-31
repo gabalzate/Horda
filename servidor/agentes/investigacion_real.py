@@ -54,6 +54,26 @@ def _turno(scope, profile, phase, cut):
     return turn
 
 
+def _para_peticion(scope, turn):
+    """El esfuerzo pertenece a la petición, no al contrato cerrado del fondo."""
+    turn = turn.copy()
+    agent, model = turn["agent_id"], turn["model"]
+    if "founder_plan" in scope:
+        identities = scope["identities"]
+        names = [n for n, uid in identities.items() if uid == agent]
+        plan = scope["founder_plan"]
+        if (type(plan) is not dict or identities.keys() != {"Atlas", "Nara"}
+                or plan.keys() != identities.keys() or len(names) != 1):
+            raise PermissionError("Identidades del plan no acreditadas.")
+        name = names[0]
+        row = plan[name]
+        if type(row) is not dict or row.get("model") != model or scope["models"][name] != model:
+            raise PermissionError("Modelo ajeno al plan del fundador.")
+        if "effort" in row and row["effort"] != "":
+            turn["effort"] = row["effort"]
+    return turn
+
+
 @dataclass(frozen=True)
 class _Paso:
     scope: dict
@@ -420,7 +440,7 @@ def paso(project_id, *, user, transporte):
         if (type(coverage) is not dict or coverage.keys() != {"ready", "reason"}
                 or coverage["ready"] is not True or coverage["reason"] != ""):
             return _estado("blocked", "El fondo no acredita la cobertura del turno.")
-        request = turno_fundador.peticion_real(step.turn, step.context)
+        request = turno_fundador.peticion_real(_para_peticion(step.scope, step.turn), step.context)
         lease = confirmed = None
 
         def vincular(project, rid):

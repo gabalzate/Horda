@@ -1697,7 +1697,12 @@ def _panel_connection(project, user, cut, *, configured=None):
     """Consultar el latido local sin reconstruir permisos y fondo del ensayo."""
     from . import activacion_real
 
-    models = activacion_real._modo_perfiles()
+    # Las proyecciones históricas sin plan solo conocen los modelos iniciales.
+    plan = getattr(activacion_real, 'plan_real', None)
+    try:
+        models = plan.modelos_proyecto(project.pk) if plan else activacion_real._modo_perfiles()
+    except ValueError:
+        return None
     names = activacion_real._nombres_proyecto(project)
     if not names.intersection(models):
         return None

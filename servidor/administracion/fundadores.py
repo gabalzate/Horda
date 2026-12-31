@@ -224,7 +224,7 @@ def _checked_profiles(user, project_id, *, period_end=None):
             expired = _contact_expiry(contact) <= now
             if online and expired:
                 raise ValueError("Ficha en línea con contacto caducado")
-        if model != local.get(name) and (project_id is None or model != REAL_MODELS.get(name)):
+        if model != local.get(name) and (project_id is None or model != activacion_real.plan_real.modelos_proyecto(project_id).get(name)):
             if not expired:
                 raise ValueError("Modelo de fundador no reconocido")
             # Un contacto antiguo puede documentar un cambio de modelo. Conservar
@@ -814,7 +814,7 @@ def _online_profiles(project, user):
         present = {item["name"] for item in activacion_real.presencia(project.pk, user=user)}
         names = activacion_real._nombres_proyecto(project)
         return [dict(name=name, model=model, online=name in present)
-                for name, model in activacion_real._modo_perfiles().items() if name in names]
+                for name, model in activacion_real.plan_real.modelos_proyecto(project.pk).items() if name in names]
     except (*REAL_ERRORS, *BOOK_ERRORS):
         return None
 
@@ -925,6 +925,11 @@ def _fund_limits(config, models):
             and activacion_real._topes_del_fondo(daily, individual, (identities[name] for name in models)))
 
 
+def _modelos_vinculados(binding):
+    models = binding.get('models') if isinstance(binding, dict) else None
+    return models if activacion_real.plan_real.par_valido(models, activacion_real._modo_perfiles()) else {}
+
+
 def _current_binding(project_id, config, binding, models, now):
     """El vínculo identifica al proyecto y sus modelos en el periodo vigente del fondo."""
     start, end = config.get("period_start"), config.get("period_end")
@@ -963,7 +968,7 @@ def _corroborated_limits(project_id, link, limits, saved):
         # Canal previo al alta. _link_reader ya descartó la desaparición de un fondo.
         return limits
     if (not isinstance(config, dict) or not isinstance(binding, dict)
-            or not _fund_linked(project_id, config, binding, activacion_real._modo_perfiles(), now)):
+            or not _fund_linked(project_id, config, binding, _modelos_vinculados(binding), now)):
         return "unchecked"
     return "changed" if _limits_differ(config, binding, saved.data) else limits
 
@@ -988,7 +993,7 @@ def _corroborated_fund(project_id, link, limits, saved):
         return "local", "unchecked", uncertain, True
     if not isinstance(binding, dict):
         return "unlinked", "unchecked", uncertain, True
-    models = activacion_real._modo_perfiles()
+    models = _modelos_vinculados(binding)
     if not _fund_linked(project_id, config, binding, models, now):
         return "unverified", "unchecked", uncertain, True
     if _limits_differ(config, binding, saved.data):
@@ -1075,7 +1080,7 @@ def _real_fund(project, user, balance, reason, saved, own, rejected, link):
         return "local", rates, limits, True
     if not isinstance(binding, dict):
         return "unlinked", rates, limits, True
-    models = activacion_real._modo_perfiles()
+    models = _modelos_vinculados(binding)
     if models:
         if not _rates_valid(binding, models):
             rates = "pending"
@@ -1121,7 +1126,8 @@ def _real_presence(project, user, profiles, read_profiles=None, read_link=None):
         cards = {item["name"]: item for item in entries}
         if online:
             models = {item["name"]: item["model"] for item in profiles}
-            if models != REAL_MODELS or any(cards[name]["model"] is None for name in online):
+            expected = _modelos_vinculados(binding) if binding else activacion_real.plan_real.modelos_proyecto(project.pk)
+            if models != expected or any(cards[name]["model"] is None for name in online):
                 return "unchecked"
             status = "done" if online == {"Atlas", "Nara"} else "partial"
             # Solo antes del alta del fondo basta la acreditación local. Si el vínculo
@@ -1151,7 +1157,9 @@ def _real_presence(project, user, profiles, read_profiles=None, read_link=None):
                             contact, config["period_start"], config["period_end"], now) is None):
                     return "unchecked"
             return status
-        models = activacion_real._modo_perfiles()
+        # Un vínculo mal formado no acredita presencia, pero se contrastan
+        # igualmente los contactos de los dos nombres para explicar el rechazo.
+        models = _modelos_vinculados(binding) or activacion_real._modo_perfiles()
         # Los contactos del ensayo local no son presencia del modo real.
         if not models or not isinstance(binding, dict) or not config["included_micros"]:
             return "missing"
@@ -1317,12 +1325,20 @@ def real_info(project, user, balance=None, read_profiles=None, read_link=None):
             public = block
     elif presence == "unchecked" and (not public or public in FUND_DEFERRED):
         public = "presence_unchecked"
+    # Mantener ambas filas de diagnóstico aunque el vínculo no sea legible.
+    if link and link[1] is not None:
+        expected = _modelos_vinculados(link[1]) or REAL_MODELS
+    else:
+        try:
+            expected = activacion_real.plan_real.modelos_proyecto(project.pk) or REAL_MODELS
+        except ValueError:
+            expected = REAL_MODELS
     return dict(
         ready=ready, active=active, unknown=unknown, reason=public, block=block,
         contradicted=_contradicted(summary, link), unverified=_unverified(summary, link),
         reason_text=_real_reason(public) if public else "",
         profiles=[dict(item, limit=limits.get(item["name"])) for item in profiles or ()
-                  if item["name"] in REAL_MODELS and item["model"] == REAL_MODELS[item["name"]]],
+                  if item["name"] in expected and item["model"] == expected[item["name"]]],
         presence_checked=presence != "unchecked", online=online, daily_tokens=daily,
         guide=guide, permit=dict(permit.data, execution_id=permit.pk.hex) if permit else None)
 
@@ -1346,6 +1362,8 @@ def _intention_changed(project, user, intention, scope):
     binding = activacion_real._vinculo(fundadores._Book(None), project.pk, config)
     current = activacion_real._alcance(project, config, {field: scope[field] for field in SCOPE_ESTIMATES},
                                        scope["allow_children"], binding)
+    plan = activacion_real.plan_real.plan_proyecto(project, activacion_real._modo_perfiles())
+    activacion_real._fijar_plan(current, plan)
     return activacion_real._digest(intention.data) != activacion_real._digest(current)
 
 
@@ -1539,6 +1557,8 @@ def _page(request, project, *, error=None, status=200, real_error=None, real_own
                         or latest.pk.hex != confirm["intention_id"]
                         or _intention_changed(project, user, latest, confirm)):
                     confirm, real_error, real_own, status = None, "intention_stale", True, 409
+                else:
+                    confirm['founder_plan'] = latest.data.get('founder_plan', {})
             except (*REAL_ERRORS, *BOOK_ERRORS):
                 confirm, real_error, real_own, status = None, "fund_unchecked", True, 409
     values = _form_values(request.POST)
@@ -1681,7 +1701,7 @@ def _connection_block(project, user, limits, present, *, read_balance=None, read
     """
     read_link = read_link or _link_reader(project)
     try:
-        models = activacion_real._modo_perfiles()
+        models = activacion_real.plan_real.modelos_proyecto(project.pk)
         profiles = [dict(name=name, model=model, online=name in present) for name, model in models.items()]
         presence = _real_presence(project, user, profiles, read_profiles, read_link)
         balance, link = (read_balance or _summary_reader(user))(), read_link()
@@ -1791,7 +1811,7 @@ def _preparation_block(project, user, read_balance, read_profiles, read_link=Non
         return ""
     read_link = read_link or _link_reader(project)
     profiles = [dict(name=name, model=model, online=True)
-                for name, model in activacion_real._modo_perfiles().items()]
+                for name, model in saved.data['models'].items()]
     presence = _real_presence(project, user, profiles, read_profiles, read_link)
     fund, rates, limits, incomplete = _real_fund(
         project, user, read_balance(), "", saved, True, "", read_link())

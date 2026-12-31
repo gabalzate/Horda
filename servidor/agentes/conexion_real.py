@@ -226,15 +226,30 @@ def estado_transporte(transporte=None):
     return _estado(True)
 
 
-def estado_presencia(cards, identidades, *, now):
+def modelos_proyecto(project_id):
+    from servidor.administracion.plan_real import modelos_proyecto as consultar
+
+    models = consultar(project_id)
+    if not presupuesto_real.modelos_validos(models):
+        raise ValueError("Perfiles de proyecto no válidos")
+    return models.copy()
+
+
+def _modelos_servicio(servicios):
+    # Los dobles históricos no disponen de proyecto persistido.
+    return servicios.modelos() if hasattr(servicios, "modelos") else perfiles()
+
+
+def estado_presencia(cards, identidades, *, now, models=None):
     """Exigir en el portal una ficha vigente y exacta por fundador."""
     pendiente = _estado(False, "El portal no acredita a Atlas y Nara")
     if type(cards) is not list or any(type(card) is not dict for card in cards):
         return pendiente
     # Una ficha adicional, aunque sea de otro fundador, tampoco es admisible.
-    if len(cards) != len(perfiles()):
+    models = perfiles(models)
+    if len(cards) != len(models):
         return pendiente
-    for name, model in perfiles().items():
+    for name, model in models.items():
         agent_id = identidades.get(name)
         propias = [card for card in cards
                    if card.get("name") == name or card.get("agent_id") == agent_id]
@@ -260,7 +275,7 @@ def estados(servicios, identidades, event_id, *, transporte=None, now=None):
                  and len(set(identidades.values())) == len(identidades))
     return dict(
         identidades=_estado(completas, "Faltan identidades locales por preparar"),
-        presencia=_consultar(lambda: estado_presencia(servicios.presencia(), identidades, now=now),
+        presencia=_consultar(lambda: estado_presencia(servicios.presencia(), identidades, now=now, models=_modelos_servicio(servicios)),
                              "El portal no acredita a Atlas y Nara"),
         transporte=estado_transporte(transporte),
         fondo=_consultar(servicios.fondo, "Fondo no disponible"),
@@ -410,6 +425,7 @@ def _servicios(project_id, user):
 
     return SimpleNamespace(
         project_id=project_id,
+        modelos=seguro(lambda: modelos_proyecto(project_id)),
         titular=seguro(lambda: titular(user)),
         # Contrasta la cuenta que recibe la conexión, no la que conserva el servicio.
         acreditar=seguro(lambda cuenta: _contrastar_titular(project_id, cuenta)),
@@ -1138,9 +1154,9 @@ def _identificar(directory, previas, *, crear, nombres=None, acreditadas=None, p
     return identidades
 
 
-def _ficha(fondo):
+def _ficha(fondo, models=None):
     """Validar el formato y copiar la ficha. El contraste corresponde al libro."""
-    copia = presupuesto_real.copiar_campos_fondo(fondo, error=FondoInvalido)
+    copia = presupuesto_real.copiar_campos_fondo(fondo, error=FondoInvalido, models=models)
     if any(type(v) is not str or not 0 < len(v) <= 128 or v.strip() != v or not v.isprintable()
            for v in copia["versions"].values()):
         raise FondoInvalido("Falta una versión de tarifa válida por modelo")
@@ -1173,7 +1189,7 @@ def _preparar_fondo(directory, previas, ficha, *, user, servicios, anotaciones, 
             _exigir_exclusion()
         try:
             cambio = presupuesto_real.preparar_fondo(
-                servicios.project_id, user=user, identidades=identidades.copy(), ficha=ficha)
+                servicios.project_id, user=user, identidades=identidades.copy(), ficha=ficha, models=_modelos_servicio(servicios))
         except PermissionError as exc:
             raise FondoSinAcreditar(
                 _motivo(str(exc), "El fondo no está acreditado para esta conexión")) from None
@@ -1272,7 +1288,7 @@ def _anotar_y_preparar_local(directory, anotaciones, *, user, servicios, confirm
         _contrastar_marcas(directory, marcas)
 
 
-def _emparejar(directory, identidades, user, links):
+def _emparejar(directory, identidades, user, links, models=None):
     """Vincular cada perfil al titular con la constancia local del anfitrión.
 
     El libro exige un fondo registrado. Su rechazo se propaga sin alternativa local.
@@ -1292,7 +1308,7 @@ def _emparejar(directory, identidades, user, links):
     runners = {
         name: planificar.open_runner(directory / name.lower(), name.lower(), identidades[name],
                                      web_key=public, capacity=1, model=model, clock=clock)
-        for name, model in perfiles().items()
+        for name, model in perfiles(models).items()
     }
     for name, runner in runners.items():
         if user is not None:
@@ -1324,7 +1340,7 @@ def _conectado(directory, *, user, servicios, transporte=None, fondo=None, confi
         # Con fondo, la cuenta es obligatoria aunque los servicios no sepan acreditarla.
         presupuesto_real._validar_usuario(user)
     _acreditar_cuenta(servicios, user)
-    ficha = None if fondo is None else _ficha(fondo)
+    ficha = None if fondo is None else _ficha(fondo, _modelos_servicio(servicios))
     if ficha is not None and not callable(getattr(presupuesto_real, "preparar_fondo", None)):
         raise FondoSinAcreditar("El alta privada del fondo todavía no está disponible")
     if user is not None:
@@ -1362,7 +1378,10 @@ def _conectado(directory, *, user, servicios, transporte=None, fondo=None, confi
                     if con_cuenta:
                         _exigir_exclusion()
                         _revalidar_pareja(identidades, user=user, exigir_fondo=True)
-                    _emparejar(directory, identidades, user, links)
+                    if hasattr(servicios, "modelos"):
+                        _emparejar(directory, identidades, user, links, _modelos_servicio(servicios))
+                    else:
+                        _emparejar(directory, identidades, user, links)
             yield trabajador
         finally:
             trabajador.cerrar()
@@ -1402,8 +1421,8 @@ def comprobar(directory, *, user, servicios):
     return identidades, estados(servicios, identidades, event_id)
 
 
-def _mostrar_identidades(identidades):
-    for name, model in perfiles().items():
+def _mostrar_identidades(identidades, models=None):
+    for name, model in perfiles(models).items():
         agent_id = identidades.get(name)
         print(name, "·", agent_id[:12] if agent_id else "Sin preparar", "·", model, flush=True)
 
@@ -1465,7 +1484,7 @@ def _pedir_entero(texto):
     return int(valor)
 
 
-def _pedir_fondo():
+def _pedir_fondo(models=None):
     """Datos no secretos elegidos por el titular. Ninguno tiene valor por defecto."""
     print("Datos del periodo incluido. No escribas claves. Nada se consulta al proveedor.")
     ficha = dict(period_start=_pedir_instante("Inicio del periodo"),
@@ -1475,22 +1494,22 @@ def _pedir_fondo():
     ficha["individual"] = {name: _pedir_entero("Tope diario de " + name + ", en tokens")
                            for name in perfiles()}
     ficha["versions"] = {model: input("Versión de la tarifa de " + model + " > ").strip()
-                         for model in perfiles().values()}
+                         for model in dict.fromkeys(perfiles(models).values())}
     ficha["included_only"] = input(
         "Si las recargas están excluidas escribe SIN RECARGAS > ").strip() == "SIN RECARGAS"
-    ficha = _ficha(ficha)
+    ficha = _ficha(ficha, models)
     if input("Para solicitar el alta con estos datos escribe ACREDITAR > ").strip() != "ACREDITAR":
         raise Impedimento("Alta del fondo cancelada. No se ha conectado")
     return ficha
 
 
-def _confirmar_conexion():
+def _confirmar_conexion(models=None):
     """Opciones de conexión, o None si el titular no confirma."""
     print("Conectar registra la presencia si ya consta el fondo. El inicio se autoriza después en el portal.")
     print("Para acreditar además el fondo del periodo escribe CONECTAR CON FONDO.")
     orden = input("Para conectar este proyecto escribe CONECTAR > ").strip()
     if orden == "CONECTAR CON FONDO":
-        return dict(fondo=_pedir_fondo())
+        return dict(fondo=_pedir_fondo(models))
     return {} if orden == "CONECTAR" else None
 
 
@@ -1528,7 +1547,7 @@ def _ejecutar(args):
     servicios = _servicios(args.proyecto, user)
     if args.comprobar:
         identidades, actuales = comprobar(args.directorio, user=user, servicios=servicios)
-        _mostrar_identidades(identidades)
+        _mostrar_identidades(identidades, _modelos_servicio(servicios))
         _mostrar_estados(actuales)
         print("La Horda · Comprobación terminada sin envíos")
         return 0
@@ -1537,7 +1556,7 @@ def _ejecutar(args):
         servicios.titular()
     except PermissionError:
         raise Impedimento("Solo el titular del proyecto puede conectar") from None
-    opciones = _confirmar_conexion()
+    opciones = _confirmar_conexion(_modelos_servicio(servicios))
     if opciones is None:
         return 0
     # También sin fondo: la primera pareja anotada será obligatoria en adelante.
@@ -1545,7 +1564,7 @@ def _ejecutar(args):
     with (_stopping() as parar,
           _conectado(args.directorio, user=user, servicios=servicios, confirmacion=confirmacion,
                      **opciones) as trabajador):
-        _mostrar_identidades({name: link.agent_id for name, link in trabajador.links.items()})
+        _mostrar_identidades({name: link.agent_id for name, link in trabajador.links.items()}, _modelos_servicio(servicios))
         if trabajador.local:
             print("La Horda ·", PREPARACION_LOCAL, flush=True)
         print("Ctrl+C para desconectar", flush=True)

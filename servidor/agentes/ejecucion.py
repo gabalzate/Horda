@@ -189,6 +189,8 @@ def alcance_real(project, graph, event_id, *, user):
                   allow_children=scope["allow_children"], limits={k: limits[k] for k in fields},
                   identities=scope["identities"], models=scope["models"], expires_at=scope["expires_at"],
                   origin=scope["origin"])
+    if 'founder_plan' in scope:
+        result['founder_plan'] = scope['founder_plan']
     offers = rows.filter(kind="market.publish", data__planning_start=opening.sequence)
     offer = offers.first()
     if not offer:

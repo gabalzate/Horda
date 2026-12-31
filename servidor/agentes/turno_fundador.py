@@ -118,12 +118,12 @@ def perfiles_reales(project_id, event_id, *, user):
     from time import time
     from servidor.administracion import activacion_real
     from servidor.administracion.moderacion import channel_restricted
-    from . import presupuesto_real
+    from .conexion_real import modelos_proyecto
     from .models import FounderEvent
 
-    models = presupuesto_real.perfiles()
+    models = modelos_proyecto(project_id)
     cards = activacion_real.presencia(project_id, user=user)
-    if (models != {"Atlas": "deepseek-v4-flash", "Nara": "qwen4-max"} or type(cards) is not list):
+    if type(cards) is not list:
         raise PermissionError("Faltan los perfiles del modo real.")
     pair = {}
     for card in cards:
@@ -186,7 +186,8 @@ def peticion_real(turno, context):
     if maximum <= 0:
         raise ValueError("La previsión no cubre la entrada y la respuesta.")
     return nan_fundadores.validar_peticion(dict(
-        model=turno["model"], messages=messages, max_tokens=maximum, request_id=turno["request_id"]))
+        model=turno["model"], messages=messages, max_tokens=maximum, request_id=turno["request_id"],
+        **({"effort": turno["effort"]} if "effort" in turno else {})))
 
 
 def completar_real(request, *, transporte, vinculo=None):

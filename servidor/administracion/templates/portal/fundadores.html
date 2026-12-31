@@ -308,6 +308,9 @@
             {% if real_confirm.allow_children %}<input type="hidden" name="real_children" value="1">{% endif %}
             <p id="real-alcance">P1 · {{ real_confirm.target_version }} · {{ real_confirm.estimated_minutes }} min · {{ real_confirm.estimated_tokens }} + {{ real_confirm.margin }} tokens ·
               {% if real_confirm.allow_children %}{% if en %}Includes subquestions{% else %}Incluye subpreguntas{% endif %}{% else %}{% if en %}P1 only{% else %}Solo P1{% endif %}{% endif %}</p>
+            {% for name, row in real_confirm.founder_plan.items %}
+            <p>{{ name }} · <code>{{ row.model }}</code> · {% if en %}Reasoning{% else %}Pensamiento{% endif %}: {% if row.effort %}{{ row.effort }}{% elif en %}Provider default{% else %}Predeterminado del proveedor{% endif %}</p>
+            {% endfor %}
             <p>{% if en %}Reservation per turn{% else %}Reserva por turno{% endif %}: <strong>{{ real_confirm.estimated_tokens|add:real_confirm.margin }} tokens</strong></p>
             {% include 'portal/coste_nan.html' %}
             <p class="hint" id="real-condiciones">{% if en %}This review grants no permission to spend. When you confirm, La Horda checks that Atlas and Nara are still connected to this project and that the fund period, included amount, rates and limits have stayed the same since preparation.{% else %}Esta revisión no autoriza gasto. Al confirmar, La Horda comprueba que Atlas y Nara siguen conectados a este proyecto y que el periodo, el importe incluido, las tarifas y los topes del fondo siguen iguales desde la preparación.{% endif %}</p>

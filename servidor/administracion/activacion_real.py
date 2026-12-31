@@ -50,6 +50,7 @@ from servidor.investigacion.acciones import append, editing, timeline
 from servidor.investigacion.grafo import snapshot
 from .configuracion import real_estimates, real_identifier, real_limits
 from .estado import project_state
+from . import plan_real
 from .models import Project
 from .proyectos import NotAuthorized, _digest, require_owner
 
@@ -186,7 +187,7 @@ def _entrada(item):
     return {k: item[k] for k in _PRESENCE_KEYS}
 
 
-def registrar_presencia(registros, *, identidades=None, now=None):
+def registrar_presencia(registros, *, identidades=None, now=None, project_id=None):
     """Canal de preparación local previa al fondo. Registra o renueva sin envío.
 
     Cada registro es {name, model, agent_id, expires_at}. Solo se admiten perfiles del
@@ -201,7 +202,7 @@ def registrar_presencia(registros, *, identidades=None, now=None):
     entries = [_entrada(item) for item in registros]
     if len({e["name"] for e in entries}) != len(entries):
         raise ValueError("Perfil repetido en la presencia")
-    profiles = _modo_perfiles()
+    profiles = _modo_perfiles() if project_id is None else plan_real.modelos_proyecto(project_id)
     if not profiles:
         raise NotAuthorized("profiles_unavailable")
     accredited = _identidades_acreditadas()
@@ -313,14 +314,19 @@ def _presentes_con_libro(project, now, book):
 
 def _presentes(project, now):
     """Presencia del proyecto en el libro o, antes del alta, en la caché local."""
-    profiles = _modo_perfiles()
+    current, book = _libro_presencia.get()
+    from servidor.agentes import fundadores
+    try:
+        if current is not project or book is None:
+            book = fundadores._Book(now)
+        profiles = plan_real.modelos_proyecto(project.pk, book=book)
+    except ValueError:
+        return []
     if not profiles:
         return []
     accredited, names = _identidades_acreditadas(), _nombres_proyecto(project)
     if _fondo_registrado():
-        current, book = _libro_presencia.get()
-        return _presencia_fondo(project, now, profiles, accredited, names,
-                                book=book if current is project else None)
+        return _presencia_fondo(project, now, profiles, accredited, names, book=book)
     found = []
     for name, model in profiles.items():
         entry = cache.get(PRESENCE_KEY + ":" + name)
@@ -393,7 +399,7 @@ def _config_valida(project, row):
     profiles = data["profiles"]
     if (type(profiles) is not dict or profiles.keys() != {"Atlas", "Nara"}
             or not all(real_identifier(uid) for uid in profiles.values())
-            or not data["models"] or data["models"] != _modo_perfiles()):
+            or not plan_real.par_valido(data['models'], _modo_perfiles())):
         return False
     try:
         real_limits(dict(daily_tokens=data["daily_tokens"], individual=data["individual"]), profiles.values())
@@ -451,10 +457,12 @@ def _vinculo(book, project_id, config):
 
 
 def _diagnostico(project, graph, user, now, *, book=None):
-    profiles = _modo_perfiles()
+    profiles = plan_real.modelos_proyecto(project.pk, book=book)
     names = _nombres_proyecto(project)
     present = {e["name"]: e for e in _presentes_con_libro(project, now, book)}
-    listing = [dict(name=n, model=m, online=n in present) for n, m in profiles.items() if n in names]
+    # Incluso con un vínculo ilegible el portal debe explicar ambos perfiles.
+    display = profiles or _modo_perfiles()
+    listing = [dict(name=n, model=m, online=n in present) for n, m in display.items() if n in names]
     config = _config_row(graph)
     binding = None
     state = project_state(project.pk, until=graph.cut)
@@ -462,6 +470,8 @@ def _diagnostico(project, graph, user, now, *, book=None):
         reason = str(state)
     elif not _raiz(project, graph):
         reason = "execution_version_changed"
+    elif not profiles and display:
+        reason = "connection_changed"
     elif not profiles or any(name not in names for name in profiles):
         reason = "profiles_unavailable"
     elif len(present) != len(profiles):
@@ -518,6 +528,8 @@ def _vigente(project, graph, config, *, book=None):
                                 estimated_tokens=data.get("estimated_tokens"), margin=data.get("margin"))
         binding = _vinculo(book if book is not None else fundadores._Book(None), project.pk, config)
         scope = _alcance(project, config, limits, data["allow_children"], binding)
+        if 'founder_plan' in data:
+            _fijar_plan(scope, plan_real.validar_plan(data['founder_plan'], scope['models'], _modo_perfiles()))
     except (ValueError, NotAuthorized):
         return None
     if _digest(intention.data) != _digest(scope):
@@ -617,7 +629,7 @@ def conectar(project_id, *, user, config, now=None):
         # El diagnóstico que devolvemos tampoco debe remontarse a un contacto ya vencido.
         if now is not None and _fondo_registrado():
             now = max(now, book.now)
-        models = _modo_perfiles()
+        models = plan_real.modelos_proyecto(project.pk, book=book)
         activity = project_state(project.pk, until=graph.cut)
         # El mismo orden que _diagnostico.
         if activity != "active":
@@ -702,7 +714,16 @@ def _alcance_disponible(project, graph, user, now, book, limits, allow_children)
     _, config, reason, binding = _diagnostico(project, graph, user, _now(now), book=book)
     if reason:
         raise NotAuthorized(reason)
-    return _alcance(project, config, limits, allow_children, binding)
+    scope = _alcance(project, config, limits, allow_children, binding)
+    _fijar_plan(scope, plan_real.plan_proyecto(project, _modo_perfiles()))
+    return scope
+
+
+def _fijar_plan(scope, plan):
+    if plan is not None:
+        if {name: row['model'] for name, row in plan.items()} != scope['models']:
+            raise NotAuthorized('connection_changed')
+        scope['founder_plan'] = plan
 
 
 def _exigir_misma_solicitud(data, limits, allow_children):
