@@ -45,7 +45,12 @@
 </section>
 {% if request.founder_model_limits %}{% include "portal/limites_modelos.html" %}{% endif %}
 {% if owner and project %}<h2 id="paso-conexion">2 · {% if en %}Connections{% else %}Conexiones{% endif %}</h2>{% endif %}
-{% if executor_state == 'off' or executor_state == 'starting' %}
+{% if dynamic_owner %}
+{% if prerequisite %}<p role="alert" data-code="{{ prerequisite }}">{{ prerequisite_text }}</p>{% endif %}
+{% if session_error %}<p role="alert" data-code="{{ session_code }}">{{ session_error }}</p>{% endif %}
+{% if executor_state == 'waiting' or executor_state == 'ready' %}{% include "portal/solicitud_nan.html" %}{% elif executor_state == 'off' or executor_state == 'starting' %}
+<p>{% if en %}Wait until the executor is waiting for a connection.{% else %}Espera a que el ejecutor esté esperando conexión.{% endif %}</p>{% endif %}
+{% elif executor_state == 'off' or executor_state == 'starting' %}
 <p>{% if en %}Wait until the executor is waiting for a connection.{% else %}Espera a que el ejecutor esté esperando conexión.{% endif %}</p>
 {% elif executor_state == 'ready' and nan_state != 'ready' and nan_state != 'checking' and nan_state != 'pending' %}
 <p>{% if en %}Executor ready. Refresh to check the session.{% else %}Ejecutor listo. Actualiza para comprobar la sesión.{% endif %}</p>

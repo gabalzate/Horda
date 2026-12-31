@@ -65,10 +65,15 @@ _PRIVADAS = (*_NAN, 'LA_HORDA_DIAGNOSTICOS', 'LA_HORDA_SIN_RED', 'LA_HORDA_SOLO_
 
 
 def _recuperador(home):
-    if (not all(os.environ.get(k) for k in _NAN) or os.environ[_NAN[1]] != '1'
+    project = os.environ.get(_NAN[0])
+    if not project and os.environ.get('LA_HORDA_NAN_OWNER'):
+        from servidor.administracion.selector_ejecutor import seleccionado
+        project = seleccionado()
+    if (not project or not os.environ.get(_NAN[2]) or os.environ.get(_NAN[1]) != '1'
             or (home / 'detener').exists()):
         return None
     env = {k: os.environ[k] for k in (*_PRIVADAS, 'HOME', 'PATH', 'DJANGO_SETTINGS_MODULE') if k in os.environ}
+    env[_NAN[0]] = project
     return subprocess.Popen([sys.executable, '-B', '-s', '-m', 'herramientas.entorno',
                              '--recuperar', str(os.getpid())], cwd=ROOT, env=env,
                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,

@@ -157,7 +157,7 @@
               {% else %}
                 <p class="ajuste-fijo"><span>{{ item.label }}</span>
                   <strong{% if item.value is None %} class="muted"{% endif %}>{{ item.value|default_if_none:pending }}</strong></p>
-                <p class="hint">{% if item.option.key == 'individual_limits' %}{% get_current_language as lang %}{% if lang == 'en' %}Set per-model limits when connecting the founding agents.{% else %}Define los límites por modelo al conectar a los fundadores.{% endif %}{% else %}{{ item.help }}{% endif %}</p>
+                <p class="hint">{% if item.option.key == 'individual_limits' %}{% get_current_language as lang %}{% if lang == 'en' %}Assign tokens to each founding agent, not per-model limits.{% else %}Asigna tokens a cada agente fundador, no límites por modelo.{% endif %}{% else %}{{ item.help }}{% endif %}</p>
               {% endif %}
             </div>
           {% endfor %}

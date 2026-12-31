@@ -19,8 +19,13 @@ def modelos_validos(models):
 
 def habilitado(pid):
     from django.conf import settings
-    return (getattr(settings, 'LA_HORDA_NAN_TOKEN_TEST', False) is True
-            and getattr(settings, 'LA_HORDA_NAN_PROJECT', None) == pid)
+    if not pid or getattr(settings, 'LA_HORDA_NAN_TOKEN_TEST', False) is not True:
+        return False
+    fixed = getattr(settings, 'LA_HORDA_NAN_PROJECT', None)
+    if fixed is not None:
+        return fixed == pid
+    from servidor.administracion.selector_ejecutor import seleccionado
+    return seleccionado() == pid
 
 
 def _solicitudes(pid, modelos, now, start, end, *, bloquear=False, **filtros):

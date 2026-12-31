@@ -84,8 +84,11 @@ def _reconexion():
         caso.assertEqual(fallo.exception.error['code'], 'credit_limit')
         saldo['available_micros'] = 900
         book.runs['anterior'] = dict(project_id='p', model=seleccion['Atlas'], reserved_tokens=100_000_000)
+        # El consumo histórico del modelo no agota la nueva sesión.
+        caso.assertEqual(estimar(binding)[2], 30)
+        caso.assertNotIn('model_caps', binding)
         with caso.assertRaises(f.Rejected) as fallo:
-            estimar(binding)
+            f._estimate(book, 'Atlas', 10, session_cap=9, project_id='p', binding=binding)
         caso.assertEqual(fallo.exception.error['code'], 'token_limit')
         query.return_value.filter.assert_called_with(owner='u', project_id='p', requested_at=fecha,
                 state__in=('checking', 'ready'), session_budget=True, token_test=True,

@@ -1642,12 +1642,13 @@ def _page(request, project, *, error=None, status=200, real_error=None, real_own
     if project and grant is None and not (unread or real_error or confirm):
         error, status = "version", 409
     from .solicitud_conexion import solicitud_vigente
-    from .solicitud_nan import estado_web, token_enabled
+    from .solicitud_nan import estado_web, token_enabled, modo_titular
     selected = solicitud_vigente(user) if project and project.root.author_id == require_administrator(user) else None
     from .arranque_ejecutor import estado
     owner = bool(project and project.root.author_id == require_administrator(user))
     executor = estado(user, project) if owner else 'unavailable'
-    session_context = _session_context(project, user) if owner and token_enabled(project.pk) else {}
+    dynamic = modo_titular(user)
+    session_context = _session_context(project, user) if owner and (dynamic or token_enabled(project.pk)) else {}
     if session_context.get('session_ready') and real and real['online'] and not real['active'] and not real['unknown']:
         # La solicitud conectada es la referencia, no el plan editable ni la conexión anterior.
         allocations = session_context['connected_allocations']
@@ -1661,8 +1662,8 @@ def _page(request, project, *, error=None, status=200, real_error=None, real_own
                                        'Guarda en este proyecto las asignaciones de la sesión conectada antes de preparar el lanzamiento.')
     return render(request, "portal/fundadores.html", dict(
         **session_context,
-        executor_state=executor, can_start_executor=executor == 'off',
-        nan_token_test=token_enabled(project.pk if project else None),
+        dynamic_owner=dynamic, executor_state=executor, can_start_executor=executor == 'off',
+        nan_token_test=dynamic or token_enabled(project.pk if project else None),
         auto_retry_available=bool(confirm and confirm.get('token_test') and latest.data.get('question_id') == 'P1'
                                   and project.settings_snapshot.get('trial', {}).get('simulated_agents') is True),
         resume_originals=bool(confirm and latest.data.get('session_budget') is True and
@@ -1695,6 +1696,9 @@ def manage(request, project_id=None):
     require_administrator(request.user)
     project = _project(project_id) if project_id else None
     if request.method == "POST":
+        from .solicitud_nan import modo_titular
+        if modo_titular(request.user):
+            raise PermissionDenied
         try:
             _connect(request.POST, request.user)
         except ValueError:
@@ -1785,14 +1789,26 @@ def _session_context(project, user):
     if row and getattr(row, 'session_budget', False):
         from servidor.agentes.presupuesto_sesion import resumen
         session = resumen(project, user=user)
-    reader = getattr(plan_real, 'plan_sesion', None)
-    try:
-        plan = (reader(project) or {}) if reader else {}
-    except ValueError:
-        plan = {}
+    from .solicitud_nan import modo_titular, plan_titular, revision_plan
+    dynamic = modo_titular(user)
+    prerequisite = ''
+    if dynamic:
+        plan, prerequisite = plan_titular(project)
+    else:
+        try:
+            plan = plan_real.plan_sesion(project) or {}
+        except ValueError:
+            plan = {}
     errors = {
-              'connection_denied': ('Conexión no autorizada. Revisa el permiso anterior y los máximos por modelo.',
-                                    'Connection denied. Check the previous permit and per-model limits.'),
+              'connection_plan': ('Guarda un plan con Atlas, Nara y sus tokens.', 'Save a plan with Atlas, Nara and their tokens.'),
+              'connection_models': ('Revisa los modelos y sus capacidades. La prueba admite deepseek-v4-flash, qwen4-max, qwen4-35b-a3b y gemma4.', 'Check model capabilities. The test supports deepseek-v4-flash, qwen4-max, qwen4-35b-a3b and gemma4.'),
+              'connection_account': ('No se pudo verificar la cuenta.', 'The account could not be verified.'),
+              'connection_profiles': ('No se pudieron verificar las identidades.', 'The identities could not be verified.'),
+              'connection_control': ('No se pudo preparar el control de la sesión.', 'Session controls could not be prepared.'),
+              'connection_permit': ('Revisa el permiso de ejecución vigente.', 'Check the current execution permit.'),
+              'connection_expired': ('La solicitud ha caducado.', 'The request has expired.'),
+              'connection_denied': ('Conexión no autorizada. Comprueba la selección y el permiso vigente antes de volver a solicitarla.',
+                                    'Connection denied. Check the previous permit.'),
               'connection_failed': ('No se completó la conexión. Comprueba el ejecutor y la selección guardada.',
                                     'Connection failed. Check the runner and saved selection.'),
               'recovery_denied': ('No se pudo reanudar. Comprueba la vigencia del permiso y la identidad de los agentes.',
@@ -1802,14 +1818,20 @@ def _session_context(project, user):
               'models': ('Revisa los modelos guardados.', 'Check the saved models.'),
               'connection': ('Revisa la conexión privada.', 'Check the private connection.')}
     code = getattr(row, 'error_code', '') if row and row.state == 'error' else ''
+    if dynamic and row and row.state in ('pending', 'checking', 'ready') and not _vigente(row):
+        code = 'connection_expired'
+    if dynamic and row and row.state == 'error' and code not in errors:
+        code = 'connection_failed'
     from servidor.agentes.catalogo import REAL_PROFILES
     from .limites_modelos import limites_titular
-    topes = limites_titular(user)
-    faltan = sorted({perfil['model'] for perfil in plan.values()} - set(REAL_PROFILES.values()) - set(topes))
+    topes = {} if dynamic else limites_titular(user)
+    faltan = [] if dynamic else sorted({perfil['model'] for perfil in plan.values()} - set(REAL_PROFILES.values()) - set(topes))
     reinicio = (row.requested_at.isoformat() if session and session['estado'] in ('activa', 'pausada')
                 and row.state == 'stopped' else '')
     return dict(connected_allocations=row.individual if row and row.state == 'ready' and getattr(row, 'session_budget', False) else {},
-                session_summary=session, session_restart=reinicio, missing_caps=faltan, session_ready=bool(row and row.state == 'ready' and
+                plan_revision=revision_plan(plan) if dynamic else None,
+                prerequisite=prerequisite, prerequisite_text=errors[prerequisite][get_language() == 'en'] if prerequisite else '',
+                session_code=code if code in errors else 'connection_failed', session_summary=session, session_restart=reinicio, missing_caps=faltan, session_ready=bool(row and row.state == 'ready' and
                 getattr(row, 'session_budget', False) and _vigente(row)),
                 session_error=errors.get(code, ('Comprueba la conexión y el plan.', 'Check the connection and plan.'))[get_language() == 'en'] if code else '',
                 session_profiles=[dict(name=n, model=plan[n]['model'], tokens=str(plan[n]['tokens'])) for n in NAMES if n in plan]
@@ -1903,6 +1925,13 @@ def _connection_block(project, user, limits, present, *, read_balance=None, read
 def connect_real(request, project_id):
     """Guardar los límites de Atlas y Nara si coinciden con el fondo existente. No autoriza ni arranca."""
     project = _owned(request, project_id)
+    from .solicitud_nan import modo_titular, _vigente
+    if modo_titular(request.user):
+        from .models import WebLaunchRequest
+        row = WebLaunchRequest.objects.filter(project=project, owner=request.user, state='ready', session_budget=True).first()
+        if not row or not _vigente(row) or any(request.POST.getlist('real_limit_' + n) != [str(v)]
+                                              for n, v in row.individual.items()) or 'real_daily_tokens' in request.POST:
+            raise PermissionDenied
     # Si el fondo desaparece después de acreditar la presencia, no se vuelve al canal previo al alta.
     read_link = _link_reader(project)
     form = False

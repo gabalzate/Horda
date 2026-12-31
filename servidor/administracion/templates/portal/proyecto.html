@@ -118,11 +118,11 @@
       </div>
     {% endif %}
     {% if missing == "fund" %}
-      <p>{% if en %}To start research on P1, configure the founders and their model limits.{% else %}Para iniciar la investigación en P1, configura los fundadores y los límites por modelo.{% endif %}</p>
+      <p>{% if en %}For the local simulation only, configure the founders and their model limits. For a private session, assign tokens to each agent instead.{% else %}Solo para el ensayo local, configura los fundadores y los límites por modelo. Para una sesión privada, asigna tokens a cada agente.{% endif %}</p>
     {% elif missing == "profiles" %}
       <p>{% if en %}Connect at least two founders in the local runner. Then check availability.{% else %}Conecta al menos dos fundadores en el ejecutor local. Después comprueba su disponibilidad.{% endif %}</p>
     {% elif missing == "limit" %}
-      <p>{% if en %}Starting is blocked. Check the authorization period and model limits.{% else %}El inicio está bloqueado. Revisa el periodo autorizado y los límites por modelo.{% endif %}</p>
+      <p>{% if en %}Local simulation: Starting is blocked. Check the authorization period and model limits. For a private session, review the agent budgets instead.{% else %}Ensayo local: El inicio está bloqueado. Revisa el periodo autorizado y los límites por modelo. Para una sesión privada, revisa los presupuestos por agente.{% endif %}</p>
     {% else %}
       {% include "portal/fundadores.html#start-form" %}
     {% endif %}

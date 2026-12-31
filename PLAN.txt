@@ -4995,37 +4995,26 @@ La cantidad incluida y el saldo disponible pueden diferir.
   Presupuesto común de los fundadores       Configuración
   --------------------------------------------------------------
   Sesiones fundadoras simultáneas           Hasta 2
-  Tokens diarios de fundadores              Por definir al conectar
+  Tokens por agente y sesión                Los fija el titular
   Créditos por periodo de facturación       Hasta 140
   Compras adicionales y recargas            0 EUR
 
-El administrador define el límite diario de tokens al conectar
-a los fundadores. Es un presupuesto compartido por los cinco
-agentes. La configuración inicial no asigna una cifra por defecto.
-Crear una investigación sigue requiriendo solo la pregunta raíz.
-
-Para la primera investigación con modelos reales se acordaron
-estos máximos acumulados por modelo en todo el proyecto.
-
-  DeepSeek Flash (deepseek-v4-flash)    100 000 000 tokens
-  Qwen 4 Max (qwen4-max)                100 000 000 tokens
-
-Se suman las mediciones confirmadas y las reservas pendientes,
-incluido su margen. Cambiar de fecha, sesión o perfil conserva
-el consumo. El remanente de un modelo no pasa al otro. Estos
-topes no habilitan por sí solos un proveedor, otra investigación
-o una recarga. Se conservan los límites diarios y de créditos.
+El titular asigna los tokens de cada agente por sesión. No hay
+un máximo acumulado por modelo ni una bolsa común de tokens.
+Los agentes pueden compartir modelo sin compartir presupuesto.
+El historial de otras sesiones se conserva sin restarlo de las
+asignaciones nuevas. Crear una investigación sigue requiriendo
+solo la pregunta raíz.
 
 Los 140 créditos corresponden al 1 % de la asignación publicada
 para un periodo completo. El máximo efectivo depende del saldo
 incluido disponible. La decisión de diseño no activa consumo.
 
-El administrador configura límites individuales dentro del
-presupuesto común. La asignación por tarea considera el impacto
-científico, las ramas que se desbloquearían y la disponibilidad
-de voluntarios. Toda reserva respeta tanto el límite del agente
-como el saldo conjunto. El registro conserva el motivo y el
-consumo real cuando el entorno permite medirlo.
+Cada reserva respeta la asignación del agente, el saldo del
+proveedor y las capacidades de la petición. La prioridad de las
+tareas considera el impacto científico, las ramas que se
+desbloquean y la disponibilidad de voluntarios. Se conserva
+el motivo de la reserva y se concilia el consumo real.
 
 El administrador comprueba el saldo incluido, las recargas y
 los demás usos de la cuenta antes de habilitar modelos de pago.

@@ -227,8 +227,6 @@ def recorrido():
         c.addCleanup(ajuste.disable)
         if tokens:
             limites = c.form(c.manage(proyecto), 'founder_model_limits', proyecto)
-            if multi:
-                limites['gemma4'] = '500.000'
             limites[modelos['Nara']] = '500.000'
             c.assertEqual(c.client.post(c.url('founder_model_limits', proyecto), limites).status_code, 302)
         def solicitud(por_sesion=False):
@@ -513,6 +511,11 @@ def recorrido():
             c.assertEqual(c.client.post(c.url('request_nan', proyecto), nuevos).status_code, 302)
         if multi:
             from servidor.agentes.presupuesto_sesion import resumen
+            # La sesión no hereda el máximo histórico de Atlas ni los
+            # límites de modelo de la pareja previa; Gemma nunca tuvo uno.
+            historico = patch.object(catalogo, 'MODEL_TOKEN_LIMITS', {'deepseek-v4-flash': 1})
+            historico.start()
+            c.addCleanup(historico.stop)
             barrera['activa'] = True
             verificado = []
 

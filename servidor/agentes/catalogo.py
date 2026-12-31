@@ -15,13 +15,18 @@ ZERO_RATE = "zero_rate"
 # completan a partir de lo que declare el solicitante al conectar el fondo.
 PROVIDER_RATES = MappingProxyType({})
 
-# PLAN §18.4. Techos acumulados de la primera investigación. No conceden
+# Contrato histórico sin presupuesto de sesión. Estas cifras no conceden
 # acceso a modelos, no cambian la plantilla publicada ni se renuevan a diario.
 MODEL_TOKEN_LIMITS = MappingProxyType({"deepseek-v4-flash": 100_000_000, "qwen4-max": 100_000_000})
 
 
 def remaining_tokens(model, project_id, runs, settled, *, binding=None):
     """El importe retenido incluye el margen. Un acuse sustituye la retención completa."""
+    # Con una sesión acreditada se reserva por identidad y ejecución,
+    # incluso si varios agentes comparten modelo. No sumar sesiones previas.
+    if (binding is not None and binding.get('session_budget') is True
+            and binding.get('project_id') == project_id):
+        return None
     limit = MODEL_TOKEN_LIMITS.get(model)
     if limit is None:
         if binding is None:

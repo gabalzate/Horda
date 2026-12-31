@@ -803,7 +803,7 @@ def connect(*, user, identities, daily_tokens, period_start, period_end, include
             if session:
                 binding.update(session_budget=True, individual=individual.copy(),
                                solicitud_sesion_id=solicitud_sesion_id.isoformat())
-            if nuevos:
+            if nuevos and not session:
                 from servidor.administracion.limites_modelos import limites_titular
                 saved = limites_titular(user)
                 if type(saved) is not dict or any(type(saved.get(m)) is not int
@@ -817,11 +817,6 @@ def connect(*, user, identities, daily_tokens, period_start, period_end, include
                     _refresh_verified(project_id, book, project_rates, period_start, period_end, selected)
                 previous = book.project_profiles[project_id]
                 if session:
-                    caps = previous.get("model_caps", {})
-                    if any(m in caps and caps[m] != v for m, v in binding.get("model_caps", {}).items()):
-                        raise ValueError("El máximo acumulado no puede cambiar durante el periodo")
-                    if caps:
-                        binding["model_caps"] = dict(caps, **binding.get("model_caps", {}))
                     if all(previous.get(k) == v for k, v in binding.items()):
                         return False
                     # Comparar precios comunes; las fases conservan el asiento original.

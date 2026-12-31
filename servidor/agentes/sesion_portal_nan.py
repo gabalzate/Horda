@@ -34,6 +34,10 @@ def leer(path):
     return data
 
 
+class _PlanInvalido(PermissionError):
+    pass
+
+
 def _comprobar_catalogo(proyecto, modelos, *, exigir_plan=False):
     from herramientas import capacidades_nan
     from servidor.administracion.plan_real import Project, plan_proyecto
@@ -44,7 +48,7 @@ def _comprobar_catalogo(proyecto, modelos, *, exigir_plan=False):
     else:
         plan = plan_proyecto(proyecto_actual, modelos)
     if exigir_plan and plan is None:
-        raise PermissionError('Falta el plan de la prueba')
+        raise _PlanInvalido('Falta el plan de la prueba')
     caps = capacidades_nan.consultar(models=tuple(dict.fromkeys(modelos.values())))
     for nombre, modelo in modelos.items():
         fila = plan[nombre] if plan is not None else dict(model=modelo, effort='', tokens=1)
@@ -74,6 +78,14 @@ class ControlPortal:
 
 
 def consumir(args, user, filas, inicio, parar, ahora, control=None):
+    while True:
+        siguiente = _solicitud(args, user, filas, inicio, parar, ahora, control)
+        if siguiente is None:
+            return
+        inicio = siguiente
+
+
+def _solicitud(args, user, filas, inicio, parar, ahora, control):
     from herramientas.produccion_nan import _preparar_portal
     servicios = conexion._servicios(args.proyecto, user)
     titular = servicios.titular
@@ -108,18 +120,30 @@ def consumir(args, user, filas, inicio, parar, ahora, control=None):
 
     estado = 'checking'
 
+    etapa = 'connection_plan'
+    publicado = False
+
     def vigente():
-        if control and control.parar():
+        nonlocal etapa
+        anterior = etapa
+        etapa = 'connection_control'
+        if control and (control.parar() or parar()):
             raise PermissionError
+        etapa = 'connection_denied'
         raiz = titular()
         # La ventana de solicitud limita el alta, no los turnos ya aprobados.
         instante = ahora()
         caducada = (instante.timestamp() >= fin if estado == 'ready'
                     else instante >= r.requested_at + timedelta(minutes=5))
-        if (not user.is_active or not user.is_superuser or not propia.filter(state=estado).exists()
-                or instante < r.requested_at or caducada
-                or servicios.modelos() != r.models):
+        if (not user.is_active or not user.is_superuser or not propia.filter(state=estado).exists()):
             raise PermissionError
+        etapa = 'connection_expired'
+        if instante < r.requested_at or caducada:
+            raise PermissionError
+        etapa = 'connection_models'
+        if servicios.modelos() != r.models:
+            raise PermissionError
+        etapa = anterior
         return raiz
 
     def supervisor_perdido():
@@ -127,19 +151,25 @@ def consumir(args, user, filas, inicio, parar, ahora, control=None):
                 and os.getppid() != control.padre and os.fstat(control.fd).st_size == 2)
 
     try:
+        if (control and os.environ.get('LA_HORDA_NAN_SESSION_ONLY') == '1'
+                and getattr(r, 'session_budget', False) is not True):
+            raise _PlanInvalido
         if getattr(r, 'session_budget', False) is True:
             servicios = conexion._servicios(args.proyecto, user, solicitud=r)
             titular = servicios.titular
         raiz = vigente()
         # Conectar nunca debe reanudar un lanzamiento previo del proyecto.
+        etapa = 'connection_permit'
         if servicios.permiso(raiz) is not None:
             raise PermissionError
         servicios.titular = vigente
         from . import prueba_tokens as prueba
+        etapa = 'connection_plan'
         tokens = getattr(args, 'prueba_tokens', False)
         if tokens is not getattr(r, 'token_test', False):
             raise PermissionError
         if tokens:
+            etapa = 'connection_models'
             modelos_ok = (prueba.modelos_validos(r.models) if getattr(r, 'session_budget', False)
                           else r.models == prueba.MODELOS)
             if not prueba.habilitado(args.proyecto) or not modelos_ok:
@@ -149,8 +179,10 @@ def consumir(args, user, filas, inicio, parar, ahora, control=None):
             vigente()
             _comprobar_catalogo(args.proyecto, r.models, exigir_plan=True)
             vigente()
+            etapa = 'connection_account'
             ficha, cuenta = preparar_prueba(user, args.proyecto, r, propia)
         else:
+            etapa = 'connection_account'
             datos = leer(args.tarifas)
             panel = datos.pop('panel')
             if (type(r.models) is not dict or set(r.models) != {'Atlas', 'Nara'}
@@ -160,10 +192,13 @@ def consumir(args, user, filas, inicio, parar, ahora, control=None):
                     or type(panel) is not dict or panel.keys() != PRECIOS.keys()
                     or any(type(v) is not list or len(v) != 3 for v in panel.values())):
                 raise ValueError
+            etapa = 'connection_models'
             _comprobar_catalogo(args.proyecto, r.models)
             vigente()
+            etapa = 'connection_account'
             ficha, cuenta = _preparar_portal(user, dict(datos, individual=r.individual),
                                             {m: tuple(v) for m, v in panel.items()}, r.models)
+        etapa = 'connection_profiles'
         vistos = conexion._perfiles_locales(conexion._directorio(args.directorio))
         retirada = None
         if tokens and not vistos:
@@ -182,14 +217,20 @@ def consumir(args, user, filas, inicio, parar, ahora, control=None):
         with conexion._conectado(args.directorio, user=user, servicios=servicios, transporte=cuenta,
                                  fondo=ficha, confirmacion=confirmacion) as trabajador:
             vigente()
+            etapa = 'connection_account'
             inicio_periodo, fin = cuenta.periodo
-            if not inicio_periodo <= ahora().timestamp() < fin or servicios.permiso(raiz) is not None:
+            if not inicio_periodo <= ahora().timestamp() < fin:
+                raise PermissionError
+            etapa = 'connection_permit'
+            if servicios.permiso(raiz) is not None:
                 raise PermissionError
             # La prueba ya registró el periodo durante la consulta. No sustituirlo.
             periodo = dict(observed_period_start=inicio_periodo, observed_period_end=fin)
             alta = propia.filter(state=estado)
             if tokens:
                 alta = alta.filter(**periodo)
+            publicado = True
+            etapa = 'connection_control'
             if control:
                 control.conectado(r.requested_at)
             if alta.update(state='ready', **({} if tokens else periodo)) != 1:
@@ -201,13 +242,20 @@ def consumir(args, user, filas, inicio, parar, ahora, control=None):
                 resultado = trabajador.paso()
                 if not parar():
                     sleep(0.5 if resultado['state'] in conexion.AVANCES else 4)
-    except PermissionError:
+    except Exception as exc:
+        denegada = isinstance(exc, PermissionError)
+        conocida = isinstance(exc, (PermissionError, ValueError, FileNotFoundError, conexion.Impedimento))
+        codigo = 'connection_denied' if denegada else 'connection_failed'
+        if control and estado == 'checking' and conocida:
+            codigo = 'connection_plan' if isinstance(exc, _PlanInvalido) else etapa
         if not supervisor_perdido():
-            propia.filter(state=estado).update(state='stopped' if estado == 'ready' else 'error',
-                                              error_code='connection_denied')
-        raise
-    except Exception:
-        propia.filter(state=estado).update(state='error', error_code='connection_failed')
+            actualizado = propia.filter(state=estado).update(
+                state='stopped' if denegada and estado == 'ready' else 'error', error_code=codigo)
+            if (actualizado and control and not publicado and not parar() and not control.parar()
+                    and codigo in {'connection_plan', 'connection_models', 'connection_account',
+                                   'connection_profiles', 'connection_permit'}
+                    and r.requested_at <= ahora() < r.requested_at + timedelta(minutes=5)):
+                return r.requested_at
         raise
     else:
         if not supervisor_perdido():

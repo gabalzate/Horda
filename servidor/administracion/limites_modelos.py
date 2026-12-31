@@ -19,8 +19,11 @@ def limites_titular(user):
     return FounderModelLimits.objects.filter(owner_id=user.pk).values_list('limits', flat=True).first() or {}
 
 
+from .solicitud_nan import modo_titular
+
+
 def manage(request, project_id):
-    if request.user.is_authenticated:
+    if request.user.is_authenticated and not modo_titular(request.user):
         saved = limites_titular(request.user)
         request.founder_model_limits = [
             {'model': model, 'tokens': saved.get(model, '')} for model in EDITABLE
@@ -32,6 +35,8 @@ def manage(request, project_id):
 @require_POST
 def save(request, project_id):
     project = fundadores._owned(request, project_id)
+    if modo_titular(request.user):
+        return HttpResponseBadRequest()
     limits = {}
     try:
         fundadores._real_fields(request, set(EDITABLE))

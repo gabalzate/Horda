@@ -27,6 +27,17 @@ class AutonomyTests(unittest.TestCase):
             measured["pending"] = dict(tokens=25)
             self.assertEqual(catalogo.remaining_tokens(model, "a", runs, measured), 66)
 
+    def test_sesion_sin_maximos_por_modelo(self):
+        from servidor.agentes.catalogo import remaining_tokens
+        for model in ('deepseek-v4-flash', 'qwen4-max', 'gemma4', 'qwen4-35b-a3b'):
+            with self.subTest(model=model):
+                runs = {'r': dict(project_id='a', model=model, reserved_tokens=100_000_000)}
+                binding = dict(project_id='a', session_budget=True, model_caps={model: 1})
+                self.assertIsNone(remaining_tokens(model, 'a', runs, {}, binding=binding))
+                self.assertIsNone(remaining_tokens(model, 'a', runs, {'r': dict(tokens=100_000_000)}, binding=binding))
+                binding['session_budget'] = False
+                self.assertEqual(remaining_tokens(model, 'a', runs, {}, binding=binding), 0)
+
     def test_from_project(self):
         self._run("project")
 

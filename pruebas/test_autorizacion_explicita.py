@@ -109,6 +109,14 @@ def envio(raiz):
         start = now()
         campos = c.form(c.manage(pr), 'request_nan', pr)
         campos.update(Atlas='500000', Nara='500000', consent='CONSULTAR', create='1', token_test='1')
+        # El formulario actual congela 1.000 por sesión: no debe aceptar 500.000.
+        c.assertEqual(campos['session_budget'], '1')
+        c.assertEqual(c.client.post(c.url('request_nan', pr), campos).status_code, 400)
+        c.assertFalse(WebLaunchRequest.objects.exists())
+        c.assertFalse(FounderAttempt.objects.exists())
+        c.assertFalse(enviados)
+        # El contrato histórico tokens-v2 de este caso no solicita presupuesto de sesión.
+        del campos['session_budget']
         c.assertEqual(c.client.post(c.url('request_nan', pr), campos).status_code, 302)
         args = SimpleNamespace(proyecto=pr.pk, directorio=instalar.private(raiz/'perfiles'), prueba_tokens=True)
         worker.consumir(args, c.owner, WebLaunchRequest.objects, start, lambda: len(enviados) == 2, now)

@@ -1,5 +1,5 @@
 """Arranque explícito del consumidor; no abre perfiles ni concede permisos."""
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import fcntl
 import os
 from pathlib import Path
@@ -15,7 +15,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_POST
 
-from . import fundadores, solicitud_nan
+from . import fundadores, solicitud_nan, selector_ejecutor as seleccion
 
 ENTORNO = ('HOME', 'PATH', 'TMPDIR', 'DJANGO_SETTINGS_MODULE', 'LA_HORDA_NAN_PROJECT',
            'LA_HORDA_NAN_TOKEN_TEST', 'LA_HORDA_DIAGNOSTICOS', 'LA_HORDA_SIN_RED',
@@ -25,8 +25,9 @@ RAIZ = Path(__file__).resolve().parents[2]
 
 @contextmanager
 def _directorio(user, project, *, crear=False):
-    fundadores.require_owner(user, project)
-    if not solicitud_nan.token_enabled(project.pk):
+    actor = fundadores.require_owner(user, project)
+    owner = seleccion.titular()
+    if (owner and actor != owner) or (not owner and not solicitud_nan.token_enabled(project.pk)):
         raise PermissionDenied
     path = Path(os.environ.get('LA_HORDA_NAN_DIRECTORIO', ''))
     if not path.is_absolute() or path.resolve(strict=True) != path or path.is_relative_to(RAIZ):
@@ -72,6 +73,8 @@ def estado(user, project):
         with _directorio(user, project) as (_, fd):
             if fd is None or _reservar(fd):
                 return 'off'
+            if seleccion.titular() and seleccion.seleccionado() != project.pk:
+                return 'busy'
             marca = os.fstat(fd).st_size
             if marca == 0:
                 return 'starting'
@@ -82,6 +85,12 @@ def estado(user, project):
             return 'unavailable'
     except (OSError, PermissionDenied, RuntimeError):
         return 'unavailable'
+
+
+def _sesion_abierta(row):
+    from servidor.agentes.presupuesto_sesion import SessionBudget, _ciclo
+    budget = SessionBudget.objects.filter(owner_id=row.owner_id, project_id=row.project_id).last()
+    return budget and _ciclo(budget) in ('activa', 'pausada')
 
 
 def _sin_argumentos(request, campos=()):
@@ -132,9 +141,17 @@ def iniciar(request, project_id):
     if not _sin_argumentos(request, campos):
         return HttpResponseBadRequest()
     try:
-        with _directorio(request.user, project, crear=not reanudar) as (path, fd):
+        guard = seleccion.selector(escribir=True) if seleccion.titular() else nullcontext()
+        with _directorio(request.user, project, crear=not reanudar) as (path, fd), guard as selector:
             if fd is None or not _reservar(fd):
                 return HttpResponse(status=409)
+            if selector is not None:
+                chosen = seleccion.seleccionado()
+                if reanudar and chosen != project.pk:
+                    return HttpResponse(status=409)
+                prior = solicitud_nan.WebLaunchRequest.objects.filter(owner=request.user).exclude(project=project).first()
+                if prior and (solicitud_nan._vigente(prior) or _sesion_abierta(prior)):
+                    return HttpResponse('Finaliza la sesión anterior. / End the previous session.', status=409)
             extra = []
             if reanudar:
                 fecha, identificador = request.POST['requested_at'], request.POST['execution_id']
@@ -150,7 +167,13 @@ def iniciar(request, project_id):
                     saldo = resumen(project, user=request.user)
                     if saldo and saldo['estado'] in ('activa', 'pausada'):
                         return HttpResponse(status=409)
+                if selector is not None:
+                    seleccion.elegir(selector, project)
                 os.ftruncate(fd, 0)
+            env = {k: os.environ[k] for k in ENTORNO if k in os.environ}
+            if selector is not None:
+                env['LA_HORDA_NAN_PROJECT'] = project.pk
+                env['LA_HORDA_NAN_SESSION_ONLY'] = '1'
             argv = [
                 sys.executable, '-B', '-s', '-c',
                 'from servidor.agentes.sesion_portal_nan import portal; raise SystemExit(portal())',
@@ -159,7 +182,7 @@ def iniciar(request, project_id):
                 '--directorio', str(path), '--prueba-tokens', *extra]
             try:
                 proc = subprocess.Popen(argv, cwd=RAIZ, pass_fds=(fd,),
-                    env={k: os.environ[k] for k in ENTORNO if k in os.environ},
+                    env=env,
                     start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL)
             except OSError:
@@ -182,7 +205,10 @@ def detener(request, project_id):
     if not _sin_argumentos(request):
         return HttpResponseBadRequest()
     try:
-        with _directorio(request.user, project) as (_, fd):
+        guard = seleccion.selector(escribir=True) if seleccion.titular() else nullcontext()
+        with _directorio(request.user, project) as (_, fd), guard as selector:
+            if selector is not None and seleccion.seleccionado() != project.pk:
+                return HttpResponse(status=409)
             if fd is not None:
                 # Incluso tras una caída: desarmar la recuperación antes de
                 # tocar la BD. El supervisor exige el marcador ready intacto.

@@ -27,11 +27,11 @@
   {% if owner and nan_token_test %}<p>{% if en %}Select agents → Assign tokens per session → Check connections → Start research → Monitor{% else %}Seleccionar agentes → Asignar tokens por sesión → Comprobar conexiones → Iniciar investigación → Supervisar{% endif %}</p>{% endif %}
   {% if owner and session_summary %}{% include 'portal/sesion_investigacion.html' %}{% endif %}
   {% if owner and request.founder_plan %}{% include "portal/preferencias_fundadores.html" %}{% endif %}
-  {% if owner and real.model_requirements %}
+  {% if owner and real.model_requirements and not dynamic_owner %}
     <p class="box" role="status">{% if en %}Before sending a request, set a cumulative token cap for each non-default model and verify its rates and coverage and the capabilities required by the request. Saving this pair does not authorize execution.{% else %}Antes de enviar una petición, fija el máximo acumulado de tokens de cada modelo no predeterminado y comprueba sus tarifas y cobertura y las capacidades que exige la petición. Guardar la pareja no autoriza la ejecución.{% endif %}</p>
   {% endif %}
   {% partialdef fund-block inline %}
-  {% if project and owner and real.reason %}
+  {% if project and owner and real.reason and not dynamic_owner %}
     <aside class="box stack">
       <strong>{% if en %}Real mode blocked{% else %}Modo real bloqueado{% endif %}</strong>
       <p>{{ real.reason_text }}</p>
@@ -81,7 +81,7 @@
       {% if real %}<a class="link" href="#modo-real">{% if en %}Manage real mode{% else %}Gestionar el modo real{% endif %} ↓</a>{% endif %}
     </section>
   {% endif %}
-  <section class="box stack">
+  {% if not dynamic_owner %}<section class="box stack">
     <h2>{% if en %}Model limits{% else %}Límites por modelo{% endif %}</h2>
     {% partialdef fund-units inline %}
     <p>{% if en %}Tokens measure text processed: 1 M tokens = 1,000,000 tokens. There is no fixed conversion to cost. A model limit does not guarantee provider availability. Real calls may incur charges.{% else %}Los tokens miden el texto procesado: 1 M tokens = 1.000.000 tokens. Son unidades sin equivalencia fija en dinero. Un límite por modelo no garantiza disponibilidad del proveedor. Las llamadas reales pueden generar cargos.{% endif %}</p>
@@ -146,13 +146,14 @@
     <button class="button" type="submit">{% if en %}Save local limits{% else %}Guardar límites locales{% endif %}</button>
   </form>
   {% endif %}
+  {% endif %}
   {% if not project %}
     <section class="stack"><h2>{% if en %}Check permissions by project{% else %}Comprobar permisos por proyecto{% endif %}</h2>
       {% for entry in projects %}
       <p><a href="{% url 'project_founders' entry.pk %}">{{ entry.root.text }} · #{{ entry.pk|slice:":8" }}</a></p>
       {% empty %}<a href="{% url 'new_project' %}">{% if en %}Create project{% else %}Crear proyecto{% endif %}</a>{% endfor %}
     </section>
-  {% elif grant.status == 'authorization_required' %}
+  {% elif grant.status == 'authorization_required' and not dynamic_owner %}
     <section class="box stack" id="inicio">
       <h2>{% if en %}Local start{% else %}Inicio local{% endif %} · P1 · {{ grant.target_version }}</h2>
       {% if not owner %}
@@ -207,6 +208,8 @@
       {% if owner and not real_confirm or owner and not real.ready or owner and real.active %}<p id="paso-confirmar">4 · {% if en %}No new spending to confirm.{% else %}No hay gasto nuevo que confirmar.{% endif %}</p>{% endif %}
       {% if not owner or not real %}
         <p>{% if en %}Only the project owner can view and authorize real mode.{% else %}Solo el titular del proyecto puede consultar y autorizar el modo real.{% endif %}</p>
+      {% elif dynamic_owner and not session_ready and not real.permit %}
+        <p>{% if en %}Connect the saved session before preparing the launch.{% else %}Conecta la sesión guardada antes de preparar el lanzamiento.{% endif %}</p>
       {% elif real.active and real.permit.token_test_versions %}
         <div id="real-guia">{% include 'portal/estado_lanzamiento.html' %}</div>
       {% else %}
@@ -283,7 +286,7 @@
             {% if not real.presence_checked %}<span class="tag trial">{% if en %}Presence not checked{% else %}Presencia sin comprobar{% endif %}</span>
             {% elif item.online %}<span class="tag">{% if en %}Accredited and connected{% else %}Acreditado y conectado{% endif %}</span>
             {% else %}<span class="tag trial">{% if en %}No current accreditation{% else %}Sin acreditación vigente{% endif %}</span>{% endif %}
-            <p>{% if en %}Daily limit{% else %}Límite diario{% endif %} · {% if item.limit %}{{ item.limit }} tokens{% elif en %}not set{% else %}por definir{% endif %}</p>
+            {% if not dynamic_owner %}<p>{% if en %}Daily limit{% else %}Límite diario{% endif %} · {% if item.limit %}{{ item.limit }} tokens{% elif en %}not set{% else %}por definir{% endif %}</p>{% endif %}
           </section>
           {% endfor %}
         </div>
@@ -352,7 +355,7 @@
             <a href="{% url 'project_founders' project.pk %}#modo-real">{% if en %}Go back without authorizing{% else %}Volver sin autorizar{% endif %}</a>
           </form>
         {% elif not real.active and not real.unknown %}
-          {% if real.online %}
+          {% if real.online and not dynamic_owner or real.online and session_ready %}
           <form method="post" class="stack" id="real-conectar" action="{% url 'connect_real' project.pk %}#modo-real">
             {% csrf_token %}
             {% if session_ready %}
