@@ -1,0 +1,80 @@
+"""Sesión privada de La Horda. La web solicita conexión, no acceso a la clave."""
+import argparse
+from contextlib import ExitStack
+import os
+from pathlib import Path
+import sys
+from time import sleep, time
+
+from . import conexion_real as conexion
+
+
+def atender(directory, user, fondo, confirmacion, parar, *, leer, inicio, reloj=time, esperar=sleep,
+            transporte=None):
+    """Mantener una sola pareja conectada. Una nueva solicitud sustituye a la anterior."""
+    acceso = user.get_session_auth_hash()
+    ultimo = inicio
+    activo = trabajador = None
+    with ExitStack() as stack:
+        while not parar() and reloj() < fondo['period_end']:
+            user.refresh_from_db()
+            if user.get_session_auth_hash() != acceso or not getattr(user, 'is_active', True):
+                raise PermissionError('El acceso del titular ha cambiado')
+            solicitud = leer(user)
+            if solicitud and solicitud[1] > ultimo:
+                pid, ultimo = solicitud
+                if pid != activo:
+                    servicios = conexion._servicios(pid, user)
+                    servicios.titular()
+                    modelos = servicios.modelos()
+                    versiones = {m: fondo['versions'][m] for m in modelos.values()}
+                    stack.close()
+                    trabajador = stack.enter_context(conexion._conectado(
+                        directory, user=user, servicios=servicios, transporte=transporte,
+                        fondo=dict(fondo, versions=versiones), confirmacion=confirmacion))
+                    confirmacion = None
+                    activo = pid
+            if parar():
+                break
+            estado = trabajador.paso()['state'] if trabajador is not None else 'waiting'
+            if not parar():
+                esperar(0.5 if estado in conexion.AVANCES else 4)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description='Atender solicitudes web del titular durante un periodo. '
+                                     'No concede permisos de gasto. Ctrl+C desconecta la pareja.')
+    parser.add_argument('--directorio', type=Path, required=True, help='Directorio privado de identidades')
+    args = parser.parse_args(argv)
+    if not sys.stdin.isatty():
+        parser.error('Se necesita la terminal interactiva del titular')
+    os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'servidor.ensayo')
+    import django
+    django.setup()
+    from django.core.exceptions import PermissionDenied
+    from django.utils.timezone import now
+    from servidor.administracion.solicitud_conexion import solicitud_vigente
+    from .piloto_fundadores import _signin, _stopping
+
+    try:
+        user = _signin()
+        print('Una pareja para tus proyectos. Solicitar otra conexión desconecta la anterior, '
+              'sin revocar permisos. El transporte real sigue sujeto a verificación.')
+        if input('Para atender solicitudes nuevas del portal escribe ATENDER > ').strip() != 'ATENDER':
+            return 0
+        fondo = conexion._pedir_fondo()
+        confirmacion = conexion._confirmar_identidades(args.directorio, user)
+        inicio = now()
+        print('Solicita la conexión desde Fundadores. Ctrl+C para salir.', flush=True)
+        with _stopping() as parar:
+            atender(args.directorio, user, fondo, confirmacion, parar, leer=solicitud_vigente, inicio=inicio)
+    except (KeyboardInterrupt, EOFError):
+        return 0
+    except (PermissionError, PermissionDenied, ValueError, conexion.Impedimento):
+        print('Conexión detenida. Revisa el acceso, las identidades, el periodo y las tarifas.', file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

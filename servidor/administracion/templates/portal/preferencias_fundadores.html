@@ -50,3 +50,11 @@
     <button class="button">{% if en %}Save plan{% else %}Guardar plan{% endif %}</button>
   </form>
 </section>
+<section class="box stack">
+  <h2>{% if en %}Private session{% else %}Sesión privada{% endif %}</h2>
+  <p>{% if en %}Select this project for a private session that is already running. The request lasts five minutes and replaces your previous request. It does not revoke permits or authorize spending.{% else %}Selecciona este proyecto para una sesión privada que ya esté en marcha. La solicitud dura cinco minutos y sustituye a la anterior. No revoca permisos ni autoriza gasto.{% endif %}</p>
+  <form method="post" action="{% url 'request_connection' project.pk %}">
+    {% csrf_token %}
+    <button class="button">{% if en %}Request connection{% else %}Solicitar conexión{% endif %}</button>
+  </form>
+</section>

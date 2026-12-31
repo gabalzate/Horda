@@ -1,0 +1,165 @@
+"""El bucle privado no se conecta a proyectos sin solicitud del titular."""
+from contextlib import contextmanager
+from pathlib import Path
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+from servidor.agentes import sesion_web as sesion
+
+
+class SesionWeb(unittest.TestCase):
+    def test_cambia_solo_tras_cerrar_y_no_repite_la_confirmacion(self):
+        eventos = []
+        peticiones = iter([None, ('viejo', 9), ('a', 11), ('a', 11), ('b', 12), ('b', 12)])
+        usuario = SimpleNamespace(get_session_auth_hash=lambda: 'ficticio', refresh_from_db=lambda: None)
+        servicios = lambda pid, user: SimpleNamespace(
+            project_id=pid, titular=lambda: 'P1', modelos=lambda: dict.fromkeys(('Atlas', 'Nara'), pid))
+
+        @contextmanager
+        def abrir(directory, *, user, servicios, fondo, confirmacion, transporte):
+            pid = servicios.project_id
+            self.assertEqual(fondo['versions'], {pid: 'v1'})
+            eventos.append(('abrir', pid, confirmacion))
+            try:
+                yield SimpleNamespace(paso=lambda: eventos.append(('paso', pid)) or {'state': 'waiting'})
+            finally:
+                eventos.append(('cerrar', pid))
+
+        with patch.object(sesion.conexion, '_servicios', servicios), patch.object(sesion.conexion, '_conectado', abrir):
+            sesion.atender('privado', usuario, {'versions': {'a': 'v1', 'b': 'v1'}, 'period_end': 100},
+                           {'nuevas': True}, lambda: len(eventos) == 6, leer=lambda user: next(peticiones),
+                           inicio=10, reloj=lambda: 20, esperar=lambda _: None)
+        self.assertEqual(eventos, [('abrir', 'a', {'nuevas': True}), ('paso', 'a'), ('paso', 'a'),
+                                    ('cerrar', 'a'), ('abrir', 'b', None), ('paso', 'b'), ('cerrar', 'b')])
+
+    def test_cambio_de_acceso_cierra_antes_de_leer(self):
+        usuario = SimpleNamespace(get_session_auth_hash=iter(['antes', 'despues']).__next__, refresh_from_db=lambda: None)
+        with self.assertRaises(PermissionError):
+            sesion.atender('privado', usuario, {'period_end': 100}, None, lambda: False,
+                           leer=lambda user: self.fail('Solicitud sin acceso'), inicio=10, reloj=lambda: 20)
+
+
+class PortalAutomatico(unittest.TestCase):
+    def test_desde_solicitud_hasta_propuestas(self):
+        self.ejecutar('normal')
+
+    def test_portal_hasta_chat_privado(self):
+        self.ejecutar('chat')
+
+    def ejecutar(self, modo):
+        import os
+        import subprocess
+        import sys
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            result = subprocess.run([sys.executable, '-B', '-m', 'pruebas.test_sesion_web', modo],
+                                    cwd=Path(__file__).resolve().parents[1],
+                                    env=dict(PATH=os.defpath, HOME=tmp, TMPDIR=tmp,
+                                             LA_HORDA_SOLO_FICTICIOS='1', LA_HORDA_SIN_RED='1'),
+                                    capture_output=True, text=True, timeout=180)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn('Sesión comprobada', result.stdout)
+
+
+def canal_local(envios):
+    import json
+    from kit.adaptadores.esquema_nan import EsquemaNaN
+    from kit.adaptadores.nan_fundadores import AdaptadorPrivado, DESTINO, RespuestaHttp
+    from pruebas.test_recorrido_13c import respuesta
+
+    class CanalLocal(AdaptadorPrivado):
+        ficticio = local_only = True
+        produccion = False
+
+    def abrir(http):
+        datos = json.loads(http.cuerpo)
+        envios.append(datos)
+        contexto = json.loads(datos['messages'][1]['content'])
+        mensaje = dict(role='assistant', content=json.dumps(respuesta(contexto, datos['model'])))
+        uso = dict(prompt_tokens=11, completion_tokens=60, total_tokens=71,
+                   prompt_tokens_details=dict(cached_tokens=1))
+        cuerpo = dict(model=datos['model'], choices=[dict(finish_reason='stop', message=mensaje)], usage=uso)
+        return RespuestaHttp(200, DESTINO, json.dumps(cuerpo).encode())
+
+    return CanalLocal(credencial=lambda: 'ficticia', abrir=abrir, esquema=EsquemaNaN())
+
+
+def recorrido():
+    import os
+    import sys
+    from datetime import timedelta
+    from time import time
+    from pruebas import test_arranque_15 as flujo, test_portal_investigacion as web
+    sys.addaudithook(flujo._solo_local)
+    raiz = Path(os.environ['HOME'])
+    web._configurar(raiz)
+    from django.utils.timezone import now
+    from kit.nucleo import instalar
+    from servidor.administracion.solicitud_conexion import solicitud_vigente
+    from servidor.agentes import catalogo
+    from servidor.agentes.models import FounderAttempt
+
+    class Portal(web.Casos, unittest.TestCase):
+        pass
+
+    c = Portal()
+    c.setUpClass()
+    c.setUp()
+    proyecto = c.create()
+    instante = int(time())
+    catalogo.PROVIDER_RATES = flujo._referencias(instante)
+    ficha = flujo._fondo(instante)
+    directorio = instalar.private(raiz / 'perfiles')
+    chat = sys.argv[1] == 'chat'
+    if chat:
+        plan = c.form(c.manage(proyecto), 'founder_preferences', proyecto)
+        for name in ('Atlas', 'Nara', 'Vega', 'Lira', 'Iris'):
+            plan['model_' + name] = web.MODELS.get(name, 'qwen4-max')
+            plan['effort_' + name] = 'high' if name == 'Atlas' else 'none'
+            plan['tokens_' + name] = '1000'
+        c.assertEqual(c.client.post(c.url('founder_preferences', proyecto), plan).status_code, 302)
+    inicio = now() - timedelta(seconds=1)
+    campos = c.form(c.manage(proyecto), 'request_connection', proyecto)
+    c.assertEqual(c.client.post(c.url('request_connection', proyecto), campos).status_code, 302)
+    envios = []
+    pasos = []
+
+    def portal(_):
+        pasos.append(len(envios))
+        if len(pasos) == 1:
+            c.assertFalse(envios)
+            campos = c.form(c.manage(proyecto), 'connect_real', proyecto)
+            campos['real_daily_tokens'] = str(ficha['daily_tokens'])
+            for nombre, limite in ficha['individual'].items():
+                campos['real_limit_' + nombre] = str(limite)
+            c.assertEqual(c.client.post(c.url('connect_real', proyecto), campos).status_code, 302)
+            if chat:
+                formulario = c.form(c.manage(proyecto), 'prepare_real', proyecto)
+                c.assertEqual(formulario['real_tokens'], '1000')
+                datos = dict(formulario, **web.ESTIMATES)
+                datos.update(real_tokens='30000', real_margin='100')
+                html = c.html(c.client.post(c.url('prepare_real', proyecto), datos))
+                for texto in ('Reserva por turno: <strong>30100 tokens', 'Pensamiento: high', 'Pensamiento: none'):
+                    c.assertIn(texto, html)
+                confirmar = c.form(html, 'start_real', proyecto)
+            else:
+                confirmar = flujo._preparar(c, proyecto, real_tokens='30000', real_margin='100')
+            c.assertFalse(FounderAttempt.objects.exists())
+            c.assertEqual(c.client.post(c.url('start_real', proyecto), confirmar).status_code, 302)
+        c.assertLessEqual(len(pasos), 4)
+
+    sesion.atender(directorio, c.owner, ficha, dict(vistos={}, nuevas=True),
+                   lambda: len(envios) == 2, leer=solicitud_vigente, inicio=inicio,
+                   esperar=portal, transporte=canal_local(envios) if chat else flujo._transporte(envios, False))
+    c.assertEqual(pasos, [0, 1])
+    c.assertEqual(FounderAttempt.objects.filter(reconciled_at__isnull=False).count(), 2)
+    c.assertIn('Original cerrado', flujo._panel(c, proyecto))
+    if chat:
+        c.assertCountEqual([(e['model'], e['reasoning_effort']) for e in envios],
+                           [(web.MODELS['Atlas'], 'high'), (web.MODELS['Nara'], 'none')])
+    print('Sesión comprobada')
+
+
+if __name__ == '__main__':
+    recorrido()

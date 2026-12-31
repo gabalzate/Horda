@@ -19,6 +19,13 @@ class Project(models.Model):
     activated_at = models.DateTimeField(db_default=Now(), editable=False)
 
 
+class ConnectionRequest(models.Model):
+    owner = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, primary_key=True,
+                                 related_name="+")
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="+")
+    requested_at = models.DateTimeField(auto_now=True)
+
+
 class ResearchTopic(models.Model):
     """Categoría del directorio público. El código de filtro es independiente del idioma."""
 

@@ -224,7 +224,8 @@ def _checked_profiles(user, project_id, *, period_end=None):
             expired = _contact_expiry(contact) <= now
             if online and expired:
                 raise ValueError("Ficha en línea con contacto caducado")
-        if model != local.get(name) and (project_id is None or model != activacion_real.plan_real.modelos_proyecto(project_id).get(name)):
+        if model != local.get(name) and (project_id is None or model not in REAL_MODELS.values()
+                                         or model != activacion_real.plan_real.modelos_proyecto(project_id).get(name)):
             if not expired:
                 raise ValueError("Modelo de fundador no reconocido")
             # Un contacto antiguo puede documentar un cambio de modelo. Conservar
@@ -1338,7 +1339,8 @@ def real_info(project, user, balance=None, read_profiles=None, read_link=None):
         contradicted=_contradicted(summary, link), unverified=_unverified(summary, link),
         reason_text=_real_reason(public) if public else "",
         profiles=[dict(item, limit=limits.get(item["name"])) for item in profiles or ()
-                  if item["name"] in expected and item["model"] == expected[item["name"]]],
+                  if item["name"] in REAL_MODELS and item["model"] in REAL_MODELS.values()
+                  and item["model"] == expected.get(item["name"])],
         presence_checked=presence != "unchecked", online=online, daily_tokens=daily,
         guide=guide, permit=dict(permit.data, execution_id=permit.pk.hex) if permit else None)
 
