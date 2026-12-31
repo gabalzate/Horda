@@ -104,6 +104,28 @@ def _sin_argumentos(request, campos=()):
     return True
 
 
+def _comprobar_fallo(fd, r, fecha, identificador):
+    from servidor.agentes.models import FounderAttempt
+    marca = os.fstat(fd)
+    if (r.state != 'error' or r.error_code != 'recovery_failed' or not r.token_test
+            or not r.session_budget or r.requested_at.isoformat() != fecha or marca.st_size != 2
+            or marca.st_atime_ns != round(r.requested_at.timestamp()*1_000_000)*1000
+            or os.pread(fd, 2, 0) != b'WR' or FounderAttempt.objects.filter(
+                project_id=r.project_id, execution_id=identificador, reconciled_at=None).exists()):
+        raise PermissionError
+
+
+def ofrece_rearme(user, project, r, identificador):
+    try:
+        with _directorio(user, project) as (_, fd):
+            if fd is None or not _reservar(fd) or (seleccion.titular() and seleccion.seleccionado() != project.pk):
+                return False
+            _comprobar_fallo(fd, r, r.requested_at.isoformat(), identificador)
+            return True
+    except (OSError, PermissionDenied, RuntimeError):
+        return False
+
+
 def _rearmar(fd, user, project, fecha, identificador):
     from django.db import transaction
     from time import time
@@ -115,12 +137,17 @@ def _rearmar(fd, user, project, fecha, identificador):
         if not saldo or saldo['ejecucion'] != identificador or saldo['estado'] not in ('activa', 'pausada'):
             raise PermissionError
         filas = solicitud_nan.WebLaunchRequest.objects.select_for_update().filter(
-            owner=user, project=project, token_test=True, session_budget=True, state='stopped')
+            owner=user, project=project, token_test=True, session_budget=True)
         r = filas.first()
-        comprobar_parada(fd, r, fecha)
+        if r and r.state == 'error':
+            _comprobar_fallo(fd, r, fecha, identificador)
+        elif r and r.state == 'stopped':
+            comprobar_parada(fd, r, fecha)
+        else:
+            raise PermissionError
         # La comprobación existente exige ready. El cambio no se publica
         # hasta validar todo; una excepción revierte la transacción.
-        if filas.filter(requested_at=r.requested_at).update(state='ready') != 1:
+        if filas.filter(pk=r.pk, state=r.state, requested_at=r.requested_at).update(state='ready', error_code='') != 1:
             raise PermissionError
         servicios = conexion_real._servicios(project.pk, user, solicitud=r)
         grant = servicios.permiso(servicios.titular())
@@ -128,7 +155,9 @@ def _rearmar(fd, user, project, fecha, identificador):
         if (ejecucion(r, grant, ahora) != identificador or not prueba_tokens.permiso_explicito(grant, user, ahora)
                 or not prueba_tokens.modelos_validos(r.models) or servicios.modelos() != r.models):
             raise PermissionError
-        os.ftruncate(fd, 2)
+        if r.state == 'stopped':
+            os.ftruncate(fd, 2)
+        return r.state, r.error_code
 
 
 @never_cache
@@ -156,13 +185,16 @@ def iniciar(request, project_id):
             if reanudar:
                 fecha, identificador = request.POST['requested_at'], request.POST['execution_id']
                 try:
-                    _rearmar(fd, request.user, project, fecha, identificador)
+                    previo = _rearmar(fd, request.user, project, fecha, identificador)
                 except PermissionError:
                     return HttpResponse(status=409)
                 extra = ['--reanudar', fecha, identificador]
             else:
-                if os.fstat(fd).st_size >= 2 and solicitud_nan.WebLaunchRequest.objects.filter(
-                        owner=request.user, project=project, session_budget=True, state__in=('ready', 'stopped')).exists():
+                solicitudes = solicitud_nan.WebLaunchRequest.objects.filter(
+                    owner=request.user, project=project, session_budget=True)
+                if (os.fstat(fd).st_size == 2 and os.pread(fd, 2, 0) == b'WR'
+                        and solicitudes.filter(state='error', error_code='recovery_failed').exists()
+                        or os.fstat(fd).st_size >= 2 and solicitudes.filter(state__in=('ready', 'stopped')).exists()):
                     from servidor.agentes.presupuesto_sesion import resumen
                     saldo = resumen(project, user=request.user)
                     if saldo and saldo['estado'] in ('activa', 'pausada'):
@@ -187,9 +219,10 @@ def iniciar(request, project_id):
                     stderr=subprocess.DEVNULL)
             except OSError:
                 if reanudar:
-                    os.pwrite(fd, b'S', 2)
+                    if previo[0] == 'stopped':
+                        os.pwrite(fd, b'S', 2)
                     solicitud_nan.WebLaunchRequest.objects.filter(owner=request.user, project=project,
-                        requested_at=fecha, state='ready').update(state='stopped')
+                        requested_at=fecha, state='ready').update(state=previo[0], error_code=previo[1])
                 raise
             Thread(target=proc.wait, daemon=True).start()
     except (OSError, RuntimeError):

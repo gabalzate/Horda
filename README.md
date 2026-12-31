@@ -24,7 +24,9 @@ Abre [http://127.0.0.1:8765/](http://127.0.0.1:8765/) y selecciona una pregunta.
 
 ## Estado y documentación
 
-Esta primera publicación incluye el código de la jornada 19. La regresión local de esa jornada cubrió 2.444 casos, sin fallos y con seis omisiones documentales previstas. Esa verificación corresponde al corte de desarrollo previo a preparar este README. El piloto externo y la validación de la importación nativa de OpenResearch siguen pendientes.
+Esta versión incorpora los presupuestos individuales por sesión, el dimensionamiento automático de los turnos y la recuperación del ejecutor desde Fundadores. Reanudar el ejecutor no autoriza un nuevo envío de una crítica fallida. El titular debe confirmarlo por separado.
+
+El recorrido de recuperación se probó con datos ficticios en SQLite y PostgreSQL. La regresión completa de esta versión, el piloto externo y la validación de la importación nativa de OpenResearch siguen pendientes.
 
 Consulta el avance con `./piloto tablero`. El [plan](PLAN.txt) distingue las decisiones aprobadas de las propuestas. Algunas fichas remiten a registros de trabajo locales que no se distribuyen. El código se publica bajo la [licencia MIT](LICENSE).
 
@@ -84,7 +86,7 @@ se conservan cuando hay un destino inequívoco en la muestra.
 | `investigacion` | 01–14 y 17. Sigue las tarjetas de la portada a 01b y 01c y vuelve con «Ver todas». En 02b compara los intercambios entre grupos. En 08b consulta el hallazgo antes de la predicción 48. |
 | `participacion` | 15 y 16 muestran el relevo y el dictamen simulado de la misma sala MCP. La vista 21 muestra su panel administrativo. |
 | `gestion` | 18–20, 23, 24 y 26. En 20b y 20c se invierten hitos y fechas. En 23b y 24b se pide otra confirmación. En 26b y 26c el motivo falta o repite el aviso. |
-| `fondo` | 22 muestra el fondo y la participación externa. |
+| `fondo` | 22 muestra el consumo y la participación externa. |
 | `validacion` | 25 y 25b comparan la solicitud de prueba y su recepción con los usos aún bloqueados. |
 | `ediciones` | 27 y 28 muestran la variación del total de Vega y la marca histórica de resultado provisional. |
 
@@ -324,7 +326,10 @@ Para colaborar en un proyecto creado en el portal, usa
 [`./piloto participar` con perfiles persistentes](docs/protocolo/planificacion.md).
 Fija `LA_HORDA_PERFILES` en un directorio privado e indica la acción
 en cada orden, por ejemplo `LA_HORDA_KIT=instalar ./piloto participar`.
-La conexión del fondo, el permiso por versión y el envío son decisiones separadas.
+La conexión de los fundadores, el permiso por versión y el envío son decisiones separadas.
+En el diálogo de `servidor.agentes.conexion_real`, `CONECTAR CON LÍMITES`
+permite acreditar los límites del periodo. `CONECTAR` usa la configuración
+vigente. Ninguna de las dos opciones autoriza una investigación.
 
 Sin esas variables, ejecuta `./piloto participar` para un ensayo desechable.
 El ensayo instala el kit desde un manual local firmado, acredita a un
@@ -597,8 +602,7 @@ Los que tienen tema también aparecen al filtrar por él en
 **Investigaciones generales**.
 
 Usa datos ficticios. Revisa el resumen y, si lo necesitas, abre el
-detalle técnico en JSON. Los fundadores son simulados y el límite
-diario de tokens se decidirá al conectarlos. **Activar investigación**
+detalle técnico en JSON. Los fundadores son simulados. **Activar investigación**
 hace públicos la pregunta, el contexto y el tema elegido. Crea la
 ronda inicial vacía, sin inferencia. Reenviar el mismo formulario
 recupera la ficha. Para repetir el estudio abre un formulario nuevo.
@@ -606,7 +610,7 @@ recupera la ficha. Para repetir el estudio abre un formulario nuevo.
 Para trabajar con textos propios, sigue la [guía de planificación
 desde el panel y el kit](docs/protocolo/planificacion.md). Cubre la
 primera convocatoria, los dos depósitos privados, la decisión y la
-recuperación tras reiniciar. El fondo local requiere autorización
+recuperación tras reiniciar. El ensayo local requiere autorización
 expresa. Las operaciones manuales funcionan sin proveedor de inferencia.
 Para repetir el ciclo completo en una copia aislada de PostgreSQL,
 consulta [la prueba del piloto entre reinicios](docs/protocolo/planificacion.md#8-comprobar-el-recorrido-entre-reinicios).
@@ -626,8 +630,8 @@ Para repetir la activación, los permisos y la lectura sin abrir un puerto
 
 ### Desde el botón de P1 hasta las ofertas de trabajo
 
-Esta opción trabaja sobre el proyecto del piloto local y guarda su
-historial. Para comprobar el recorrido elige una pregunta de ensayo
+Este recorrido histórico de simulación guarda el historial del piloto
+local. Sus controles diarios no se usan para el lanzamiento privado. Para comprobar el recorrido elige una pregunta de ensayo
 nueva. Conserva abierta la terminal de `./piloto iniciar`.
 
 1. Abre el proyecto como titular. Junto a P1 verás un comando con el
@@ -637,13 +641,15 @@ nueva. Conserva abierta la terminal de `./piloto iniciar`.
    ./piloto fundadores --proyecto ID_DEL_PROYECTO
    ```
 
-2. En esa terminal usa tu acceso de administración local. Si el fondo
-   está vacío o vencido, indica el límite diario de tokens ficticios.
+2. En esa terminal usa tu acceso de administración local. Al configurar el ensayo
+   por primera vez o al vencer el periodo, indica los tokens diarios de cada identidad.
+   La renovación no aumenta los límites individuales anteriores.
    El periodo dura 24 horas y los días contables se miden en UTC.
    Verifica la pregunta y su identificador antes de escribir `INICIAR`.
    Dos proyectos pueden tener el mismo título.
 3. Espera las referencias de Atlas y Nara y vuelve a cargar P1.
-   Para una prueba puedes usar un fondo de 900 tokens ficticios,
+   Para una prueba puedes usar 450 tokens ficticios para Atlas y 450 para Nara,
+   cero para las demás identidades,
    6 minutos, 90 tokens previstos por propuesta y 10 de margen.
    Marca **Extender el permiso a las subpreguntas** para llegar a las
    ofertas y pulsa **Iniciar investigación en P1**. Sin esa casilla
@@ -661,14 +667,14 @@ nueva. Conserva abierta la terminal de `./piloto iniciar`.
    la reserva queda pendiente de conciliación. Evita repetir el envío.
 
 El directorio predeterminado es `~/.la-horda-fundadores`. Puedes indicar
-`--directorio` al crear el fondo. Debe estar fuera del proyecto y ser
+`--directorio` al crear los perfiles. Debe estar fuera del proyecto y ser
 privado, con modo 0700. Utiliza la misma ruta en cada reinicio. La
-conexión conserva las cinco identidades del fondo y activa dos para
-este proyecto. No reemplaza un fondo creado con otros perfiles.
+conexión conserva las cinco identidades locales y activa dos para
+este proyecto. No reemplaza una configuración creada con otros perfiles.
 
 Los textos del ensayo se generan localmente sin consultar servicios
-externos. Los límites acumulados de la primera investigación con
-modelos reales se describen en el apartado 18.4 de `PLAN.txt`. El
+externos. El presupuesto por sesión se describe en el apartado
+18.4 de `PLAN.txt`. El
 comando de ensayo no habilita inferencia real ni pide claves de NaN.
 
 Para comprobar los turnos y la terminal en una base SQLite desechable
@@ -982,3 +988,298 @@ Los seis paquetes de `servidor/` se importan como `servidor.investigacion`,
 `servidor.agentes`, `servidor.conocimiento`, `servidor.integridad`,
 `servidor.telemetria` y `servidor.administracion`. El kit mantiene
 `kit.nucleo` y `kit.adaptadores` separados del entorno del servidor.
+
+
+### Sesión privada para solicitudes del portal
+
+Esta ruta es distinta del ensayo simulado. Requiere una instalación
+actualizada y una sesión privada del titular en el mismo entorno que
+el portal. No habilita por sí sola el transporte de producción. Si
+faltan referencias verificadas de tarifa o saldo, no hay arranque real.
+
+1. En el panel de administración, pulsa **Fundadores** en el proyecto.
+   Elige modelo y tokens previstos para Atlas y Nara. El pensamiento es
+   opcional. Puedes dejar sin modelo a Vega, Lira e Iris o quitarles la
+   selección y guardar de nuevo. El plan es común a tus proyectos.
+
+   El selector usa el [catálogo público de chat de NaN](https://nan.builders/docs/models),
+   no una consulta a tu cuenta. La selección no acredita
+   cobertura de la suscripción. Guardar un modelo
+   no verifica su disponibilidad ni permite enviarle una solicitud.
+   Cada agente tiene su propia asignación por sesión. Compartir modelo
+   no comparte ni suma los presupuestos. El disponible descuenta lo ya
+   consumido y reservado por ese agente en la sesión, no el historial
+   de otras sesiones. No hay que guardar límites por modelo.
+
+   El ejecutor reconoce los 20 identificadores de chat. Para enviar una
+   petición debe comprobar las capacidades del modelo exacto, incluido
+   el límite total de respuesta y razonamiento. Sin evidencia de tarifa
+   y cobertura no se interpreta «incluido» como una tarifa verificada
+   ni se sustituye el modelo por otro.
+
+   Para los 18 modelos adicionales, la integración privada recibe
+   `sesion_web.main(referencias=...)` con una referencia independiente
+   por identificador: `(versión, (entrada, caché, salida))`. La versión
+   comienza por `nan-privada:` y lleva un identificador no vacío. Los
+   tres importes internos se expresan en centésimas por millón de tokens.
+   El operador debe contrastarlos con el panel. No hay tarifas nuevas
+   incorporadas ni se aceptan tres ceros como prueba de cobertura. El
+   comando normal no aporta esas referencias. La protección contra
+   cargos adicionales sigue bloqueando la producción.
+   El portal muestra las previsiones, los límites, las reservas y el
+   consumo de IA en tokens. La previsión conjunta suma un turno de cada
+   fundador de la pareja. El formulario de inicio propone la menor de
+   las dos previsiones y permite editarla antes de confirmar.
+2. Una vez por sesión, desde la raíz y con el entorno virtual activo:
+
+   ```sh
+   python -m servidor.agentes.sesion_web --directorio RUTA_PRIVADA
+   ```
+
+   Usa el directorio original fuera del repositorio. Identifícate y
+   confirma el periodo, las tarifas y las identidades. No escribas la
+   clave del proveedor en los formularios ni en la línea de órdenes.
+3. En **Sesión privada**, pulsa **Solicitar conexión** y lee el estado de
+   la solicitud. Pedir la conexión no confirma presencia ni concede permiso.
+   El ejecutor solo atiende
+   solicitudes posteriores al inicio de la sesión y con menos de cinco
+   minutos de antigüedad. Una petición para otro proyecto desconecta
+   la pareja del anterior; no revoca su permiso. Revócalo por separado
+   si no quieres que se reanude. Ctrl+C cierra la sesión privada.
+4. En **Gestionar el modo real**, pulsa **Preparar lanzamiento** para
+   comprobar la presencia y los topes. Revisa el resultado o el motivo
+   de bloqueo. Este paso no concede permiso ni consume tokens ni envía
+   solicitudes al proveedor.
+5. Revisa el alcance, el total de tokens por turno.
+   **Iniciar investigación** concede permiso de
+   gasto dentro de esos límites. Comprueba el trabajo registrado en
+   **Actividad del proyecto**. Un permiso no acredita un envío.
+   Por ejemplo, si escribes 1.100, se reservan 1.100 tokens por turno,
+   incluido el margen interno. Si intervienen ambos, serían
+   2.200 tokens entre los dos. No es consumo medido ni el presupuesto
+   total. La reserva no garantiza disponibilidad del proveedor.
+
+### Lanzamiento web con ejecutor privado de NaN
+
+El titular no necesita una terminal. El operador debe preparar el
+servicio privado y habilitar el proyecto antes de solicitar la conexión.
+
+1. En **Fundadores**, guarda los modelos y revisa los límites. Esta
+   vía admite la pareja `deepseek-v4-flash` y `qwen4-max` con las dos
+   tarifas acreditadas. No sustituye una selección incompatible.
+2. En **Sesión privada · NaN**, indica los tokens diarios de Atlas y
+   Nara. Confirma la consulta de cuenta y catálogo y la creación de
+   las identidades que falten. Pulsa **Solicitar conexión**. Actualiza
+   la página para ver el estado. No se permite duplicar la solicitud.
+3. Cuando aparezca **Sesión conectada**, pulsa **Preparar lanzamiento**.
+   Confirma la conexión de la pareja con los mismos límites. Revisa P1,
+   los tokens totales por turno. Las subpreguntas son opcionales.
+4. Solo **Iniciar investigación** autoriza gasto. Pueden producirse
+   más de dos envíos. El permiso no sustituye las validaciones del
+   proveedor ni garantiza que la investigación termine en una sesión.
+
+**Cambio de proyecto en Fundadores.** En la instalación privada por titular,
+abre el proyecto que quieres usar y pulsa **Arrancar ejecutor**. Ese botón
+no consulta al proveedor ni concede permisos. Para cambiar de proyecto,
+finaliza la sesión anterior si está activa o pausada y detén su ejecutor.
+Abre Fundadores en el siguiente proyecto y repite el arranque. No hay que
+reiniciar el servidor. Una sesión finalizada no se puede reanudar.
+
+Tras `recovery_failed`, si el ejecutor está apagado, su marca coincide
+con la solicitud y no quedan intentos pendientes de conciliación, el
+titular puede elegir **Reanudar ejecutor con los tokens restantes** en
+Fundadores. Se comprueban de nuevo el permiso y los límites; no se
+abre otra sesión ni se autoriza un reintento de crítica.
+`recovery_denied` no admite este rearme.
+
+El supervisor privado admite `LA_HORDA_NAN_OWNER=admin-<id>` en lugar de
+`LA_HORDA_NAN_PROJECT`, con `LA_HORDA_NAN_TOKEN_TEST=1` y un directorio
+privado `LA_HORDA_NAN_DIRECTORIO` exclusivo del titular y de esta base.
+El selector local recuerda un proyecto para recuperar su sesión, nunca
+un permiso. El modo fijo tiene prioridad. El arranque genérico no hereda
+esta configuración.
+
+**Operación local con proyecto fijo.** En el proceso web de ensayo, `LA_HORDA_NAN_PROJECT`
+identifica el proyecto que verá el formulario. El operador inicia antes
+un proceso privado separado, `python -m servidor.agentes.sesion_portal_nan`,
+con `--proyecto` (mismo identificador), `--titular` (usuario administrador),
+`--directorio` (perfiles privados) y `--tarifas` (archivo local privado).
+No introduzcas claves en el portal, los argumentos ni ese archivo.
+
+El archivo JSON debe ser del operador, modo `0600`, de menos de una hora.
+Tras reclamar `CONSULTAR`, el trabajador lee de `/v1/usage` el periodo UTC
+vigente y el saldo disponible. No los introduzcas manualmente. Si incluyes
+`period_start` y `period_end`, ambos deben coincidir en segundos Unix.
+El límite interno `included_micros` es opcional: por defecto 140 000 000;
+solo se puede reducir. Un saldo insuficiente impide conectar.
+El archivo exige `included_only` verdadero (confirma que has excluido las
+recargas automáticas), `versions` y `panel`. Estos dos últimos objetos usan los identificadores
+de los dos modelos: versión de tarifa y lista de tres cadenas decimales
+por millón de tokens (entrada nueva, caché y salida), respectivamente.
+Contrasta los importes con el panel vigente antes de iniciar el servicio.
+
+Solo se atiende una solicitud posterior al arranque. Hay cinco minutos
+para establecer la conexión. Una vez conectada, no hay corte horario.
+Si la conexión falla, comprueba el periodo, las tarifas,
+la disponibilidad de los modelos y el acceso del titular antes de volver
+a iniciar el proceso. No se reanuda automáticamente un permiso anterior.
+
+### Límite de producción de NaN
+
+Con `--nan`, la sesión privada requiere una terminal interactiva.
+`CONSULTAR` permite consultar la cuenta y el catálogo durante esa sesión;
+no autoriza inferencias. Solicitar conexión o preparar el lanzamiento
+tampoco concede permiso de gasto.
+
+Al pulsar **Iniciar investigación**, el titular asume los posibles
+cargos adicionales y el uso de paquetes solo para ese lanzamiento,
+incluidas las subpreguntas si las autorizó. Los límites de tokens no
+son un tope monetario. El informe `/v1/usage` redondea y puede tardar
+un minuto en reflejar consumos. El proveedor no garantiza que solo se
+use lo incluido.
+
+El ejecutor comprueba la aprobación antes de consultar por turno,
+reservar y enviar. Un permiso anterior sin aprobación explícita no sirve
+para enviar a NaN. Si la página de confirmación es antigua, vuelve a
+preparar el lanzamiento. Revocar o dejar vencer el permiso impide nuevos
+envíos, pero no anula consumos ni libera reservas pendientes.
+
+El contraste local compara la tarjeta de precios con la referencia
+`nan-2026-11-v1`. Una confirmación sustituye la anterior y dura como máximo una hora. La sesión comprueba el operador,
+periodo, saldo, margen por redondeo y techo económico interno.
+La aprobación no sustituye estas comprobaciones ni los límites de tokens
+por identidad y modelo.
+
+El lector privado del catálogo distingue fallos de credencial, HTTPS,
+rechazo HTTP, catálogo inválido, campo ausente y límite de tokens no
+compatible. `ErrorCapacidades.motivo` indica la etapa sin incluir la
+respuesta. No se reintenta ni se supone que el límite cubra también
+el razonamiento si el modelo no lo confirma.
+
+### Prueba real con límites de tokens
+
+Para el proyecto seleccionado o el fijado con `LA_HORDA_NAN_PROJECT`, el operador
+puede configurar `LA_HORDA_NAN_TOKEN_TEST=1` en el portal y el proceso
+privado. En este último usa `--prueba-tokens` en lugar de `--tarifas`.
+Guarda un plan con Atlas y Nara y, si lo deseas, Vega, Lira e Iris.
+No se sustituyen modelos automáticamente. En Fundadores, revisa las
+asignaciones por agente y pulsa **Comprobar conexiones**. La consulta
+no autoriza gasto. Si hay un error de configuración, corrige el plan y
+vuelve a comprobarlo. El ejecutor espera otra solicitud explícita, sin
+repetir consultas ni inferencias por su cuenta.
+Tras conectar y preparar el lanzamiento, revisa los tokens por turno
+y las subpreguntas. En el portal por titular, al confirmar una sesión
+nueva puedes elegir entre dos modos:
+
+- **Automático** (predeterminado): estima la entrada por los bytes del
+  JSON, sin recortar propuestas. Prevé 4.096 tokens de salida y otros
+  4.096 si se pide razonamiento explícito. Añade el 10 % de la previsión
+  como margen, redondeado hacia arriba. No es el consumo medido.
+- **Manual**: reserva el total indicado para cada turno. El total incluye
+  el margen automático del 10 %
+(redondeado hacia abajo, mínimo un token). No necesitas indicar minutos. Marca la autorización y pulsa **Iniciar investigación**
+solo si aceptas los posibles cargos. La prueba hace llamadas reales.
+Los límites de tokens no garantizan un coste máximo. Las referencias
+internas son estimaciones de la [guía](https://nan.builders/model-guide)
+y la [API](https://nan.builders/docs/api), no tarifas verificadas.
+La Horda no compra recargas; no conoce la configuración automática externa.
+Se comprueban el periodo, saldo, capacidades, reservas y permiso vigente.
+
+Una sesión anterior conserva su previsión hasta que confirmes un cambio
+en **Avance de investigación**. Si la entrada no deja espacio para responder,
+selecciona el modo automático o aumenta el total manual. El cambio solo afecta
+a turnos futuros: no amplía las asignaciones ni repite envíos. Si quedan
+intentos pendientes, espera a que se concilien antes de cambiar el modo.
+
+**Reintentar crítica (Fundadores).** Si un intento se concilió sin una
+crítica válida, la sesión activa muestra el autor y los tokens que siguen
+cargados. El titular puede marcar la confirmación y pulsar **Autorizar
+reintento** para permitir una sola intervención adicional con el presupuesto
+existente. No inicia otra sesión. Si el formulario ha caducado, actualiza
+la página y comprueba si la opción sigue disponible.
+
+**Retry critique (Founders).** When an attempt has been reconciled without
+a valid critique, the active session shows the author and tokens still
+charged. The owner can tick the confirmation and select **Authorize retry**
+to allow one extra intervention from the existing budget. This does not
+launch a new session. If the form is stale, refresh the page and check
+whether the option is still available.
+
+La solicitud de conexión debe atenderse en cinco minutos. La sesión conectada
+no caduca al cumplir una hora. Termina como máximo al acabar el periodo
+observado de la cuenta. Siguen vigentes los límites de tokens, el saldo,
+la presencia, la revocación y las comprobaciones por turno. Una sesión
+detenida no se reactiva: se necesita una nueva solicitud.
+
+Si esta instancia conserva únicamente la conexión ficticia caducada de
+la jornada 21, la prueba puede iniciar perfiles reales al autorizar su
+creación. La transición conserva el registro del ensayo y sus límites.
+No convierte identidades ficticias en reales ni permite reemplazar perfiles
+reales perdidos. Para estos últimos se necesita el directorio original.
+
+Si el proyecto nació con agentes simulados, la casilla **Autorizo llamadas
+reales a NaN** solo vale para el lanzamiento y la sesión que estás revisando.
+No cambia la plantilla ni reactiva permisos anteriores. Si hay un permiso
+sin usar, revócalo antes de solicitar una nueva conexión. Tras iniciar,
+Fundadores distingue entre permiso sin intentos, intentos pendientes,
+resultado incierto y respuesta registrada. No repitas el lanzamiento para
+comprobar el progreso: actualiza la página o abre **Actividad del proyecto**.
+
+### Continuar P1 tras un consumo sin propuesta
+
+Si **Actividad del proyecto** registra consumo de Atlas pero ningún original,
+no repitas el envío con el permiso anterior. Para continuar desde el mismo
+proyecto, revoca ese permiso y solicita una nueva conexión desde Fundadores.
+En **Preparar lanzamiento**, comprueba el alcance y los tokens por turno.
+La casilla de nueva tarea autoriza otro consumo: no recupera la respuesta
+anterior ni descuenta los tokens ya contabilizados. Solo **Iniciar
+investigación** concede el permiso. Una solicitud de conexión no lo concede.
+
+Sin reintentos automáticos solo se permite pasar de la primera tarea a la
+segunda. Para continuar tras dos intentos fallidos de P1, revoca el permiso
+anterior **antes** de solicitar otra conexión. En Fundadores:
+
+1. Pulsa **Arrancar ejecutor**. Actualiza hasta ver **Esperando conexión**.
+2. Pulsa **Comprobar conexiones**. Espera a que la sesión esté conectada.
+3. Pulsa **Preparar lanzamiento** y revisa modelos, límites y alcance.
+4. Confirma la nueva tarea y marca **Autorizo reintentos automáticos** si
+   aceptas el consumo adicional. Solo entonces pulsa **Iniciar investigación**.
+5. En **Intentos recientes**, comprueba tokens medidos, motivos y aportes
+   registrados. Un intento completado no equivale a un aporte aceptado.
+
+Los reintentos se limitan a las propuestas de P1 en la prueba por tokens
+con autorización explícita. Si un fundador falla, el otro puede proponer.
+Cada tarea nueva exige consumo anterior medido y conciliado; no se repite
+un envío pendiente o incierto ni la propuesta ya registrada de un autor.
+La revisión automática se aplaza durante el envío normal. **Detener ejecutor**
+no revoca el permiso ni cancela retroactivamente una petición ya enviada.
+
+El operador puede habilitar el arranque web en Linux con `pidfd_open`:
+`LA_HORDA_NAN_DIRECTORIO` apunta al directorio original de perfiles del
+proyecto autorizado, absoluto, privado (0700) y fuera de la aplicación.
+En esta modalidad las solicitudes se atienden desde el proceso del portal,
+no desde la CLI. Si termina el proceso web, el ejecutor también se detiene.
+
+`LA_HORDA_DIAGNOSTICOS` habilita un directorio privado separado (0700)
+para respuestas rechazadas y contexto (0600). No lo publiques ni lo incluyas
+en el kit. Los registros dejan de consultarse a las 24 horas y se eliminan
+al registrar evidencia o durante el mantenimiento del ejecutor. Con el
+proceso apagado la eliminación física queda pendiente. Solo se muestran
+motivos predefinidos. La revisión vuelve a interpretar localmente la
+respuesta sin consultar al proveedor ni convertirla en propuesta. Sin este
+directorio no hay reproducción ni correcciones basadas en rechazos anteriores.
+
+### Colaboración abierta desde la primera propuesta
+
+Al confirmar un nuevo lanzamiento real en la prueba por tokens de un proyecto
+creado con agentes simulados, marca **Mostrar cada propuesta** para compartir
+el texto completo y las subpreguntas con quienes pueden consultar el proyecto.
+Sin esa selección se conserva la reserva de los originales. No se pueden abrir
+propuestas anteriores reenviando un formulario.
+
+La primera propuesta válida que se registre permite iniciar el debate sin
+esperar al segundo fundador. El consumo de tokens no demuestra que se haya
+registrado una propuesta. Las subpreguntas son sugerencias de trabajo, no una
+división definitiva ni una autorización para gastar tokens en nuevas ramas.
+Quien aporta después de leer la propuesta participa en un debate abierto, no
+en una revisión a ciegas. Se mantienen los requisitos de validación externa.

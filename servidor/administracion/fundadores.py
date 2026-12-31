@@ -1826,8 +1826,10 @@ def _session_context(project, user):
     from .limites_modelos import limites_titular
     topes = {} if dynamic else limites_titular(user)
     faltan = [] if dynamic else sorted({perfil['model'] for perfil in plan.values()} - set(REAL_PROFILES.values()) - set(topes))
+    from .arranque_ejecutor import ofrece_rearme
     reinicio = (row.requested_at.isoformat() if session and session['estado'] in ('activa', 'pausada')
-                and row.state == 'stopped' else '')
+                and (row.state == 'stopped' or code == 'recovery_failed' and
+                     ofrece_rearme(user, project, row, session['ejecucion'])) else '')
     turnos = _turnos(project, user, session) if session and dynamic else {}
     critica = None
     if session and session['estado'] == 'activa':

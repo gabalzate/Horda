@@ -13,7 +13,7 @@ class Reanudacion(unittest.TestCase):
     def test_post_solo_rearma_la_solicitud_detenida(self):
         subprocess.run([sys.executable, '-B', '-W', 'error', '-m', __name__], check=True)
 
-    def comprobar_post(self):
+    def comprobar_post(self, fallo=False):
         from pruebas.portal_case import setup, administrator, submit
         from django.test import override_settings
         with tempfile.TemporaryDirectory() as tmp:
@@ -47,7 +47,49 @@ class Reanudacion(unittest.TestCase):
                     control.esperando()
                     control.conectado(r.requested_at)
                 self.assertEqual(submit(browser, url, campos).status_code, 409)
-                self.assertEqual(submit(browser, url.replace('arrancar/', 'detener/')).status_code, 302)
+                esperado = 'error' if fallo else 'stopped'
+                if fallo:
+                    lock = Path(tmp) / '.arranque-portal.lock'
+                    ns = lock.stat().st_atime_ns
+                    for code, estado in [('connection_failed', 'activa'), ('recovery_denied', 'activa'),
+                                         ('recovery_denied', 'finalizada'), ('recovery_failed', 'finalizada')]:
+                        presupuesto_sesion.resumen.return_value['estado'] = estado
+                        r.state, r.error_code = 'error', code
+                        r.save(update_fields=['state', 'error_code'])
+                        with patch('subprocess.Popen') as normal:
+                            self.assertEqual(submit(browser, url).status_code, 302, code)
+                            normal.assert_called_once()
+                        lock.write_bytes(b'WR')
+                        os.utime(lock, ns=(ns, ns))
+                    presupuesto_sesion.resumen.return_value['estado'] = 'activa'
+                    r.state, r.error_code = 'error', 'recovery_denied'
+                    r.save(update_fields=['state', 'error_code'])
+                    servicios.permiso.return_value = grant
+                    self.assertEqual(submit(browser, url, campos).status_code, 409)
+                    r.error_code = 'recovery_failed'
+                    r.save(update_fields=['error_code'])
+                    from servidor.agentes.models import FounderAttempt
+                    import fcntl
+                    lock = Path(tmp) / '.arranque-portal.lock'
+                    ns = lock.stat().st_atime_ns
+                    with lock.open('r+b') as f:
+                        for marca, instante in [(b'XX', ns), (b'WRS', ns), (b'WR', ns + 1)]:
+                            f.seek(0)
+                            f.write(marca)
+                            f.truncate()
+                            f.flush()
+                            os.utime(f.fileno(), ns=(instante, ns))
+                            self.assertEqual(submit(browser, url, campos).status_code, 409)
+                            self.assertEqual(lock.stat().st_atime_ns, instante)
+                        os.utime(f.fileno(), ns=(ns, ns))
+                        fcntl.flock(f, fcntl.LOCK_EX)
+                        self.assertEqual(submit(browser, url, campos).status_code, 409)
+                    a = FounderAttempt.objects.create(project_id=p.pk, execution_id='x', permission_sequence=1)
+                    self.assertEqual(submit(browser, url, campos).status_code, 409)
+                    a.reconciled_at = r.requested_at
+                    a.save(update_fields=['reconciled_at'])
+                else:
+                    self.assertEqual(submit(browser, url.replace('arrancar/', 'detener/')).status_code, 302)
                 # Arrancar desde una pestaña antigua no debe borrar la marca de reanudación.
                 self.assertEqual(submit(browser, url).status_code, 409)
                 for cambio, permiso in [({'requested_at':'anterior'}, grant), ({'execution_id':'otra'}, grant),
@@ -55,13 +97,15 @@ class Reanudacion(unittest.TestCase):
                     servicios.permiso.return_value = permiso
                     self.assertEqual(submit(browser, url, campos | cambio).status_code, 409)
                     r.refresh_from_db()
-                    self.assertEqual((r.state, r.requested_at.isoformat()), ('stopped', fecha))
+                    self.assertEqual((r.state, r.requested_at.isoformat()), (esperado, fecha))
                 launch.assert_called_once()
                 servicios.permiso.return_value = grant
                 launch.side_effect = OSError
                 self.assertEqual(submit(browser, url, campos).status_code, 503)
                 r.refresh_from_db()
-                self.assertEqual(r.state, 'stopped')
+                self.assertEqual(r.state, esperado)
+                if fallo:
+                    self.assertEqual(r.error_code, 'recovery_failed')
                 launch.side_effect = None
                 self.assertEqual(submit(browser, url, campos).status_code, 302)
                 self.assertEqual(launch.call_args.args[0][-3:], ['--reanudar', fecha, 'x'])
@@ -93,4 +137,4 @@ class Reanudacion(unittest.TestCase):
 
 
 if __name__ == '__main__':
-    Reanudacion().comprobar_post()
+    Reanudacion().comprobar_post('--fallo' in sys.argv)

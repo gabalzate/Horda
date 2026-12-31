@@ -53,6 +53,9 @@ class PortalAutomatico(unittest.TestCase):
     def test_recuperar_critica(self):
         self.ejecutar('recuperar')
 
+    def test_rearme_fallido(self):
+        self.ejecutar('rearme')
+
     def test_portal_hasta_chat_privado(self):
         self.ejecutar('chat')
 
@@ -167,7 +170,8 @@ def recorrido():
     c = Portal()
     c.setUpClass()
     c.setUp()
-    recuperar = sys.argv[1] == 'recuperar'
+    rearme = sys.argv[1] == 'rearme'
+    recuperar = rearme or sys.argv[1] == 'recuperar'
     adaptativo = recuperar or sys.argv[1] == 'adaptativo'
     if adaptativo:
         # El proveedor ficticio divide esta pregunta en Norte y Sur.
@@ -588,7 +592,8 @@ def recorrido():
             from servidor.administracion.arranque_ejecutor import _rearmar
             from servidor.agentes import recuperacion_sesion as rec
             import os as so
-            fd = so.open(raiz/'marcador', so.O_RDWR|so.O_CREAT|so.O_EXCL|so.O_NOATIME, 0o600)
+            marcador = directorio / '.arranque-portal.lock' if rearme else raiz / 'marcador'
+            fd = so.open(marcador, so.O_RDWR|so.O_CREAT|so.O_EXCL|so.O_NOATIME, 0o600)
             try:
                 control = worker.ControlPortal(fd, so.getppid())
                 control.esperando()
@@ -609,7 +614,10 @@ def recorrido():
                 if adaptativo:
                     from pruebas.ensayo_adaptativo import tras_originales
                     control = None
-                    if recuperar:
+                    if rearme:
+                        from pruebas.ensayo_rearme_fallido import Rearme
+                        control = Rearme(c, proyecto, envios, modelos)
+                    elif recuperar:
                         from pruebas.ensayo_recuperar_critica import Recuperacion
                         control = Recuperacion(c, proyecto, envios, modelos)
                     comprobar_critica = tras_originales(c, proyecto, grant, envios, modelos, control)
@@ -632,6 +640,9 @@ def recorrido():
                                  'El ejecutor no completó el turno esperado')
                 with patch.object(rec,'sleep',side_effect=paso):
                     recuperado=rec.recuperar(c.owner,proyecto,parada,reservado=(directorio,fd))
+                    if rearme and not fallos:
+                        c.assertFalse(recuperado)
+                        recuperado = control.reiniciar(directorio, fd, parada, paso)
                     if adaptativo and fallos:
                         raise fallos[0]
                     c.assertTrue(recuperado, (WebLaunchRequest.objects.get().error_code,len(envios)))

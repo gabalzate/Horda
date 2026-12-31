@@ -1,9 +1,10 @@
 <section class="box stack" id="sesion-investigacion">
 <h2>{% if en %}Monitor research session{% else %}Supervisar sesión de investigación{% endif %}</h2>
 <p>{% if en %}Resume keeps the current balances. A new session requires a new authorization.{% else %}Reanudar conserva los saldos actuales. Una sesión nueva requiere otra autorización.{% endif %}</p>
+{% if session_code == 'recovery_failed' %}<p>{% if en %}Resuming the runner does not authorize a critique retry. That requires a separate decision.{% else %}Reanudar el ejecutor no autoriza un reintento de crítica. Esa decisión es independiente.{% endif %}</p>{% endif %}
 {% if session_restart %}<form method="post" action="{% url 'start_executor' project.pk %}">{% csrf_token %}
 <input type="hidden" name="requested_at" value="{{ session_restart }}"><input type="hidden" name="execution_id" value="{{ session_summary.ejecucion }}">
-<button name="accion" value="reanudar">{% if en %}Resume runner with remaining tokens{% else %}Reanudar ejecutor con los tokens restantes{% endif %}</button></form>{% endif %}
+<input type="hidden" name="accion" value="reanudar"><button type="submit">{% if en %}Resume runner with remaining tokens{% else %}Reanudar ejecutor con los tokens restantes{% endif %}</button></form>{% endif %}
 {% partialdef version %}{% csrf_token %}<input type="hidden" name="ejecucion" value="{{ session_summary.ejecucion }}"><input type="hidden" name="revision" value="{{ session_summary.revision|stringformat:'d' }}">{% endpartialdef %}
 <p>{% if en %}Session status{% else %}Estado de sesión{% endif %}: {% if not en %}{{ session_summary.estado }}{% elif session_summary.estado == 'activa' or session_summary.estado == 'activo' %}Active{% elif session_summary.estado == 'pausada' or session_summary.estado == 'pausado' %}Paused{% elif session_summary.estado == 'finalizada' or session_summary.estado == 'cerrada' %}Ended{% else %}Unconfirmed{% endif %}</p>
 <form method="post" action="{% url 'control_sesion' project.pk %}">{% partial version %}<button name="accion" value="pausar">{% if en %}Pause session{% else %}Pausar sesión{% endif %}</button><button name="accion" value="reanudar">{% if en %}Resume session{% else %}Reanudar sesión{% endif %}</button></form>

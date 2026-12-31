@@ -693,6 +693,14 @@ def paso(project_id, *, user, transporte, _hermano=None):
             if _hermano is not None:
                 revisar(project)
             step = _elegir(project, snapshot(project.pk), user, actuar=_hermano is None, transporte=transporte, **hermano)
+            if (isinstance(step, _Paso) and step.scope.get('session_budget') is True
+                    and step.scope.get('cost_consent') == 'tokens-v2'
+                    and step.turn['phase'] == 'criticar' and step.turn['question_id'] == 'P1'):
+                from .models import FounderAttempt
+                # El corte puede cambiar; solo la autorización cambia la petición.
+                if FounderAttempt.objects.filter(project_id=project.pk, execution_id=step.turn['execution_id'],
+                        request_id=step.turn['request_id'], reconciled_at__isnull=False, receipt__isnull=True).exists():
+                    return _estado('waiting', 'Crítica conciliada sin acuse.')
         if isinstance(step, dict):
             return step
         from kit.adaptadores import nan_fundadores

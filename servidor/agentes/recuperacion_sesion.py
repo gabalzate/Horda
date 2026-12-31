@@ -1,4 +1,5 @@
 """Reconectar sin alta, sin reservar otro presupuesto y sin repetir intentos."""
+import logging
 import os
 from time import sleep, time
 
@@ -44,6 +45,7 @@ def recuperar(user, project, parar, *, solicitud=None, reservado=None, esperado=
         propia = filas.filter(pk=r.pk, requested_at=r.requested_at, models=r.models, individual=r.individual,
                              observed_period_start=r.observed_period_start, observed_period_end=r.observed_period_end)
         error = None
+        etapa = 'servicios'
         try:
             servicios = conexion._servicios(project.pk, user, solicitud=r)
             titular = servicios.titular
@@ -62,6 +64,7 @@ def recuperar(user, project, parar, *, solicitud=None, reservado=None, esperado=
                     raise PermissionError
                 return raiz, identificador
 
+            etapa = 'permiso'
             _, identificador = comprobar()
             def vigente():
                 raiz, actual = comprobar()
@@ -70,24 +73,36 @@ def recuperar(user, project, parar, *, solicitud=None, reservado=None, esperado=
                 return raiz
 
             servicios.titular = vigente
+            etapa = 'perfiles'
             vistos = conexion._perfiles_locales(path)
             if not r.models.keys() <= vistos.keys() or not conexion._huellas_previas(user):
                 raise PermissionError
+            etapa = 'cuenta'
             cuenta = Cuenta(user.pk, (r.observed_period_start, r.observed_period_end), 140_000_000,
                             0, (project.pk, r.requested_at))
+            etapa = 'conexion'
             with conexion._conectado(path, user=user, servicios=servicios, transporte=cuenta,
                                      confirmacion=dict(vistos=vistos, nuevas=False)) as trabajador:
                 while not parar() and os.fstat(fd).st_size == 2:
+                    etapa = 'vigencia'
                     vigente()
+                    etapa = 'presupuesto'
                     if not presupuesto_sesion.habilitados(project.pk, identificador):
                         sleep(0.5)
                         continue
+                    etapa = 'paso'
                     resultado = trabajador.paso()
                     sleep(0.5 if resultado['state'] in conexion.AVANCES else 4)
+                etapa = 'cierre'
         except PermissionError:
             error = 'recovery_denied'
         except Exception:
             error = 'recovery_failed'
+        if error:
+            from . import diagnostico_real
+            diagnostico_real.registrar(project.pk, 'recuperacion:' + r.requested_at.isoformat(),
+                                      'recuperacion', etapa, None, {}, {}, None, adapter_code=error)
+            logging.getLogger(__name__).warning('%s etapa=%s', error, etapa)
         # No leer un marcador ready: su atime vincula la solicitud exacta.
         longitud = os.fstat(fd).st_size
         if longitud == 3 and os.pread(fd, 1, 2) == b'S':
