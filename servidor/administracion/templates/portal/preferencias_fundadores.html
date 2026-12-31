@@ -1,0 +1,49 @@
+<section class="box stack">
+  <h2>{% if en %}Founder planning preferences{% else %}Preferencias de planificación de fundadores{% endif %}</h2>
+  <p>{% if en %}One plan for all your projects in this browser session, until logout or expiry. Saving does not contact the provider, change prices or authorize execution.{% else %}Un plan para todos tus proyectos en esta sesión del navegador, hasta salir o hasta que caduque. Guardar no contacta al proveedor, cambia tarifas ni autoriza ejecuciones.{% endif %}</p>
+  <p>{% if en %}Reasoning shares the output budget with the answer. Levels are hints, not token limits. On Qwen the effect of each level may vary.{% else %}El razonamiento y la respuesta comparten el límite de salida. El nivel de pensamiento no fija una cantidad de tokens. En Qwen su efecto puede variar.{% endif %}</p>
+  <p>{% if en %}Save to preview a local request and the cost if every planned token were billed at the highest rate. This is not a quote or a reservation.{% else %}Guarda para ver una solicitud de ejemplo y el coste si todos los tokens previstos se facturaran a la tarifa más alta. No es una cotización ni una reserva.{% endif %} <a href="https://nan.builders/model-guide" rel="noreferrer">NaN · 2026-12-28</a></p>
+  <h3>{% if en %}Credits per million tokens{% else %}Créditos por millón de tokens{% endif %}</h3>
+  {% for rate in request.founder_rates %}
+    <p><code>{{ rate.model }}</code><br>
+      {% if en %}Fresh input{% else %}Entrada nueva{% endif %}: <strong>{{ rate.fresh }}</strong> ·
+      {% if en %}Cached input{% else %}Entrada en caché{% endif %}: <strong>{{ rate.cached }}</strong> ·
+      {% if en %}Output{% else %}Salida{% endif %}: <strong>{{ rate.output }}</strong>
+    </p>
+  {% endfor %}
+  <form method="post" action="{% url 'founder_preferences' project.pk %}" class="stack">
+    {% csrf_token %}
+    <div class="fund-grid">
+    {% for row in request.founder_plan %}
+      <fieldset><legend>{{ row.name }}</legend>
+        {% if row.fixed %}<p>{% if en %}Fixed execution model{% else %}Modelo fijo de ejecución{% endif %}: <code>{{ row.fixed }}</code></p>
+        {% else %}<p>{% if en %}Not in the real execution pair{% else %}No forma parte de la pareja de ejecución real{% endif %}</p>{% endif %}
+        <label>{% if en %}Planned model{% else %}Modelo previsto{% endif %}
+          <select required name="model_{{ row.name }}">
+            {% if not row.model %}<option value="" selected>—</option>{% endif %}
+            {% for model in row.models %}<option value="{{ model }}"{% if model == row.model %} selected{% endif %}>{{ model }}</option>{% endfor %}
+          </select>
+        </label>
+        <label>{% if en %}Reasoning level{% else %}Nivel de pensamiento{% endif %}
+          <select name="effort_{{ row.name }}">
+            <option value=""{% if not row.effort %} selected{% endif %}>{% if en %}Provider default{% else %}Predeterminado del proveedor{% endif %}</option>
+            {% for level in row.efforts %}<option value="{{ level }}"{% if level == row.effort %} selected{% endif %}>{{ level }}</option>{% endfor %}
+          </select>
+        </label>
+        <label>{% if en %}Planned tokens{% else %}Tokens previstos{% endif %}
+          <input type="number" required min="1" step="1" name="tokens_{{ row.name }}" value="{{ row.tokens }}">
+        </label>
+        {% if row.preview %}
+          <p><strong>{{ row.credits }} {% if en %}credits{% else %}créditos{% endif %}</strong> · {{ row.model }}</p>
+          <details>
+            <summary>{% if en %}Saved example · not sent{% else %}Ejemplo guardado · sin enviar{% endif %}</summary>
+            <p>{% if en %}For this example only, output is limited to at most 1,024 tokens. The question is omitted.{% else %}Solo para este ejemplo se limita la salida a un máximo de 1024 tokens. Se omite la pregunta.{% endif %}</p>
+            <code data-preview="{{ row.name }}">{{ row.preview }}</code>
+          </details>
+        {% endif %}
+      </fieldset>
+    {% endfor %}
+    </div>
+    <button class="button">{% if en %}Save plan{% else %}Guardar plan{% endif %}</button>
+  </form>
+</section>

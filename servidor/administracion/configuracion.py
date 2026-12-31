@@ -168,8 +168,9 @@ class Option:
         if text == "":
             return None
         if self.kind == "forecast":
-            if raw == "0":
-                return 0
+            if (isinstance(raw, str) and 0 < len(raw) <= self.limit and raw.isascii()
+                    and raw.isdecimal() and (raw == "0" or not raw.startswith("0"))):
+                return int(raw)
             if raw == "automatic":
                 return raw
             raise SettingError(gettext_noop("Elige una opción"))
@@ -189,7 +190,7 @@ class Option:
     def accepts(self, value):
         """Comprobar un ajuste ya guardado con la misma regla que el formulario."""
         if self.kind == "forecast":
-            return (type(value) is int and value == 0) or (type(value) is str and value == "automatic")
+            return (type(value) is int and 0 <= value < 10**self.limit) or (type(value) is str and value == "automatic")
         if self.kind == "integer":
             return type(value) is int and self.minimum <= value <= self.maximum
         if self.kind == "text":
@@ -242,7 +243,7 @@ OPTIONS = (
     Option("token_forecast", ("budget", "token_forecast"), gettext_noop("Consumo previsto de tokens"),
            gettext_noop("Elige 0 si no prevés consumo o Automático para usar las estimaciones de las tareas. "
                         "Esta previsión no cambia el límite diario ni autoriza gasto."),
-           kind="forecast", choices=(("", gettext_noop("Por definir")), ("0", "0"),
+           kind="forecast", limit=16, choices=(("", gettext_noop("Por definir")), ("0", "0"),
                                      ("automatic", gettext_noop("Automático")))),
     Option("individual_limits", ("budget", "individual_limits"), gettext_noop("Límites individuales"),
            gettext_noop("Se definen al conectar a los fundadores, dentro del límite diario común.")),

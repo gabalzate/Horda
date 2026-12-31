@@ -1157,9 +1157,9 @@ def check_summary(response, language, snapshot):
     forecast = snapshot["budget"]["token_forecast"]
     label = "Consumo previsto de tokens" if language == "es" else "Estimated token usage"
     automatic = "Automático" if language == "es" else "Automatic"
-    check.assertEqual(terms[label], {None: pending, 0: "0", "automatic": automatic}[forecast])
+    check.assertEqual(terms[label], {None: pending, "automatic": automatic}.get(forecast, str(forecast)))
     check.assertEqual(dict(footer.attributes)["data-consumo"],
-                      {None: "pending", 0: "zero", "automatic": "automatic"}[forecast])
+                      {None: "pending", 0: "zero", "automatic": "automatic"}.get(forecast, "exact"))
     muted = [row for dl in elements(panel, "dl") for row in elements(dl, "div")
              if dict(one(row, "dd").attributes).get("class") == "muted"]
     check.assertEqual(len(muted), json.dumps(snapshot).count(": null"))
@@ -1177,7 +1177,7 @@ def consumption_variants(browser):
     from servidor.agentes.models import FounderEvent
     from servidor.investigacion.acciones import timeline
 
-    modes = (("", None), ("0", 0), ("automatic", "automatic"))
+    modes = (("", None), ("0", 0), ("1234567", 1234567), ("automatic", "automatic"))
     before, movements = activation_counts(), list(FounderEvent.objects.values())
     created = []
     for lang in ("es", "en"):
@@ -1185,9 +1185,11 @@ def consumption_variants(browser):
         for raw, value in modes:
             page = tab.get("/nueva/")
             doc = parse_html(page.content.decode())
-            control = one(doc, "select", name="cfg_token_forecast")
+            field = one(doc, "input", name="cfg_token_forecast")
+            control = one(doc, "datalist", id=dict(field.attributes)["list"])
+            check.assertIn("1 M", one(doc, "p", id="cfg_token_forecast-help"))
             check.assertEqual([dict(n.attributes)["value"] for n in elements(control, "option")],
-                              [key for key, _ in modes])
+                              ["", "0", "automatic"])
             draft = dict(activation_id=activation_id(page), question="¿Cuánta agua retiene el humedal?",
                          context="Laguna Azul", cfg_initial_depth="3", cfg_token_forecast=raw)
             expected = {"tree": {"initial_depth": 3}}
@@ -1201,9 +1203,8 @@ def consumption_variants(browser):
                 check.assertEqual(preview.status_code, 200)
                 check.assertEqual(activation_id(preview), draft["activation_id"])
                 check_summary(preview, action.get("language", lang), snapshot)
-                selected = one(parse_html(preview.content.decode()), "select", name="cfg_token_forecast")
-                check.assertIn("selected", dict(one(selected, "option", value=raw).attributes))
-            for invalid in ("1", "00", "auto", " automatic ", ["0", "automatic"]):
+                one(parse_html(preview.content.decode()), "input", name="cfg_token_forecast", value=raw)
+            for invalid in ("-1", "10000000000000000", "00", "auto", " automatic ", ["0", "automatic"]):
                 check.assertEqual(submit(tab, "/nueva/", dict(draft, cfg_token_forecast=invalid)).status_code, 400)
             check.assertEqual(activation_counts(), counts)
             result = submit(tab, "/nueva/", draft)
@@ -1212,8 +1213,8 @@ def consumption_variants(browser):
             rows = list(timeline(key).values())
             check.assertEqual(rows[0]["data"]["activation"]["settings"], applied_settings(snapshot))
             created.append((draft, result.url, key, snapshot, rows))
-    check.assertEqual(tuple(a - b for a, b in zip(activation_counts(), before)), (6, 6, 6, 0, 0))
-    check.assertEqual(len({url for _, url, *_ in created}), 6)
+    check.assertEqual(tuple(a - b for a, b in zip(activation_counts(), before)), (8, 8, 8, 0, 0))
+    check.assertEqual(len({url for _, url, *_ in created}), 8)
     # Copiar la variante automática en otro intento y cambiar solo su previsión.
     source = created[-1][2]
     initial = tab.get("/nueva/")
@@ -1237,7 +1238,7 @@ def consumption_variants(browser):
             tab = activation_tab(browser, lang)
             retry = submit(tab, "/nueva/", draft)
             check.assertEqual((retry.status_code, retry.url), (302, url))
-            changed = submit(tab, "/nueva/", dict(draft, cfg_token_forecast=modes[(index + 1) % 3][0]))
+            changed = submit(tab, "/nueva/", dict(draft, cfg_token_forecast=modes[(index + 1) % len(modes)][0]))
             check.assertEqual((changed.status_code, changed["Content-Language"]), (409, lang))
             check.assertNotIn("Location", changed)
             check.assertEqual(activation_id(changed), draft["activation_id"])
@@ -1245,7 +1246,7 @@ def consumption_variants(browser):
         check.assertEqual(list(timeline(key).values()), rows)
     check.assertEqual(activation_counts(), after)
     check.assertEqual(list(FounderEvent.objects.values()), movements)
-    print("J16 · 6 altas · 1 copia editada · 12 reenvíos · 12 conflictos sin gasto")
+    print("J16 · 8 altas · 1 copia editada · 16 reenvíos · 16 conflictos sin gasto")
 
 
 def kept_draft(response, fields, language):
@@ -1261,11 +1262,11 @@ def kept_draft(response, fields, language):
     for name in ("question", "context"):
         value = re.search(rf'<textarea id="{name}"[^>]*>\n(.*?)</textarea>', body, re.S)[1]
         check.assertEqual(unescape(value), fields.get(name, ""))
-    for name in ("topic", "variant", "cfg_token_forecast"):
+    for name in ("topic", "variant"):
         select = one(doc, "select", name=name)
         check.assertIn("selected", dict(one(select, "option", value=fields[name]).attributes))
     for name, value in fields.items():
-        if name.startswith("cfg_") and name != "cfg_token_forecast":
+        if name.startswith("cfg_"):
             one(doc, "input", name=name, value=value)
     return doc
 

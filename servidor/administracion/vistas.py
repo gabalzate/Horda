@@ -225,7 +225,7 @@ def _activation_page(request, fields, activation_id, error=None, *, config=None,
             "project_id", "root__text", "root__rule_version").order_by("-activated_at", "pk"),
         "settings_open": bool(changes or errors) or any(config.values())
                          or "preview" in request.POST or "reuse" in request.POST,
-        "consumption": {None: "pending", 0: "zero", "automatic": "automatic"}[forecast],
+        "consumption": {None: "pending", 0: "zero", "automatic": "automatic"}.get(forecast, "exact"),
         "pending_limit": snapshot["budget"]["daily_founder_tokens"] is None,
         "parameters": json.dumps(snapshot, ensure_ascii=False, indent=2),
     }, status=status)

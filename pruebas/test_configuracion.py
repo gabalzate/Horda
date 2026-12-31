@@ -193,14 +193,14 @@ class TemplateVariantTests(unittest.TestCase):
     """T042. Variantes versionadas, reutilizables y aisladas, sin modelo nuevo."""
 
     def test_forecast_is_separate_from_daily_limit(self):
-        for raw, value in (("", None), ("0", 0), ("automatic", "automatic")):
+        for raw, value in (("", None), ("0", 0), ("1", 1), ("1234567", 1234567), ("automatic", "automatic")):
             settings, errors = parse_settings({"cfg_token_forecast": raw})
             self.assertFalse(errors)
             self.assertEqual(variant_form_data(settings)["cfg_token_forecast"], raw)
             budget = effective_settings(settings)["budget"]
             self.assertIsNone(budget["daily_founder_tokens"])
             self.assertEqual(budget["token_forecast"], value)
-        for invalid in ("0", False, 0.0, 1, "auto", "automatic "):
+        for invalid in ("0", False, 0.0, -1, 10**16, "auto", "automatic "):
             with self.assertRaises(ValueError):
                 effective_settings({"budget": {"token_forecast": invalid}})
         self.assertNotIn("variant", effective_settings())

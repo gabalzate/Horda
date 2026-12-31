@@ -1,0 +1,18 @@
+"""Referencia pública de planificación. No forma parte del libro de reservas."""
+from decimal import Context, localcontext
+
+from django import template
+
+from servidor.agentes.presupuesto_real import PERFILES
+from servidor.agentes.tarifas_nan import techo
+
+register = template.Library()
+
+
+@register.simple_tag
+def coste_pareja(tokens, margin, en):
+    # Los dos autores disponen de la previsión completa más el margen.
+    with localcontext(Context(prec=40)):
+        credits = sum(techo(model, tokens + margin) for model in PERFILES.values())
+        value = format(credits, '.6f')
+    return value if en else value.replace('.', ',')

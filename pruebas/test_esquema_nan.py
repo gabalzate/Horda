@@ -1,0 +1,62 @@
+"""Contrato de chat con apertura local y medición ficticia."""
+import json
+import unittest
+from unittest.mock import patch
+
+from kit.adaptadores import nan_fundadores as nan
+from kit.adaptadores.esquema_nan import EFFORTS, EsquemaNaN
+
+
+class Sintetico(nan.AdaptadorPrivado):
+    ficticio = local_only = True
+    produccion = False
+
+
+class EsquemaTest(unittest.TestCase):
+    def setUp(self):
+        self.p = nan.PeticionPrivada('qwen4-max', 'local', (('user', 'hola'),), 12, 0)
+        self.choice = {'finish_reason': 'stop', 'message': {'role': 'assistant', 'content': '{}'}}
+        self.usage = {'prompt_tokens': 6, 'completion_tokens': 4, 'total_tokens': 10,
+                      'prompt_tokens_details': {'cached_tokens': 2},
+                      'completion_tokens_details': {'reasoning_tokens': 3}}
+        self.raw = {'model': self.p.model, 'choices': [self.choice], 'usage': self.usage}
+        self.medida = {'input_tokens': 4, 'cache_tokens': 2, 'output_tokens': 4}
+
+    def test_codificar(self):
+        self.assertEqual(EFFORTS, ('none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'))
+        for effort in (None, *EFFORTS):
+            esperado = dict(model=self.p.model, messages=[dict(role='user', content='hola')],
+                            max_tokens=12, stream=False)
+            if effort is not None:
+                esperado['reasoning_effort'] = effort
+            self.assertEqual(json.loads(EsquemaNaN(effort).codificar(self.p)), esperado)
+        with self.assertRaises(ValueError):
+            EsquemaNaN('auto')
+
+    @patch.dict('os.environ', LA_HORDA_SOLO_FICTICIOS='1')
+    def test_adaptador_inyectado(self):
+        def abrir(http):
+            self.assertEqual(json.loads(http.cuerpo)['messages'], [dict(role='user', content='hola')])
+            return nan.RespuestaHttp(200, nan.DESTINO, json.dumps(self.raw).encode())
+        doble = Sintetico(credencial=lambda: 'ficticia', abrir=abrir, esquema=EsquemaNaN())
+        p = dict(model=self.p.model, messages=[dict(role='user', content='hola')],
+                 max_tokens=12, request_id='local')
+        self.assertEqual(nan.completar(p, transporte=doble)['usage'], self.medida)
+        self.choice['finish_reason'] = 'length'
+        with self.assertRaises(nan.SalidaInvalida) as fallo:
+            nan.completar(p, transporte=doble)
+        self.assertEqual(fallo.exception.usage, self.medida)
+
+    def test_rechazos(self):
+        for obj, campo, valor in [(self.raw, 'model', 'otro'), (self.raw, 'choices', [self.choice]*2),
+                (self.choice, 'finish_reason', 'tool_calls'), (self.choice['message'], 'role', 'user'),
+                (self.choice['message'], 'tool_calls', []), (self.choice['message'], 'function_call', {}),
+                (self.usage, 'prompt_tokens_details', {}), (self.usage, 'completion_tokens', True),
+                (self.usage, 'prompt_tokens_details', {'cached_tokens': 7}),
+                (self.usage, 'completion_tokens_details', {'reasoning_tokens': 5}),
+                (self.usage, 'total_tokens', 9)]:
+            with self.subTest(campo=campo), patch.dict(obj, {campo: valor}), self.assertRaises(ValueError):
+                EsquemaNaN().normalizar(self.p, json.dumps(self.raw).encode())
+        duplicado = json.dumps(self.raw).replace('"cached_tokens":', '"cached_tokens": 0, "cached_tokens":')
+        with self.assertRaises(ValueError):
+            EsquemaNaN().normalizar(self.p, duplicado.encode())

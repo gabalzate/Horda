@@ -129,7 +129,13 @@
               {% if item.option.editable %}
                 {% with name=item.option.name %}
                 <label for="{{ name }}">{{ item.label }}</label>
-                {% if item.option.choices %}
+                {% if item.option.kind == "forecast" %}
+                <input id="{{ name }}" name="{{ name }}" value="{{ item.raw }}" list="{{ name }}-choices" maxlength="{{ item.option.limit }}"
+                       aria-describedby="{% if item.error %}{{ name }}-error {% endif %}{{ name }}-help"{% if item.error %} aria-invalid="true"{% endif %}>
+                <datalist id="{{ name }}-choices">
+                  {% for value, label in item.option.choices %}<option value="{{ value }}">{% translate label %}</option>{% endfor %}
+                </datalist>
+                {% elif item.option.choices %}
                 <select id="{{ name }}" name="{{ name }}"
                         aria-describedby="{% if item.error %}{{ name }}-error {% endif %}{{ name }}-help"{% if item.error %} aria-invalid="true"{% endif %}>
                   {% for value, label in item.option.choices %}
@@ -142,7 +148,10 @@
                        aria-describedby="{% if item.error %}{{ name }}-error {% endif %}{{ name }}-help"{% if item.error %} aria-invalid="true"{% endif %}>
                 {% endif %}
                 {% if item.error %}<p class="error" id="{{ name }}-error">{{ item.error }}</p>{% endif %}
-                <p class="hint" id="{{ name }}-help">{{ item.help }}
+                <p class="hint" id="{{ name }}-help">{% if item.option.kind == "forecast" %}
+                  {% get_current_language as lang %}
+                  {% if lang == "en" %}Enter an exact whole number (1 M tokens = 1,000,000 tokens), 0 for no usage, or automatic for task estimates. Leave blank if undecided. This forecast neither sets a spending cap nor authorizes spending.{% else %}Escribe un número entero exacto (1 M de tokens = 1 000 000 de tokens), 0 si no prevés consumo o automatic para usar las estimaciones de las tareas. Déjalo en blanco si está por definir. Esta previsión no fija un tope ni autoriza gasto.{% endif %}
+                {% else %}{{ item.help }}{% endif %}
                 </p>
                 {% endwith %}
               {% else %}

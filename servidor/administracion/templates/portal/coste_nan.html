@@ -1,0 +1,10 @@
+{% load coste_nan %}
+{% coste_pareja real_confirm.estimated_tokens real_confirm.margin en as credits %}
+<p class="hint">
+  {% if en %}
+    Example for one call each to Atlas (deepseek-v4-flash) and Nara (qwen4-max): <strong>{{ credits }} credits</strong> if each uses the full estimate plus margin at the highest listed rate. Not the total research cost. No balance is reserved by this estimate.
+  {% else %}
+    Ejemplo de una llamada a Atlas (deepseek-v4-flash) y otra a Nara (qwen4-max): <strong>{{ credits }} créditos</strong> si cada uno consume la previsión completa más el margen a la tarifa más alta publicada. No es el coste total de la investigación. No reserva saldo.
+  {% endif %}
+  <a href="https://nan.builders/model-guide" rel="noreferrer">NaN · 2026-12-28</a>
+</p>
