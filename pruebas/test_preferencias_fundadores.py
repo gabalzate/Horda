@@ -12,4 +12,5 @@ class Preferencias(unittest.TestCase):
         with tempfile.TemporaryDirectory() as db:
             subprocess.run([sys.executable, "-B", "-m", "pruebas.preferencias_fundadores_case", db],
                            cwd=Path(__file__).resolve().parents[1], check=True,
-                           env={k: v for k, v in os.environ.items() if k in ("PATH", "LANG", "LC_ALL")})
+                           env={k: v for k, v in os.environ.items() if k in ("PATH", "LANG", "LC_ALL", "HOME", "TMPDIR",
+                                                                            "LA_HORDA_SIN_RED", "LA_HORDA_SOLO_FICTICIOS")})

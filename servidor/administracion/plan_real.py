@@ -2,6 +2,7 @@
 from kit.adaptadores.esquema_nan import EFFORTS
 from servidor.agentes import fundadores
 from servidor.agentes.catalogo import FOUNDERS
+from .modelos_plan import MODELS
 from .models import FounderPlan, Project
 
 
@@ -11,15 +12,15 @@ def par_valido(models, defaults):
 
 
 def validar_plan(plan, names, defaults):
-    if type(plan) is not dict or plan.keys() != set(names):
+    if type(plan) is not dict or not {'Atlas', 'Nara'} <= plan.keys() <= set(names):
         raise ValueError('founder_plan_invalid')
     for row in plan.values():
         if (type(row) is not dict or row.keys() != {'model', 'effort', 'tokens'}
-                or row['model'] not in defaults.values() or type(row['effort']) is not str
+                or row['model'] not in MODELS or type(row['effort']) is not str
                 or (row['effort'] and row['effort'] not in EFFORTS)
                 or type(row['tokens']) is not int or not 0 < row['tokens'] < 2**63):
             raise ValueError('founder_plan_invalid')
-    return {name: plan[name].copy() for name in defaults}
+    return {name: plan[name].copy() for name in ('Atlas', 'Nara')}
 
 
 def plan_proyecto(project, defaults):
@@ -30,11 +31,8 @@ def plan_proyecto(project, defaults):
     return None if row is None else validar_plan(row.plan, FOUNDERS, defaults)
 
 
-def modelos_proyecto(project_id, *, book=None) -> dict:
-    from .activacion_real import _modo_perfiles
-    defaults = _modo_perfiles()
-    if not defaults:
-        return {}
+def seleccion_proyecto(project_id, defaults, *, book=None) -> dict:
+    """Pareja vinculada o planificada, no necesariamente ejecutable."""
     project = Project.objects.select_related('root').get(pk=project_id)
     if book is None:
         book = fundadores._Book(None)
@@ -46,3 +44,12 @@ def modelos_proyecto(project_id, *, book=None) -> dict:
         return dict(binding['models'])
     plan = plan_proyecto(project, defaults)
     return defaults if plan is None else {n: row['model'] for n, row in plan.items()}
+
+
+def modelos_proyecto(project_id, *, book=None) -> dict:
+    from .activacion_real import _modo_perfiles
+    defaults = _modo_perfiles()
+    if not defaults:
+        return {}
+    selected = seleccion_proyecto(project_id, defaults, book=book)
+    return selected if par_valido(selected, defaults) else {}

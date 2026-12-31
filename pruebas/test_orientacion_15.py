@@ -28,7 +28,7 @@ STEP = re.compile(r'data-paso="(\w+)" data-estado="(\w+)"')
 ALERT = re.compile(r'<p class="box" role="alert">([^<]*)</p>')
 CONNECTION = re.compile(r'<details id="real-conexion-privada">(.*?)</details>', re.DOTALL)
 SHEET = re.compile(r'<details id="real-ficha-fondo">(.*?)</details>', re.DOTALL)
-FIELDS = ("period_start", "period_end", "included_micros", "included_only=True", "daily_tokens", "individual",
+FIELDS = ("period_start", "period_end", "included_only=True", "daily_tokens", "individual",
           "versions")
 CONNECT_CALL = "<code>conexion_real.conectado(directory, user=user, servicios=servicios, fondo=fondo)</code>"
 SECRET = "Bearer secreto-ficticio"
@@ -139,6 +139,8 @@ class Casos(Utilidades):
                          ("absent", "missing", "pending", "waiting"))
         self.assertIn(steps["rates"], ("pending", "unchecked"))
         self.assertIn("Cómo preparar el fondo", page)
+        self.assertNotIn("included_micros", page)
+        self.assertIn("Tope interno de gasto del periodo", page)
         for field in FIELDS:
             self.assertIn(f"<code>{field}</code>", page)
         link = self.url("project_founders", project)
@@ -1166,7 +1168,9 @@ class Casos(Utilidades):
                         self.assertEqual(sheets, [], detail)
                         continue
                     self.assertEqual(len(sheets), 1, detail)
-                    for text in (title, reuse, *(f"<code>{field}</code>" for field in FIELDS)):
+                    self.assertNotIn("included_micros", sheets[0], detail)
+                    limit = "Internal spending limit" if language == "en" else "Tope interno de gasto"
+                    for text in (title, reuse, limit, *(f"<code>{field}</code>" for field in FIELDS)):
                         self.assertIn(text, sheets[0], detail)
                     # La guía de conexión solo remite a una ficha que está en la misma página.
                     connections = CONNECTION.findall(page)
@@ -2999,21 +3003,22 @@ class Casos(Utilidades):
         self.assertEqual(len(self.rows(project, "real.revoke")), 1)
 
     def test_aviso_del_ensayo(self):
-        """El aviso de cero créditos se identifica como propio del ensayo, no del fondo real."""
+        """El aviso de inferencia simulada se identifica como propio del ensayo, no del fondo real."""
         project = self.create()
         with self.requirements():
             self.assertEqual(self.connect(project).status_code, 302)
-            for language, title, credits, scope in (
-                    ("es", "Ensayo local", "Cero créditos para inferencia", "no describe el fondo del modo real"),
-                    ("en", "Local simulation", "Zero credits for inference", "does not describe the real-mode fund")):
+            for language, title, notice, scope in (
+                    ("es", "Ensayo local", "Sin inferencia de pago. Disponibilidad del proveedor desconocida", "no describe el fondo del modo real"),
+                    ("en", "Local simulation", "No paid inference. Provider availability unknown", "does not describe the real-mode fund")):
                 page = self.manage(project, self.login(self.owner, language))
                 self.assertEqual(self.steps(page)["fund"], "done")
                 notes = re.findall(r'<p class="hint" data-aviso="ensayo">(.*?)</p>', page, re.DOTALL)
                 self.assertEqual(len(notes), 1, language)
                 self.assertTrue(notes[0].startswith(f"<strong>{title}</strong>"), language)
                 self.assertIn(scope, notes[0])
-                self.assertIn(credits, notes[0])
-                self.assertEqual(page.count(credits), 1, language)
+                self.assertIn(notice, notes[0])
+                self.assertEqual(page.count(notice), 1, language)
+                self.assertNotRegex(notes[0], r'(?i)\b(?:credits?|créditos?)\b')
 
     def test_topes(self):
         project = self.create()

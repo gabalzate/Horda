@@ -31,7 +31,12 @@ def run(directory):
         for name, model in (("Atlas", "deepseek-v4-flash"), ("Nara", "qwen4-max")):
             options = html.split(f'name="model_{name}"', 1)[1].split('</select>', 1)[0]
             check.assertIn(f'value="{model}" selected', options)
-        check.assertEqual(html.count('<option value="" selected>—</option>'), 3)
+        for name in ('Vega', 'Lira', 'Iris'):
+            options = html.split(f'name="model_{name}"', 1)[1].split('</select>', 1)[0]
+            check.assertIn('value="" selected', options)
+        for model in ('gemma4', 'qwen4-35b-a3b'):
+            label = 'included with subscription' if lang == 'en' else 'incluido con suscripción'
+            check.assertIn(f'{model} ({label})', html)
     check.assertEqual(browser.get(endpoint).status_code, 405)
     check.assertEqual(browser.post(endpoint, data).status_code, 403)
     check.assertEqual(submit(browser, endpoint, data).status_code, 302)
@@ -59,14 +64,16 @@ def run(directory):
         check.assertEqual(submit(browser, endpoint, planned | dict(effort_Atlas=invalid)).status_code, 400)
     from html import unescape
     import json
-    for lang, total in [('es', '42,000000'), ('en', '42.000000')]:
+    for lang in ('es', 'en'):
         response = activation_tab(browser, lang).get(b)
         check.assertEqual(response.status_code, 200)
         body = response.content.decode()
-        check.assertIn(total, body)
-        check.assertIn('Créditos por millón de tokens' if lang == 'es' else 'Credits per million tokens', body)
-        for price in ('10.5', '0.21', '42', '70.65', '3.55', '212'):
-            check.assertIn(f'<strong>{price.replace(".", ",") if lang == "es" else price}</strong>', body)
+        section = body.split('name="model_Atlas"', 1)[0].rsplit('<section', 1)[1] + body.split('name="model_Atlas"', 1)[1].split('</section>', 1)[0]
+        check.assertIn('2000000 tokens', section)
+        check.assertIn('Una intervención de cada uno' if lang == 'es' else 'One turn each', section)
+        check.assertIn('puede generar cargos' if lang == 'es' else 'may incur charges', section)
+        for obsolete in ('créditos', 'credits', 'model-guide', '42,000000', '42.000000'):
+            check.assertNotIn(obsolete, section.lower())
         for name, effort in [('Atlas', 'high'), ('Nara', 'none')]:
             preview = body.split(f'<code data-preview="{name}">', 1)[1].split('</code>', 1)[0]
             wire = json.loads(unescape(preview))
@@ -84,6 +91,40 @@ def run(directory):
         n: dict(model=planned['model_' + n], effort=planned.get('effort_' + n, ''),
                 tokens=int(planned['tokens_' + n])) for n in ('Atlas', 'Nara', 'Vega', 'Lira', 'Iris')
     })
+    pair = {k: v for k, v in planned.items() if k.endswith(('_Atlas', '_Nara'))}
+    pair['model_Atlas'] = 'gemma4'
+    for name in ('Vega', 'Lira', 'Iris'):
+        select = body.split(f'name="model_{name}"', 1)[1].split('</select>', 1)[0]
+        check.assertIn('<option value="">', select)
+        check.assertNotIn(f'required name="model_{name}"', body)
+        check.assertNotIn(f'required min="1" step="1" name="tokens_{name}"', body)
+    for payload in (planned | pair | dict(model_Vega='', effort_Vega='high', model_Lira='', model_Iris=''), pair):
+        check.assertEqual(submit(fresh, endpoint, payload).status_code, 302)
+        saved = plan_titular(owner)
+        check.assertEqual(set(saved), {'Atlas', 'Nara'})
+        for lang, notice in [('es', 'No se sustituirá ningún modelo.'),
+                             ('en', 'No model will be substituted.')]:
+            body = activation_tab(fresh, lang).get(b).content.decode()
+            check.assertTrue(notice in body, lang)
+        check.assertIn('value="gemma4" selected', body)
+        check.assertNotIn('data-preview="Atlas"', body)
+        for name in ('Vega', 'Lira', 'Iris'):
+            check.assertNotIn(f'data-preview="{name}"', body)
+            check.assertIn(f'name="tokens_{name}" value=""', body)
+            options = body.split(f'name="model_{name}"', 1)[1].split('</select>', 1)[0]
+            check.assertIn('value="" selected', options)
+        for change in (dict(model_Nara=''), dict(model_Iris='invalid'),
+                       dict(model_Iris='hy4', tokens_Iris='-1'), dict(model_Iris=['', ''])):
+            check.assertEqual(submit(fresh, endpoint, pair | change).status_code, 400)
+            check.assertEqual(plan_titular(owner), saved)
+    grouped = pair | dict(tokens_Atlas='9.223.372.036.854.775.807')
+    check.assertEqual(submit(fresh, endpoint, grouped).status_code, 302)
+    saved = plan_titular(owner)
+    check.assertEqual(saved['Atlas']['tokens'], 2**63 - 1)
+    for invalid in ('9.223.372.036.854.775.808', '12.34', '1,000', '1..234', '0.000'):
+        check.assertEqual(submit(fresh, endpoint, grouped | dict(tokens_Atlas=invalid)).status_code, 400)
+        check.assertEqual(plan_titular(owner), saved)
+    check.assertEqual(body.count('data-founder-tokens'), 6)  # Cinco campos y el selector JS.
     check.assertEqual(plan_titular(outsider), {})
     other = client()
     other.force_login(outsider)

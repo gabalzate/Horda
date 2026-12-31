@@ -16,3 +16,8 @@ def coste_pareja(tokens, margin, en):
         credits = sum(techo(model, tokens + margin) for model in PERFILES.values())
         value = format(credits, '.6f')
     return value if en else value.replace('.', ',')
+
+
+@register.simple_tag
+def tokens_pareja(tokens, margin):
+    return str(len(PERFILES) * (tokens + margin))

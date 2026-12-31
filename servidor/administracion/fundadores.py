@@ -578,10 +578,10 @@ REAL_GUIDE = {
         "El fondo está suspendido. Revisa los usos pendientes en el ejecutor privado.",
         "The fund is suspended. Review pending usage in the private runner."),
     ("fund", "local"): (
-        "El fondo activo es el del ensayo local y no incluye créditos. "
-        "No admite cambios hasta que termine su periodo. Después podrás preparar el del modo real.",
-        "The active fund belongs to the local simulation and includes no credits. "
-        "It cannot change until its period ends. You can then prepare the real-mode fund."),
+        "Los tokens del ensayo no autorizan llamadas reales. "
+        "El fondo local no admite cambios hasta que termine su periodo. Después podrás preparar el del modo real.",
+        "Simulation tokens do not authorize real calls. "
+        "The local fund cannot change until its period ends. You can then prepare the real-mode fund."),
     ("fund", "unlinked"): (
         "Hay un fondo, pero falta vincularlo a este proyecto desde el ejecutor privado.",
         "There is a fund, but the private runner has not linked it to this project."),
@@ -1327,15 +1327,19 @@ def real_info(project, user, balance=None, read_profiles=None, read_link=None):
     elif presence == "unchecked" and (not public or public in FUND_DEFERRED):
         public = "presence_unchecked"
     # Mantener ambas filas de diagnóstico aunque el vínculo no sea legible.
-    if link and link[1] is not None:
+    planning_only = False
+    if link and link[1]:
         expected = _modelos_vinculados(link[1]) or REAL_MODELS
     else:
         try:
-            expected = activacion_real.plan_real.modelos_proyecto(project.pk) or REAL_MODELS
+            defaults = activacion_real._modo_perfiles()
+            expected = activacion_real.plan_real.seleccion_proyecto(project.pk, defaults, book=book)
+            planning_only = bool(expected) and not activacion_real.plan_real.par_valido(
+                expected, defaults)
         except ValueError:
-            expected = REAL_MODELS
+            expected = {}
     return dict(
-        ready=ready, active=active, unknown=unknown, reason=public, block=block,
+        ready=ready, active=active, unknown=unknown, reason=public, block=block, planning_only=planning_only,
         contradicted=_contradicted(summary, link), unverified=_unverified(summary, link),
         reason_text=_real_reason(public) if public else "",
         profiles=[dict(item, limit=limits.get(item["name"])) for item in profiles or ()

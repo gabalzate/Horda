@@ -793,13 +793,18 @@ def follow_up(owner, admin, other, staff):
         with check.assertRaises(ValueError):
             record_review_usage(key, "H997", **dict(attempt, user=other))
     check.assertEqual(review_measurements(records, [opinion]), {str(opinion.pk): reading})
-    check.assertIn("0,00 EUR", str(card(verifier, panel)))
+    initial = str(card(verifier, panel))
+    check.assertIn("Tokens medidos 0", initial)
+    check.assertIn("Tokens 1/3", initial)
+    check.assertNotIn("0,00 EUR", initial)
     record_review_usage(key, "H997", **dict(sample, review_id=str(objection.pk), cents=235, tokens=187))
     check.assertEqual(records.filter(kind="admin.review_usage").count(), 2)
     for lang, price, label in (("es", "2,35 EUR", "Intervención registrada"),
                                ("en", "2.35 EUR", "Intervention recorded")):
         history = str(card(verifier, panel, lang=lang))
-        for marker in (price, label, "187", "2/3", sample["source"], request["reason"], data["reason"]):
+        check.assertNotIn(price, history)
+        measured = "Tokens medidos" if lang == "es" else "Measured tokens"
+        for marker in (label, f"{measured} 187", "Tokens 2/3", sample["source"], request["reason"], data["reason"]):
             check.assertIn(marker, history)
         for hidden in ("turno-", "operador-", third["reservation_id"], task.target_version):
             check.assertNotIn(hidden, history)
@@ -836,15 +841,18 @@ def follow_up(owner, admin, other, staff):
             append(locked, row.event_id, kind=reading.kind, actor_id=reading.actor_id, reason="Simulación",
                    data=dict(reading.data, **change))
         check.assertEqual(record()["usage"]["token_count"], 2)
-        check.assertIn("2,35 EUR", str(card(verifier, panel)))
+        intact = str(card(verifier, panel))
+        check.assertIn("Tokens medidos 187", intact)
+        check.assertIn("Tokens 2/3", intact)
+        check.assertNotIn("2,35 EUR", intact)
         transaction.set_rollback(True)
-    for change, coverage, missing in ((dict(tokens=13, cents=None), "Tokens 3/3", "Coste medido Sin medición"),
-                                      (dict(tokens=None, cents=0), "Coste 3/3", "Tokens medidos Sin medición")):
+    for change, coverage, measurement in ((dict(tokens=13, cents=None), "Tokens 3/3", "Tokens medidos 13"),
+                                          (dict(tokens=None, cents=0), "Tokens 2/3", "Tokens medidos Sin medición")):
         with transaction.atomic():
             record_review_usage(key, "H997", **dict(sample, review_id=str(final.pk), **change))
             partial = str(card(verifier, panel))
             check.assertIn(coverage, partial)
-            check.assertIn(missing, partial)
+            check.assertIn(measurement, partial)
             transaction.set_rollback(True)
     guest = client()
     check.assertEqual(guest.get(f"/p/{key}/", {"corte": reading.sequence}).status_code, 404)

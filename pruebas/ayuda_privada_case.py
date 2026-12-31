@@ -527,6 +527,8 @@ def exercise():
     pending = card(verifier, panel)
     check.assertIn("Respuesta recibida, pendiente de validación", str(pending))
     check.assertIn("Sin medición", str(pending))
+    check.assertIn("Tokens medidos", str(pending))
+    check.assertNotIn("Coste medido", str(pending))
     choices = actions(pending)
     check.assertIn("reject", choices)
     check.assertIn("accept", choices)

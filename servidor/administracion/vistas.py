@@ -159,6 +159,8 @@ def _settings_groups(snapshot, config, errors):
     }
     groups = []
     for option in OPTIONS:
+        if option.key == "max_credits":
+            continue
         if option.key in headings:
             groups.append((headings[option.key], []))
         value = snapshot
@@ -212,6 +214,8 @@ def _activation_page(request, fields, activation_id, error=None, *, config=None,
     if error and error.field == "activation_id" and not problems:
         changes = _setting_changes(contrast_activation(
             user=request.user, form_id=activation_id, overrides=overrides, **fields))
+    visible_budget = {k: snapshot["budget"][k] for k in (
+        "scope", "daily_founder_tokens", "token_forecast", "individual_limits", "token_exhaustion")}
     topics = topic_choices()
     choice = fields["topic"]
     return render(request, "portal/nueva.html", {
@@ -227,7 +231,7 @@ def _activation_page(request, fields, activation_id, error=None, *, config=None,
                          or "preview" in request.POST or "reuse" in request.POST,
         "consumption": {None: "pending", 0: "zero", "automatic": "automatic"}.get(forecast, "exact"),
         "pending_limit": snapshot["budget"]["daily_founder_tokens"] is None,
-        "parameters": json.dumps(snapshot, ensure_ascii=False, indent=2),
+        "parameters": json.dumps(snapshot | {"budget": visible_budget}, ensure_ascii=False, indent=2),
     }, status=status)
 
 

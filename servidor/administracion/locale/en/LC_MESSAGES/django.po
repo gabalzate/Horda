@@ -2808,6 +2808,9 @@ msgstr "This version will take priority. La Horda will check the reviewer’s in
 msgid "Sin medición"
 msgstr "Not measured"
 
+msgid "El uso real de IA puede generar cargos."
+msgstr "Real AI usage may incur charges."
+
 msgid "Coste medido"
 msgstr "Measured cost"
 

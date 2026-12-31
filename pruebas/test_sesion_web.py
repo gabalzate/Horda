@@ -127,6 +127,10 @@ def recorrido():
     if chat:
         plan = c.form(c.manage(proyecto), 'founder_preferences', proyecto)
         for name in ('Atlas', 'Nara', 'Vega', 'Lira', 'Iris'):
+            if reserva and name not in ('Atlas', 'Nara'):
+                for prefix in ('model_', 'effort_', 'tokens_'):
+                    plan[prefix + name] = ''
+                continue
             plan['model_' + name] = web.MODELS.get(name, 'qwen4-max')
             plan['effort_' + name] = 'high' if name == 'Atlas' else 'none'
             plan['tokens_' + name] = '1000'

@@ -1061,12 +1061,16 @@ def intervention(owner, verifier, user, key, call, panel, endpoint, save, other_
             check.assertIn(marker, str(history))
         usage, = elements(item, "div", **{"class": "case-usage"})
         check.assertIn("Dictámenes con medición" if lang == "es" else "Assessments with measurements", str(usage))
-        check.assertEqual(str(usage).count("2/3"), 2)
-        for opinion, amount in ((first, "0.00 EUR"), (objection, "0.19 EUR"), (final, None)):
+        check.assertIn("Tokens 2/3", str(usage))
+        check.assertNotIn("EUR", str(usage))
+        total, = elements(usage, "strong")
+        check.assertEqual(total.children, ["187"])
+        measured = "Tokens medidos" if lang == "es" else "Measured tokens"
+        for opinion, tokens in ((first, 0), (objection, 187), (final, None)):
             line, = (str(li) for li in elements(history, "li") if opinion.reason in str(li))
-            if amount:
+            if tokens is not None:
                 check.assertIn("Medidor " + opinion.actor_id, line)
-                check.assertIn(amount.replace(".", ",") if lang == "es" else amount, line)
+                check.assertIn(f"{measured} {tokens}", line)
             else:
                 check.assertNotIn("Medidor", line)
                 check.assertIn("Sin medición" if lang == "es" else "Not measured", line)
@@ -1399,7 +1403,10 @@ def received_proof(owner, verifier, user, key, call, task, record, panel, endpoi
             check.assertIn(opinion.reason, entry)
         no_proof_offer(item)
         usage, = elements(item, "div", **{"class": "case-usage"})
-        check.assertEqual(str(usage).count("2/3"), 2)
+        check.assertIn("Tokens 2/3", str(usage))
+        check.assertNotIn("EUR", str(usage))
+        total, = elements(usage, "strong")
+        check.assertEqual(total.children, ["187"])
         check.assertFalse(list(elements(item, "norte")))
     check_assignment(key, task, pending, response.actor_id, response.data["response"], verifier, panel, proof=True)
     save("revision-anexo", verifier, panel)

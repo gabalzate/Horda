@@ -100,7 +100,13 @@ def check_attention(browser, admin):
         check.assertNotIn(other.pk, str(one(doc, "investigaciones")))
         check.assertIn(campus.pk, str(one(doc, "investigaciones")))
         target = browser.get(f"/gestion/p/{other.pk}/", HTTP_ACCEPT_LANGUAGE=lang)
-        case = one(parse_html(target.content.decode()), "ayuda-H04")
+        control = parse_html(target.content.decode())
+        for scope, project in ((one(doc, "investigaciones"), campus), (control, other)):
+            href = f"/gestion/p/{project.pk}/fundadores/"
+            button, = elements(scope, "a", href=href, **{"class": "button"})
+            check.assertEqual(button.children, ["Founders" if lang == "en" else "Fundadores"])
+            check.assertFalse(any(any(elements(detail, "a", href=href)) for detail in elements(scope, "details")))
+        case = one(control, "ayuda-H04")
         check.assertIn(topic, case)
         check.assertIn("Contrastar con el registro." if lang == "es" else "Check against the register.", case)
         check.assertTrue(any(elements(case, "button", value="intervene")))
@@ -113,6 +119,7 @@ def check_attention(browser, admin):
     check.assertEqual(next(elements(one(paused, "resumen"), "dd")).children, ["1"])
     for area, project in (("investigaciones", campus), ("en-pausa", other)):
         scope = one(paused, area)
+        check.assertTrue(any(elements(scope, "a", href=f"/gestion/p/{project.pk}/fundadores/")))
         check.assertTrue(any(elements(scope, "a", href=f"/p/{project.pk}/")))
         check.assertTrue(any(elements(scope, "a", href=f"/gestion/p/{project.pk}/")))
     pause(other, admin, "resume")
@@ -564,6 +571,16 @@ def founder_links(browser, projects):
         check.assertEqual(response.request["PATH_INFO"], urlsplit(url).path)
         check.assertEqual(records(), before, (language, url))
         return response
+
+    project = projects[0]
+    local = ("local", "unchecked", "unchecked", True)
+    with patch("servidor.administracion.fundadores._real_fund", return_value=local):
+        for language, message in (("es", "Los tokens del ensayo no autorizan llamadas reales."),
+                                  ("en", "Simulation tokens do not authorize real calls.")):
+            page = visit(f"/gestion/p/{project.pk}/fundadores/", language)
+            step, = elements(parse_html(page.content.decode()), "li", **{"data-paso": "fund"})
+            check.assertEqual(dict(step.attributes)["data-estado"], "local")
+            check.assertIn(message, str(step))
 
     for language in ("es", "en"):
         for project in projects:

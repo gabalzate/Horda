@@ -23,6 +23,11 @@
       <dd>{{ panel.decisions|length|grouped }}</dd></div>
   </dl>
 </section>
+{% partialdef founder-buttons %}
+  {% for project in projects %}
+    <p>{% partial project-name %} · <a class="button" href="{% url 'project_founders' project.pk %}" aria-describedby="title-{{ project.pk }}">{% translate 'Fundadores' %}</a></p>
+  {% endfor %}
+{% endpartialdef %}
 {% partialdef cases %}
 <ul>
   {% for item in items %}
@@ -81,12 +86,14 @@
     <p class="box hint">{% translate 'No hay investigaciones activas en esta selección.' %}</p>
   {% else %}
     {% include 'portal/inicio.html#cards' %}
+    {% partial founder-buttons %}
   {% endif %}
 </section>
 {% if paused_projects %}
 <section class="research-index" id="en-pausa" aria-labelledby="paused-title">
   <div class="heading"><h2 id="paused-title">{% translate 'Investigaciones en pausa' %}</h2><span class="tag">{{ paused_projects|length }}</span></div>
   {% include 'portal/inicio.html#cards' with projects=paused_projects %}
+  {% with projects=paused_projects %}{% partial founder-buttons %}{% endwith %}
 </section>
 {% endif %}
 <section class="activity wrap" id="actividad-24h" aria-labelledby="activity-title">

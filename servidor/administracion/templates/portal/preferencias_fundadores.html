@@ -2,18 +2,11 @@
   <h2>{% if en %}Founder planning preferences{% else %}Preferencias de planificación de fundadores{% endif %}</h2>
   <p>{% if en %}Your account keeps one plan for all your projects, even after you sign out. Saving does not contact the provider, change prices or authorize execution.{% else %}Tu cuenta conserva un plan para todos tus proyectos, incluso después de cerrar sesión. Guardar no contacta al proveedor, cambia tarifas ni autoriza ejecuciones.{% endif %}</p>
   <p>{% if en %}Reasoning shares the output budget with the answer. Levels are hints, not token limits. On Qwen the effect of each level may vary.{% else %}El razonamiento y la respuesta comparten el límite de salida. El nivel de pensamiento no fija una cantidad de tokens. En Qwen su efecto puede variar.{% endif %}</p>
-  <p>{% if en %}Save to preview a local request and the cost if every planned token were billed at the highest rate. This is not a quote or a reservation.{% else %}Guarda para ver una solicitud de ejemplo y el coste si todos los tokens previstos se facturaran a la tarifa más alta. No es una cotización ni una reserva.{% endif %} <a href="https://nan.builders/model-guide" rel="noreferrer">NaN · 2026-12-28</a></p>
+  <p>{% if en %}Atlas and Nara require a model and token count. For other founders, select Not configured to clear the row. No tokens are reserved. Real execution may incur charges.{% else %}Atlas y Nara requieren modelo y tokens. Para borrar los datos de otro fundador, selecciona Sin configurar. No se reservan tokens. La ejecución real puede generar cargos.{% endif %}</p>
   {% if request.founder_forecast %}
   <p>{% if en %}Editable forecast per turn: {{ request.founder_forecast }} tokens. The shared form suggests the smaller forecast for Atlas and Nara. It is not a spending limit.{% else %}Previsión editable por turno: {{ request.founder_forecast }} tokens. El formulario común sugiere la menor de las previsiones de Atlas y Nara. No es un límite de gasto.{% endif %}</p>
+  <p>{% if en %}One turn each for Atlas and Nara{% else %}Una intervención de cada uno (Atlas y Nara){% endif %}: {{ request.founder_pair_tokens }} tokens.</p>
   {% endif %}
-  <h3>{% if en %}Credits per million tokens{% else %}Créditos por millón de tokens{% endif %}</h3>
-  {% for rate in request.founder_rates %}
-    <p><code>{{ rate.model }}</code><br>
-      {% if en %}Fresh input{% else %}Entrada nueva{% endif %}: <strong>{{ rate.fresh }}</strong> ·
-      {% if en %}Cached input{% else %}Entrada en caché{% endif %}: <strong>{{ rate.cached }}</strong> ·
-      {% if en %}Output{% else %}Salida{% endif %}: <strong>{{ rate.output }}</strong>
-    </p>
-  {% endfor %}
   <form method="post" action="{% url 'founder_preferences' project.pk %}" class="stack">
     {% csrf_token %}
     <div class="fund-grid">
@@ -22,9 +15,9 @@
         {% if row.fixed %}<p>{% if en %}Default model{% else %}Modelo predeterminado{% endif %}: <code>{{ row.fixed }}</code></p>
         {% else %}<p>{% if en %}Not in the real execution pair{% else %}No forma parte de la pareja de ejecución real{% endif %}</p>{% endif %}
         <label>{% if en %}Planned model{% else %}Modelo previsto{% endif %}
-          <select required name="model_{{ row.name }}">
-            {% if not row.model %}<option value="" selected>—</option>{% endif %}
-            {% for model in row.models %}<option value="{{ model }}"{% if model == row.model %} selected{% endif %}>{{ model }}</option>{% endfor %}
+          <select{% if row.fixed %} required{% endif %} name="model_{{ row.name }}">
+            {% if not row.fixed or not row.model %}<option value=""{% if not row.model %} selected{% endif %}>{% if row.fixed %}{% if en %}Choose a model{% else %}Elige un modelo{% endif %}{% elif en %}Not configured{% else %}Sin configurar{% endif %}</option>{% endif %}
+            {% for model in row.models %}<option value="{{ model }}"{% if model == row.model %} selected{% endif %}>{{ model }}{% if model in row.included %} ({% if en %}included with subscription{% else %}incluido con suscripción{% endif %}){% endif %}</option>{% endfor %}
           </select>
         </label>
         <label>{% if en %}Reasoning level{% else %}Nivel de pensamiento{% endif %}
@@ -34,10 +27,9 @@
           </select>
         </label>
         <label>{% if en %}Planned tokens{% else %}Tokens previstos{% endif %}
-          <input type="number" required min="1" step="1" name="tokens_{{ row.name }}" value="{{ row.tokens }}">
+          <input type="text" inputmode="numeric" data-founder-tokens pattern="(?:[0-9]+|[0-9]{1,3}(?:\.[0-9]{3})+)"{% if row.fixed %} required{% endif %} name="tokens_{{ row.name }}" value="{{ row.tokens }}">
         </label>
         {% if row.preview %}
-          <p><strong>{{ row.credits }} {% if en %}credits{% else %}créditos{% endif %}</strong> · {{ row.model }}</p>
           <details>
             <summary>{% if en %}Saved example · not sent{% else %}Ejemplo guardado · sin enviar{% endif %}</summary>
             <p>{% if en %}For this example only, output is limited to at most 1,024 tokens. The question is omitted.{% else %}Solo para este ejemplo se limita la salida a un máximo de 1024 tokens. Se omite la pregunta.{% endif %}</p>
@@ -49,6 +41,7 @@
     </div>
     <button class="button">{% if en %}Save plan{% else %}Guardar plan{% endif %}</button>
   </form>
+  <script>{% include "portal/tokens_fundadores.js" %}</script>
 </section>
 <section class="box stack">
   <h2>{% if en %}Private session{% else %}Sesión privada{% endif %}</h2>

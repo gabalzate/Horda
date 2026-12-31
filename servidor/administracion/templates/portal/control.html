@@ -105,6 +105,7 @@
 {% else %}
 <div class="obs-links">
   <a href="{{ board.project_url }}">← {% translate 'Volver a la investigación' %}</a>
+  {% if not delegated %}<a class="button" href="{% url 'project_founders' project.pk %}">{% translate 'Fundadores' %}</a>{% endif %}
   {% if private_cases %}<a href="#private-help">{% translate 'Seguimiento de validaciones' %} ({{ private_cases|length }})</a>{% endif %}
 </div>
 {% if delegated %}
@@ -546,6 +547,7 @@
 {% if activity %}
 <div class="usage-panels">
   {% partialdef fund inline %}
+  {% get_current_language as lang %}
   <section class="box usage" aria-labelledby="fund-title" id="fondo">
     <p class="eyebrow">{% translate 'Todos los proyectos · Ensayo' %} · {{ usage_end }}</p>
     <div class="usage-heading">
@@ -564,31 +566,23 @@
       <p class="hint">{% translate 'Aún no hay un periodo de facturación autorizado.' %}</p>
     {% else %}
       {% if fund.closing %}
-        <p class="usage-alert">{% blocktranslate with end=fund.end %}La autorización venció el {{ end }}. Hay 0 créditos y 0 tokens disponibles.{% endblocktranslate %}</p>
+        <p class="usage-alert">{% if lang == "en" %}Authorization expired on {{ fund.end }}. 0 tokens available.{% else %}La autorización venció el {{ fund.end }}. Hay 0 tokens disponibles.{% endif %}</p>
         <h3>{% translate 'Saldo al cierre · Dato histórico' %}</h3>
       {% else %}
         <p>{% translate 'Autorización vigente hasta' %} <strong>{{ fund.end }}</strong></p>
       {% endif %}
-      {% with balance=fund.closing|default:fund credit=fund.credits %}
+      {% with balance=fund.closing|default:fund %}
       {% if balance.suspended %}<p class="error">{% translate 'Fondo en pausa. La medición superó el máximo reservado.' %}</p>{% endif %}
       <div class="usage-grid">
         <div class="usage-card">
-          <h3 id="credit-title">{% translate 'Créditos del periodo' %}</h3>
+          <h3>{% if lang == "en" %}Provider availability{% else %}Disponibilidad del proveedor{% endif %}</h3>
           <p class="hint">{{ fund.start }} – {{ fund.end }}</p>
-          <p class="usage-amount"><strong>{{ credit.available }}</strong> / {{ credit.limit }}
-            {% if fund.closing %}{% translate 'al cierre' %}{% else %}{% translate 'disponibles' %}{% endif %}
-          </p>
-          <div class="usage-bars">
-            <span id="credits-spent">{{ credit.spent }} {% translate 'consumidos' %}</span>
-            {% if credit.limit %}<meter aria-labelledby="credit-title credits-spent" min="0" max="{{ credit.limit|unlocalize }}" value="{{ credit.bar|unlocalize }}"></meter>{% endif %}
-            <span id="credits-held">{{ credit.reserved }} {% translate 'reservados' %}</span>
-            {% if credit.limit %}<meter aria-labelledby="credit-title credits-held" class="held" min="0" max="{{ credit.limit|unlocalize }}" value="{{ credit.reserved|unlocalize }}"></meter>{% endif %}
-          </div>
-          {% if fund.credit_zero_reason == 'spent' %}<p class="usage-alert">{% translate 'Créditos agotados. Solo pueden continuar modelos sin coste dentro de los demás límites.' %}</p>
-          {% elif fund.credit_zero_reason == 'reserved' %}<p class="usage-alert">{% translate 'Las llamadas por conciliar reservan todos los créditos restantes.' %}</p>
+          <p>{% if lang == "en" %}Available daily tokens do not guarantee provider availability.{% else %}Los tokens diarios disponibles no garantizan disponibilidad del proveedor.{% endif %}</p>
+          {% if fund.credit_zero_reason == 'spent' %}<p class="usage-alert">{% if lang == "en" %}Spending limit reached. Only free models may continue within the remaining limits.{% else %}Tope de gasto agotado. Solo pueden continuar modelos sin coste dentro de los demás límites.{% endif %}</p>
+          {% elif fund.credit_zero_reason == 'reserved' %}<p class="usage-alert">{% if lang == "en" %}Pending calls leave no room for new charges.{% else %}Las llamadas por conciliar no dejan margen para nuevos cargos.{% endif %}</p>
           {% elif fund.credit_zero_reason == 'top_up_not_blocked' %}<p class="usage-alert">{% translate 'Los modelos de pago están bloqueados porque no se pueden descartar recargas.' %}</p>
-          {% elif fund.credit_zero_reason == 'no_allowance' %}<p class="usage-alert">{% translate 'El periodo no incluye créditos para modelos de pago.' %}</p>{% endif %}
-          <p class="usage-note"><strong>{% translate 'Renovación de créditos' %}</strong>
+          {% elif fund.credit_zero_reason == 'no_allowance' %}<p class="usage-alert">{% if lang == "en" %}Paid models are not authorized for this period.{% else %}El periodo no autoriza modelos de pago.{% endif %}</p>{% endif %}
+          <p class="usage-note"><strong>{% if lang == "en" %}Renewing authorization{% else %}Renovación de la autorización{% endif %}</strong>
             {% if fund.closing %}{% translate 'Pendiente de una nueva autorización.' %}
             {% else %}{% blocktranslate with end=fund.end %}Desde el {{ end }}, con nueva autorización. La renovación no es automática.{% endblocktranslate %}{% endif %}
           </p>
@@ -619,7 +613,7 @@
     <p>{% translate 'Sesiones propias activas' %} · <strong>{% blocktranslate with active=fund.active_sessions limit=fund.max_sessions %}{{ active }} de {{ limit }}{% endblocktranslate %}</strong>
       · {% translate 'Llamadas por conciliar' %} · <strong>{{ fund.pending_runs }}</strong></p>
     {% if fund.pending_runs %}<p class="usage-alert">{% translate 'La sesión de origen debe registrar la medición final, incluso si venció su plaza.' %}</p>{% endif %}
-    <p class="hint">{% blocktranslate with credits=fund.max_credits %}Hasta {{ credits }} créditos por periodo de facturación. Compras y recargas desactivadas.{% endblocktranslate %}
+    <p class="hint">{% if lang == "en" %}Purchases and top-ups disabled.{% else %}Compras y recargas desactivadas.{% endif %}
       {% translate 'Los importes son simulados. El ensayo no llama a proveedores de inferencia.' %}</p>
   </section>
 

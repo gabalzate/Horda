@@ -24,6 +24,9 @@
     <p>{% if en %}<strong>Local simulation</strong> · Real inference is disabled. Real mode needs a separate permission in each project.{% else %}<strong>Ensayo local</strong> · La inferencia real está desactivada. El modo real requiere un permiso aparte en cada proyecto.{% endif %}</p>
   </div>
   {% if owner and request.founder_plan %}{% include "portal/preferencias_fundadores.html" %}{% endif %}
+  {% if owner and real.planning_only %}
+    <p class="box" role="status">{% if en %}This selection is for planning only. Real execution does not support the selected pair. No model will be substituted.{% else %}Esta selección solo sirve para planificación. La ejecución real no admite la pareja elegida. No se sustituirá ningún modelo.{% endif %}</p>
+  {% endif %}
   {% partialdef fund-block inline %}
   {% if project and owner and real.reason %}
     <aside class="box stack">
@@ -78,14 +81,14 @@
   <section class="box stack">
     <h2>{% if en %}Shared fund{% else %}Fondo compartido{% endif %}</h2>
     {% partialdef fund-units inline %}
-    <p>{% if en %}Credits limit spending per period. Tokens measure text processed: 1 M tokens = 1,000,000 tokens. There is no fixed conversion to credits: the cost depends on the model’s rates for input, cached input and output.{% else %}Los créditos limitan el gasto por periodo. Los tokens miden el texto procesado: 1 M tokens = 1.000.000 tokens. Son unidades sin equivalencia fija: el coste depende de las tarifas del modelo para entrada, entrada en caché y salida.{% endif %}</p>
+    <p>{% if en %}Tokens measure text processed: 1 M tokens = 1,000,000 tokens. The daily limit does not guarantee provider availability. Real calls may incur charges.{% else %}Los tokens miden el texto procesado: 1 M tokens = 1.000.000 tokens. El límite diario no garantiza disponibilidad del proveedor. Las llamadas reales pueden generar cargos.{% endif %}</p>
     {% endpartialdef %}
     {# Un resumen que el libro no corrobora no se muestra como tope ni como saldo del fondo. #}
     {% if unverified %}
     <p class="tag trial">{% if en %}Fund not checked{% else %}Fondo sin comprobar{% endif %}</p>
     {% if contradicted %}<p class="hint" data-resumen="contradictorio">{% if en %}The fund summary does not match the ledger, so its figures are not shown.{% else %}El resumen del fondo no coincide con el libro. Por eso no se muestran sus cifras.{% endif %}</p>{% endif %}
     {% else %}
-    <p>{% if en %}Up to {{ balance.max_sessions }} concurrent sessions across all projects, one call at a time per session. Maximum of {{ balance.max_credits }} credits per period. No top-ups. Volunteer usage is tracked separately.{% else %}Hasta {{ balance.max_sessions }} sesiones simultáneas entre todos los proyectos, una llamada a la vez por sesión. Máximo de {{ balance.max_credits }} créditos por periodo. Sin recargas. El uso de los voluntarios se mide aparte.{% endif %}</p>
+    <p>{% if en %}Up to {{ balance.max_sessions }} concurrent sessions across all projects, one call at a time per session. No top-ups. Volunteer usage is tracked separately.{% else %}Hasta {{ balance.max_sessions }} sesiones simultáneas entre todos los proyectos, una llamada a la vez por sesión. Sin recargas. El uso de los voluntarios se mide aparte.{% endif %}</p>
     {% if balance.status == 'unconfigured' %}
       <p class="tag trial">{% if en %}Daily limit pending{% else %}Límite diario por definir{% endif %}</p>
     {% else %}
@@ -95,7 +98,7 @@
       {% if balance.status == 'expired' %}<p class="tag trial">{% if en %}Period expired{% else %}Periodo vencido{% endif %}</p>
       {% elif balance.status == 'suspended' %}<p class="tag trial">{% if en %}Fund suspended{% else %}Fondo suspendido{% endif %}</p>{% endif %}
     {% endif %}
-    <p class="hint" data-aviso="ensayo">{% if en %}<strong>Local simulation</strong> · Local deposits only. Zero credits for inference. Provider balance unknown. This note does not describe the real-mode fund.{% else %}<strong>Ensayo local</strong> · Solo depósitos locales. Cero créditos para inferencia. Saldo del proveedor desconocido. Este aviso no describe el fondo del modo real.{% endif %}</p>
+    <p class="hint" data-aviso="ensayo">{% if en %}<strong>Local simulation</strong> · Local deposits only. No paid inference. Provider availability unknown. This note does not describe the real-mode fund.{% else %}<strong>Ensayo local</strong> · Solo depósitos locales. Sin inferencia de pago. Disponibilidad del proveedor desconocida. Este aviso no describe el fondo del modo real.{% endif %}</p>
     {% endif %}
   </section>
   <div class="heading">
@@ -212,7 +215,7 @@
                 <p>{% if en %}In the private runner, fill in the <code>fondo</code> argument with values you have verified in your account. There are no defaults.{% else %}En el ejecutor privado, completa el argumento <code>fondo</code> con valores que hayas verificado en tu cuenta. No hay valores por defecto.{% endif %}</p>
                 <ul>
                   <li><code>period_start</code>, <code>period_end</code> · {% if en %}UTC seconds. The end is exclusive.{% else %}Segundos UTC. El fin es exclusivo.{% endif %}</li>
-                  <li><code>included_micros</code> · {% if en %}Included balance, up to 140 credits per period.{% else %}Saldo incluido, hasta 140 créditos por periodo.{% endif %}</li>
+                  <li>{% if en %}Internal spending limit for the period: check it in the private runner. It is separate from the token limit.{% else %}Tope interno de gasto del periodo: compruébalo en el ejecutor privado. Es independiente del límite de tokens.{% endif %}</li>
                   <li><code>included_only=True</code> · {% if en %}No top-ups.{% else %}Sin recargas.{% endif %}</li>
                   <li><code>daily_tokens</code> · {% if en %}Daily limit shared by all five founders.{% else %}Límite diario compartido entre los cinco fundadores.{% endif %}</li>
                   <li><code>individual</code> · {% if en %}Daily limits by name, one for Atlas and one for Nara.{% else %}Límites diarios por nombre, uno para Atlas y otro para Nara.{% endif %}</li>
@@ -223,7 +226,7 @@
                   {% elif step.saving == "retry" %}{% if en %}Check real mode again before editing the project limits.{% else %}Vuelve a comprobar el modo real antes de editar los topes del proyecto.{% endif %}
                   {% elif step.saving == "defer" %}{% if en %}You can save the same values in this project once the fund is no longer blocked.{% else %}Podrás guardar los mismos valores en este proyecto cuando el fondo deje de estar bloqueado.{% endif %}{% else %}{% if en %}They must match the limits already saved in this project.{% else %}Deben coincidir con los topes ya guardados en este proyecto.{% endif %}{% endif %}</p>
                 <p>{% if en %}Keep the provider key in the private runner. Never enter it in this portal.{% else %}La clave del proveedor se queda en el ejecutor privado. Nunca la introduzcas en este portal.{% endif %}</p>
-                <p>{% if en %}The Connect fund form is only for the local simulation. It creates a fund with zero credits that cannot change during its period.{% else %}El formulario Conectar fondo es solo para el ensayo local. Crea un fondo con cero créditos que no puede cambiar durante su periodo.{% endif %}</p>
+                <p>{% if en %}The Connect fund form is only for the local simulation. It creates a fund without paid inference; its limits cannot change during the period.{% else %}El formulario Conectar fondo es solo para el ensayo local. Crea un fondo sin inferencia de pago; sus topes no pueden cambiar durante el periodo.{% endif %}</p>
               </details>
               {% endif %}
               {% if step.connect %}
@@ -314,7 +317,7 @@
             <p>{% if en %}Reservation per turn{% else %}Reserva por turno{% endif %}: <strong>{{ real_confirm.estimated_tokens|add:real_confirm.margin }} tokens</strong></p>
             {% include 'portal/coste_nan.html' %}
             <p class="hint" id="real-condiciones">{% if en %}This review grants no permission to spend. When you confirm, La Horda checks that Atlas and Nara are still connected to this project and that the fund period, included amount, rates and limits have stayed the same since preparation.{% else %}Esta revisión no autoriza gasto. Al confirmar, La Horda comprueba que Atlas y Nara siguen conectados a este proyecto y que el periodo, el importe incluido, las tarifas y los topes del fondo siguen iguales desde la preparación.{% endif %}</p>
-            <p id="real-gasto"><strong>{% if en %}By starting, you authorize real spending: the private runner may use NaN credits within the stated limits.{% else %}Al iniciar, autorizas gasto real: el ejecutor privado podrá consumir créditos de NaN dentro de los límites indicados.{% endif %}</strong></p>
+            <p id="real-gasto"><strong>{% if en %}By starting, you authorize real spending: the private runner may incur provider charges within the stated limits.{% else %}Al iniciar, autorizas gasto real: el ejecutor privado podrá generar cargos del proveedor dentro de los límites indicados.{% endif %}</strong></p>
             <button class="button" type="submit" aria-describedby="real-alcance real-condiciones real-gasto">{% if en %}Start research{% else %}Iniciar investigación{% endif %}</button>
             <a href="{% url 'project_founders' project.pk %}#modo-real">{% if en %}Go back without authorizing{% else %}Volver sin autorizar{% endif %}</a>
           </form>

@@ -190,6 +190,7 @@
     </details>
     <div>
       <p class="hint" id="before-activation" data-consumo="{{ consumption }}">
+        {% translate 'El uso real de IA puede generar cargos.' %}
         {% if consumption == "automatic" %}{% translate 'La previsión automática quedará pendiente hasta que haya tareas con estimaciones.' %}{% endif %}
         {% translate 'Puedes empezar con una sola pregunta. Si creas un tema nuevo, escribe su nombre. Los valores pendientes no autorizan gasto.' %}
         {% translate 'Crear el proyecto no inicia el trabajo de los agentes.' %}

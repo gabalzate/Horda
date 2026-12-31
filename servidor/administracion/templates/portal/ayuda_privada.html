@@ -331,9 +331,8 @@
       {% if card.received %}
         <div class="case-usage">
           <p>{% translate 'Tokens medidos' %} · <strong>{% if card.usage.tokens != None %}{{ card.usage.tokens }}{% else %}{% translate 'Sin medición' %}{% endif %}</strong></p>
-          <p>{% translate 'Coste medido' %} · <strong>{% if card.usage.amount != None %}{{ card.usage.amount|floatformat:2 }} EUR{% else %}{% translate 'Sin medición' %}{% endif %}</strong></p>
           {% if card.usage.total %}
-            <p class="hint">{% translate 'Dictámenes con medición' %} · {% translate 'Tokens' %} {{ card.usage.token_count }}/{{ card.usage.total }} · {% translate 'Coste' %} {{ card.usage.cost_count }}/{{ card.usage.total }}</p>
+            <p class="hint">{% translate 'Dictámenes con medición' %} · {% translate 'Tokens' %} {{ card.usage.token_count }}/{{ card.usage.total }}</p>
           {% endif %}
         </div>
       {% endif %}
@@ -376,8 +375,7 @@
               {% if entry.data.calculation %}<p>{% translate 'Recálculo' %} #{{ entry.data.calculation }}</p>{% endif %}
               {% if entry.measurement %}
                 <p class="hint">{% translate 'Origen' %} · {{ entry.measurement.source }}
-                · {% translate 'Tokens medidos' %} {% if entry.measurement.tokens != None %}{{ entry.measurement.tokens }}{% else %}{% translate 'Sin medición' %}{% endif %}
-                · {% translate 'Coste medido' %} {% if entry.measurement.amount != None %}{{ entry.measurement.amount|floatformat:2 }} EUR{% else %}{% translate 'Sin medición' %}{% endif %}</p>
+                · {% translate 'Tokens medidos' %} {% if entry.measurement.tokens != None %}{{ entry.measurement.tokens }}{% else %}{% translate 'Sin medición' %}{% endif %}</p>
               {% elif entry.kind == 'help.review' or entry.kind == 'help.opinion' %}<p class="hint">{% translate 'Sin medición' %}</p>{% endif %}
             </li>
           {% endfor %}

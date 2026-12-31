@@ -1127,7 +1127,13 @@ def check_summary(response, language, snapshot):
     check.assertNotIn("open", dict(details.attributes))
     check.assertIn("JSON", one(details, "summary"))
     payload = re.search(r"<pre[^>]*>(.*?)</pre>", body, re.S)[1]
-    check.assertEqual(json.loads(unescape(payload)), snapshot)
+    hidden = {"credit_limit", "max_credits_per_billing_period", "additional_purchases_eur", "top_ups_eur"}
+    check.assertTrue(hidden <= snapshot["budget"].keys())
+    budget = {k: v for k, v in snapshot["budget"].items() if k not in hidden}
+    check.assertEqual(json.loads(unescape(payload)), snapshot | {"budget": budget})
+    check.assertNotIn("Créditos máximos por periodo" if language == "es" else "Maximum credits per period", body)
+    check.assertIn("El uso real de IA puede generar cargos." if language == "es" else
+                   "Real AI usage may incur charges.", footer)
     terms = {one(row, "dt").children[0]: one(row, "dd").children[0]
              for dl in elements(panel, "dl") for row in elements(dl, "div")}
     if language == "es":
