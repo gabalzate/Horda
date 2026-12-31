@@ -1605,7 +1605,11 @@ def _page(request, project, *, error=None, status=200, real_error=None, real_own
     from .solicitud_conexion import solicitud_vigente
     from .solicitud_nan import estado_web, token_enabled
     selected = solicitud_vigente(user) if project and project.root.author_id == require_administrator(user) else None
+    from .arranque_ejecutor import estado
+    owner = bool(project and project.root.author_id == require_administrator(user))
+    executor = estado(user, project) if owner else 'unavailable'
     return render(request, "portal/fundadores.html", dict(
+        executor_state=executor, can_start_executor=executor == 'off',
         nan_token_test=token_enabled(project.pk if project else None),
         auto_retry_available=bool(confirm and confirm.get('token_test') and latest.data.get('question_id') == 'P1'
                                   and project.settings_snapshot.get('trial', {}).get('simulated_agents') is True),
@@ -1617,7 +1621,7 @@ def _page(request, project, *, error=None, status=200, real_error=None, real_own
         real=real, real_confirm=confirm, form_values=values,
         real_error=_real_alert(project, user, real_error, real, own=real_own, scope=scope,
                                intention_id=request.POST.get("intention_id")) if real_error else None,
-        owner=bool(project and project.root.author_id == require_administrator(user)),
+        owner=owner,
         # Tras un inicio rechazado el selector vuelve a una consulta del mismo
         # proyecto. La ruta de inicio solo admite POST y nunca debe repetirse.
         language_path=reverse("project_founders", args=[project.pk]) if project else reverse("founders"),

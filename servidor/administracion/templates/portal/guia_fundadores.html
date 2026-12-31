@@ -1,0 +1,17 @@
+{% load guia_fundadores tz %}
+{% if owner and project %}
+<nav class="box" aria-label="{% if en %}Launch guide{% else %}Guía de lanzamiento{% endif %}"><ol>
+  {% pasos_lanzamiento as steps %}{% for step in steps %}<li><a href="#paso-{{ step.key }}"{% if step.current %} aria-current="step" data-current="{{ forloop.counter|stringformat:'d' }}"{% endif %}>{{ step.label }}</a>{% if step.current %} · <strong>{% if en %}Now{% else %}Ahora{% endif %}</strong>{% elif step.next %} · {% if en %}Next{% else %}Después{% endif %}{% endif %}</li>{% endfor %}
+</ol></nav>
+<section class="box" id="paso-ejecutor"><h2>1 · {% if en %}Executor{% else %}Ejecutor{% endif %}</h2>
+<p>{% if executor_state == 'off' %}{% if en %}Off{% else %}Apagado{% endif %}{% elif executor_state == 'starting' %}{% if en %}Starting. Refresh to check when it can accept a connection.{% else %}Arrancando. Actualiza para comprobar cuándo admite una conexión.{% endif %}{% elif executor_state == 'waiting' %}{% if en %}Waiting for connection{% else %}Esperando conexión{% endif %}{% elif executor_state == 'ready' %}{% if en %}Ready{% else %}Listo{% endif %}{% elif en %}Unavailable{% else %}No disponible{% endif %}</p>
+{% if executor_state == 'ready' or executor_state == 'waiting' or executor_state == 'starting' or executor_state == 'off' and nan_state == 'ready' %}<form method="post" action="{% url 'stop_executor' project.pk %}">{% csrf_token %}<button class="button">{% if en %}Stop executor{% else %}Detener ejecutor{% endif %}</button></form>{% elif can_start_executor and executor_state == 'off' %}<form method="post" action="{% url 'start_executor' project.pk %}">{% csrf_token %}<button class="button">{% if en %}Start executor{% else %}Arrancar ejecutor{% endif %}</button></form>{% endif %}</section>
+{% endif %}
+{% partialdef observacion %}{% if owner and project %}
+{% historial_fundadores as history %}
+<section class="box" id="paso-observar"><h2>5 · {% if en %}Recent attempts{% else %}Intentos recientes{% endif %}</h2>
+<dl>{% for name, status in history.latest.items %}<dt>{{ name }}</dt><dd>{{ status }}</dd>{% endfor %}</dl>
+<p>{% if en %}Cumulative measured tokens{% else %}Tokens medidos acumulados{% endif %}: {{ history.total }}</p>
+<ul>{% for row in history.recent %}<li><strong>{{ row.name }}</strong> · {{ row.status }} · {{ row.start|utc|date:'Y-m-d H:i:s' }} UTC{% if row.end %} → {{ row.end|utc|date:'Y-m-d H:i:s' }} UTC{% endif %} · {{ row.tokens|default_if_none:'—' }} tokens · {% if row.accepted %}{% if en %}Submission recorded{% else %}Aporte registrado{% endif %}{% elif en %}No submission recorded{% else %}Sin aporte registrado{% endif %} · {{ row.diagnostic }}</li>
+{% empty %}<li>{% if en %}No attempts recorded.{% else %}No hay intentos registrados.{% endif %}</li>{% endfor %}</ul></section>
+{% endif %}{% endpartialdef %}

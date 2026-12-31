@@ -121,7 +121,9 @@ def escenario(caso):
     from importlib import reload
     from time import time
     from servidor import administracion, agentes
-    from servidor.administracion import moderacion
+    # Cargar el submódulo antes de instalar el doble: la primera importación
+    # de plan_real no debe reemplazar el atributo parcheado del paquete.
+    from servidor.administracion import activacion_real, moderacion
     from servidor.agentes import ejecucion, fundadores, investigacion_real as real, mercado, planificacion
     from servidor.investigacion import acciones, deliberacion, estructura, motor, rondas
     from kit.adaptadores import nan_fundadores
@@ -136,14 +138,22 @@ def escenario(caso):
         class Meta:
             app_label = "historial_privado"
 
+    from servidor.administracion.models import Project
+    from servidor.telemetria.models import QuestionEvent
+
     with connection.schema_editor() as editor:
+        editor.create_model(QuestionEvent)
+        editor.create_model(Project)
         editor.create_model(Asiento)
 
     check = unittest.TestCase()
     check.assertTrue(nan_fundadores.solo_ficticios())
     pid, eid = "proyecto-ficticio", "evento-ficticio"
     user = Datos(is_active=True, refresh_from_db=lambda: None, get_session_auth_hash=lambda: "ficticio")
-    project = Datos(pk=pid, root_id=eid, root=Datos(author_id="titular", project_id=pid),
+    root = QuestionEvent.objects.create(pk=eid, project_id=pid, question_id="P1", version=1,
+                                        author_id="titular", rule_version=1,
+                                        text="¿Qué color tiene la ficha ficticia?")
+    project = Project.objects.create(pk=pid, root=root,
                     settings_snapshot=dict(trial=dict(simulated_agents=False), tree=dict(initial_depth=1),
                                            template=dict(id="prueba", version=1), autonomy=dict(mode="prueba"),
                                            deliberation=dict(participation_threshold=2)))
@@ -317,7 +327,9 @@ def escenario(caso):
         check.assertTrue(connection.in_atomic_block)
         return "unverified_rate" if caso == "tarifa" and calls else ""
 
-    budget = Datos(perfiles=lambda: profiles, comprobar=coverage, _condiciones=conditions,
+    from servidor.agentes.presupuesto_real import modelos_validos
+    budget = Datos(perfiles=lambda: profiles, modelos_validos=modelos_validos,
+                   comprobar=coverage, _condiciones=conditions,
                    _reservar=reserve, _conciliar=settle, conciliar=mark)
     # Observar el contrato de P02 sin sustituir la preparación ni el intérprete.
     phases = {name: patch.object(deliberacion, name, wraps=getattr(deliberacion, name)).start()
@@ -327,7 +339,8 @@ def escenario(caso):
     # ORM, los acuses, las validaciones O07 y el motor reales.
     for module, name, value in (
         (administracion, "activacion_real", activation), (agentes, "presupuesto_real", budget),
-        (fundadores, "_Book", lambda now: Datos(phase_run=runs.get, _phase_entries=entries,
+        (fundadores, "_Book", lambda now: Datos(project_profiles={pid: dict(project_id=pid, models=profiles.copy())},
+                                               phase_run=runs.get, _phase_entries=entries,
                                                settlement=lambda run: settled.get("libro-" + run))),
         (acciones, "timeline", timeline), (acciones, "editing", editing), (acciones, "append", append),
         (ejecucion, "timeline", timeline), (ejecucion, "require_administrator", lambda u: "titular"),

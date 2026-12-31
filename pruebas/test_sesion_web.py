@@ -153,6 +153,8 @@ def recorrido():
     instante = int(time())
     transicion = sys.argv[1] == 'transicion'
     automatico = sys.argv[1] == 'automatico'
+    if automatico:
+        os.environ.setdefault('LA_HORDA_DIAGNOSTICOS', str(raiz / 'diagnosticos'))
     continuar = automatico or sys.argv[1] == 'continuar'
     historial = []
     tokens = transicion or continuar or sys.argv[1] == 'tokens'
@@ -296,6 +298,7 @@ def recorrido():
                     else:
                         confirmar.pop('open_proposals', None)
                     if automatico:
+                        c.assertIn('name="auto_retry"', html)
                         confirmar.pop('auto_retry', None)
                         if len(historial) == 2:
                             c.assertIn(c.client.post(c.url('start_real', proyecto), confirmar).status_code, (400, 409))
@@ -473,6 +476,13 @@ def recorrido():
                   patch.object(worker, 'sleep', side_effect=portal)):
                 worker.consumir(args, c.owner, WebLaunchRequest.objects, inicio, lambda: len(envios) >= 3, now)
             c.assertEqual(len(rechazados), 1)
+            html = c.manage(proyecto)
+            c.assertEqual(html.count('Aporte registrado'), 2)
+            c.assertIn('Motivo: Aporte no válido', html)
+            c.assertNotIn('El rechazo se repite.', str(envios[0]))
+            for envio in envios[1:]:
+                c.assertIn('El rechazo se repite.', str(envio))
+                c.assertNotIn('Sin original válido', str(envio))
             filas = timeline(proyecto.pk).filter(kind='round.initial')
             c.assertEqual((filas.count(), len(set(filas.values_list('actor_id', flat=True)))), (2, 2))
             c.assertEqual([e['model'] for e in envios], [modelos['Nara'], modelos['Atlas'], modelos['Atlas']])

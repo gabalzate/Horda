@@ -23,6 +23,7 @@
     <p>{% if en %}Saving or checking connections starts no research.{% else %}Guardar o comprobar las conexiones deja cada investigación a la espera de su permiso.{% endif %}</p>
     <p>{% if en %}<strong>Local simulation</strong> · Real inference is disabled. Real mode needs a separate permission in each project.{% else %}<strong>Ensayo local</strong> · La inferencia real está desactivada. El modo real requiere un permiso aparte en cada proyecto.{% endif %}</p>
   </div>
+  {% if owner and project %}{% include 'portal/guia_fundadores.html' %}{% endif %}
   {% if owner and request.founder_plan %}{% include "portal/preferencias_fundadores.html" %}{% endif %}
   {% if owner and real.model_requirements %}
     <p class="box" role="status">{% if en %}Before sending a request, set a cumulative token cap for each non-default model and verify its rates and coverage and the capabilities required by the request. Saving this pair does not authorize execution.{% else %}Antes de enviar una petición, fija el máximo acumulado de tokens de cada modelo no predeterminado y comprueba sus tarifas y cobertura y las capacidades que exige la petición. Guardar la pareja no autoriza la ejecución.{% endif %}</p>
@@ -100,6 +101,7 @@
     <p class="hint" data-aviso="ensayo">{% if en %}<strong>Local simulation</strong> · Local deposits only. No paid inference. Provider availability unknown. This note does not describe the real-mode configuration.{% else %}<strong>Ensayo local</strong> · Solo depósitos locales. Sin inferencia de pago. Disponibilidad del proveedor desconocida. Este aviso no describe el control del modo real.{% endif %}</p>
     {% endif %}
   </section>
+  {% if owner and project and not request.founder_plan %}<h2 id="paso-conexion">2 · {% if en %}Connections{% else %}Conexiones{% endif %}</h2>{% endif %}
   <div class="heading">
     <h2>{% if unread_profiles %}{% if en %}Connections not checked{% else %}Conexiones sin comprobar{% endif %}{% else %}{{ online }} / 5 {% if en %}connected{% else %}conectados{% endif %}{% endif %}</h2>
     <a class="link" href="{% if project %}{% url 'project_founders' project.pk %}{% else %}{% url 'founders' %}{% endif %}">{% if en %}Check availability{% else %}Comprobar disponibilidad{% endif %}</a>
@@ -192,6 +194,7 @@
   {% endif %}
   {% if project %}
     <section class="box stack" id="modo-real" aria-labelledby="titulo-modo-real">
+      {% if owner %}<h2 id="paso-preparar">3 · {% if real.active %}{% if en %}Launch prepared{% else %}Lanzamiento preparado{% endif %}{% else %}{% if en %}Prepare launch{% else %}Preparar lanzamiento{% endif %}{% endif %}</h2>{% endif %}
       {% if launch_checked and owner and not real.active or launch_checked and owner and not real.permit.token_test_versions %}
       <p role="status">{% if real.reason %}{% if en %}Preparation blocked{% else %}Preparación bloqueada{% endif %}: {{ real.reason_text }}{% elif real.active %}{% if en %}Permission already active.{% else %}Ya hay un permiso vigente.{% endif %}{% elif real.ready %}{% if en %}Review the estimates below.{% else %}Revisa las estimaciones más abajo.{% endif %}{% else %}{% if en %}Review the pending requirements.{% else %}Revisa los requisitos pendientes.{% endif %}{% endif %}
         {% if en %}No new permission was granted.{% else %}No se ha concedido ningún permiso nuevo.{% endif %} <a href="#real-guia">{% if en %}Review next steps{% else %}Ver los siguientes pasos{% endif %}</a></p>
@@ -199,6 +202,7 @@
       <h2 id="titulo-modo-real">{% if en %}Real mode · Atlas and Nara{% else %}Modo real · Atlas y Nara{% endif %} · P1 · V{{ project.root.version }}</h2>
       {% if not nan_token_test %}<p>{% if en %}Separate from the local simulation. Connecting and checking send nothing to the provider. After you authorize, the private runner may call external models within these limits.{% else %}Es independiente del ensayo local. Conectar y comprobar no envía nada al proveedor. Tras tu autorización, el ejecutor privado podrá llamar a modelos externos dentro de estos límites.{% endif %}</p>{% endif %}
       {% if real_error %}<p class="box" role="alert">{{ real_error }}</p>{% endif %}
+      {% if owner and not real_confirm or owner and not real.ready or owner and real.active %}<p id="paso-confirmar">4 · {% if en %}No new spending to confirm.{% else %}No hay gasto nuevo que confirmar.{% endif %}</p>{% endif %}
       {% if not owner or not real %}
         <p>{% if en %}Only the project owner can view and authorize real mode.{% else %}Solo el titular del proyecto puede consultar y autorizar el modo real.{% endif %}</p>
       {% elif real.active and real.permit.token_test_versions %}
@@ -226,7 +230,7 @@
                 </ul>
                 <p>{% if en %}All limits must be positive.{% else %}Todos los límites deben ser positivos.{% endif %}
                   {% if step.saving == "save" %}{% if en %}Then save the same values in this project.{% else %}Después guarda los mismos valores en este proyecto.{% endif %}
-                  {% elif step.saving == "retry" %}{% if en %}Select Prepare launch again before editing the project limits.{% else %}Vuelve a pulsar Preparar lanzamiento antes de editar los topes del proyecto.{% endif %}
+                  {% elif step.saving == "retry" and not real.active %}{% if en %}Select Prepare launch again before editing the project limits.{% else %}Vuelve a pulsar Preparar lanzamiento antes de editar los topes del proyecto.{% endif %}
                   {% elif step.saving == "defer" %}{% if en %}You can save the same values in this project once the configuration is no longer blocked.{% else %}Podrás guardar los mismos valores en este proyecto cuando el control deje de estar bloqueado.{% endif %}{% else %}{% if en %}They must match the limits already saved in this project.{% else %}Deben coincidir con los topes ya guardados en este proyecto.{% endif %}{% endif %}</p>
                 <p>{% if en %}Keep the provider key in the private runner. Never enter it in this portal.{% else %}La clave del proveedor se queda en el ejecutor privado. Nunca la introduzcas en este portal.{% endif %}</p>
                 <p>{% if en %}The Save local limits form is only for the local simulation. It creates a configuration without paid inference; its limits cannot change during the period.{% else %}El formulario Guardar límites locales es solo para el ensayo local. Crea un control sin inferencia de pago; sus topes no pueden cambiar durante el periodo.{% endif %}</p>
@@ -246,11 +250,11 @@
                     {% if en %}This call prepares the configuration first and then connects both profiles. It is rejected if a verified reference is missing. Repeating it does not reset model usage.{% else %}Esta llamada prepara primero el control y después conecta los dos perfiles. Se rechaza si falta una referencia verificada. Repetirla no reinicia el consumo por modelo.{% endif %}</li>
                   <li>{% if en %}Keep the private runner open, with Atlas and Nara available at the same time. If contact stops, you will need to connect them again.{% else %}Mantén abierto el ejecutor privado, con Atlas y Nara disponibles a la vez. Si se interrumpe el contacto, tendrás que conectarlos de nuevo.{% endif %}</li>
                   <li>{% if en %}Check their presence with the runner's <code>--comprobar</code> option. It must find exactly Atlas and Nara.{% else %}Comprueba su presencia con la opción <code>--comprobar</code> del ejecutor. Debe encontrar exactamente a Atlas y Nara.{% endif %}</li>
-                  <li>{% if en %}Return to this portal, open Manage real mode and select Prepare launch. Both profiles must appear as connected.{% else %}Vuelve a este portal, abre Gestionar el modo real y pulsa Preparar lanzamiento. Los dos perfiles deben aparecer conectados.{% endif %}</li>
+                  {% if not real.active %}<li>{% if en %}Return to this portal, open Manage real mode and select Prepare launch. Both profiles must appear as connected.{% else %}Vuelve a este portal, abre Gestionar el modo real y pulsa Preparar lanzamiento. Los dos perfiles deben aparecer conectados.{% endif %}</li>{% endif %}
                   <li data-topes="{{ step.saving }}">{% if step.saving == "keep" %}{% if en %}The saved limits match the configuration and your permission is still in force. You do not need to save or authorize again.{% else %}Los topes guardados coinciden con el control y tu permiso sigue vigente. No hace falta guardarlos ni autorizar de nuevo.{% endif %}
                     {% elif step.saving == "revoke" %}{% if en %}Limits cannot be edited while your permission is in force. Check them again once the configuration and both profiles are available. If they do not match, revoke the real permission, save the limits and prepare a new start.{% else %}Los topes no se pueden editar mientras tu permiso esté vigente. Compruébalos de nuevo cuando el control y los dos perfiles estén disponibles. Si no coinciden, revoca el permiso real, guarda los topes y prepara un inicio nuevo.{% endif %}
-                    {% elif step.saving == "check" %}{% if en %}Limits cannot be edited until your saved permission has been checked. Select Prepare launch again.{% else %}Los topes no se pueden editar hasta comprobar tu permiso guardado. Vuelve a pulsar Preparar lanzamiento.{% endif %}
-                    {% elif step.saving == "retry" %}{% if en %}Limits cannot be edited until the project status can be read. Select Prepare launch again.{% else %}Los topes no se pueden editar hasta que se pueda leer el estado del proyecto. Vuelve a pulsar Preparar lanzamiento.{% endif %}
+                    {% elif step.saving == "check" and not real.active %}{% if en %}Limits cannot be edited until your saved permission has been checked. Select Prepare launch again.{% else %}Los topes no se pueden editar hasta comprobar tu permiso guardado. Vuelve a pulsar Preparar lanzamiento.{% endif %}
+                    {% elif step.saving == "retry" and not real.active %}{% if en %}Limits cannot be edited until the project status can be read. Select Prepare launch again.{% else %}Los topes no se pueden editar hasta que se pueda leer el estado del proyecto. Vuelve a pulsar Preparar lanzamiento.{% endif %}
                     {% elif step.saving == "defer" %}{% if en %}Limits cannot be edited while the configuration is blocked. Once this portal shows a valid configuration, enter the same <code>individual</code> values here.{% else %}Los topes no se pueden editar mientras el control esté bloqueado. Cuando este portal muestre un control válido, introduce aquí los mismos valores de <code>individual</code>.{% endif %}
                     {% elif step.saving == "saved" %}{% if en %}The saved limits match the configuration. You do not need to save them again unless the configuration changes.{% else %}Los topes guardados coinciden con el control. No hace falta guardarlos de nuevo salvo que cambie el control.{% endif %}
                     {% else %}{% if en %}Under Limits, enter the same <code>individual</code> values as in the configuration. Save them with Connect Atlas and Nara.{% else %}En Límites, introduce los mismos valores de <code>individual</code> que en el control. Guárdalos con Conectar a Atlas y Nara.{% endif %}{% endif %}</li>
@@ -284,7 +288,7 @@
         {% if real.reason %}
           <p id="real-bloqueo" role="status">{% if en %}Blocked{% else %}Bloqueado{% endif %} · {{ real.reason_text }} <code>{{ real.reason }}</code></p>
         {% endif %}
-        <a class="button" href="{% url 'project_founders' project.pk %}?preparar=1#modo-real">{% if en %}Prepare launch{% else %}Preparar lanzamiento{% endif %}</a>
+        <a class="button" href="{% url 'project_founders' project.pk %}?preparar=1#modo-real">{% if real.active %}{% if en %}Check launch status{% else %}Comprobar el lanzamiento{% endif %}{% elif en %}Prepare launch{% else %}Preparar lanzamiento{% endif %}</a>
         {% if real.permit %}
           <p class="tag{% if not real.active %} trial{% endif %}">{% if real.active %}{% if en %}Real permission in force{% else %}Permiso real vigente{% endif %}{% elif real.unknown %}{% if en %}Real permission not checked{% else %}Permiso real sin comprobar{% endif %}{% else %}{% if en %}Real permission not in force{% else %}Permiso real sin vigencia{% endif %}{% endif %}</p>
           {% if real.active %}
@@ -303,7 +307,7 @@
         {% if real_confirm and real.ready and not real.active %}
           <form method="post" class="box stack" id="real-confirmar" action="{% url 'start_real' project.pk %}#modo-real">
             {% csrf_token %}
-            <h3>{% if en %}Confirm the real start{% else %}Confirma el inicio real{% endif %}</h3>
+            <h3 id="paso-confirmar">4 · {% if en %}Confirm the real start{% else %}Confirma el inicio real{% endif %}</h3>
             <input type="hidden" name="intention_id" value="{{ real_confirm.intention_id }}">
             <input type="hidden" name="event_id" value="{{ real_confirm.event_id }}">
             <input type="hidden" name="target_version" value="{{ real_confirm.target_version }}">
@@ -319,6 +323,9 @@
             <p>{% if en %}Reservation per turn{% else %}Reserva por turno{% endif %}: <strong>{{ real_confirm.estimated_tokens|add:real_confirm.margin }} tokens</strong></p>
             {% if real_confirm.token_test %}<p role="alert" id="real-condiciones"><strong>{% if en %}I accept possible charges. Provider prices are unverified and automatic recharge is unknown. Token limits are not a monetary cap.{% else %}Asumo los posibles cargos. Los precios del proveedor no están verificados y se desconoce si hay recarga automática. Los límites de tokens no son un tope monetario.{% endif %}</strong></p>
             {% if project.settings_snapshot.trial.simulated_agents %}
+            {% partialdef retry-consent inline %}
+            {% if owner and auto_retry_available %}<label><input type="checkbox" name="auto_retry" value="1">{% if en %}I authorize automatic retries with additional token spending within my limits.{% else %}Autorizo reintentos automáticos con gasto adicional de tokens dentro de mis límites.{% endif %}</label>{% endif %}
+            {% endpartialdef %}
             {% if retry_proposal %}
             <label><input required type="checkbox" name="retry_proposal" value="1">{% if en %}The previous attempt used tokens without recording a proposal. I authorize a new task for P1 with additional token use.{% else %}El intento anterior consumió tokens sin registrar una propuesta. Autorizo una nueva tarea para P1 con consumo adicional de tokens.{% endif %}</label>
             {% endif %}
@@ -370,6 +377,7 @@
       {% endif %}
     </section>
   {% endif %}
+  {% if owner and project %}{% include 'portal/guia_fundadores.html#observacion' %}{% endif %}
 </div>
 {% endtimezone %}{% endlocalize %}
 {% endblock %}

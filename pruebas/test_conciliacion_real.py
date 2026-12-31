@@ -280,8 +280,11 @@ class ReservaTests(unittest.TestCase):
             stack.enter_context(patch.object(presupuesto, "_titular", lambda project, user: None))
             stack.enter_context(patch.object(
                 presupuesto, "_condiciones", lambda book, pid, now=None: ""))
-            stack.enter_context(patch.object(
-                presupuesto, "_autorizar", lambda project, turno, user, book, name: vence))
+            def autorizar(project, turno, user, book, name, cuenta):
+                self.assertIsNone(cuenta)
+                return vence
+
+            stack.enter_context(patch.object(presupuesto, "_autorizar", autorizar))
             yield {"llamadas": llamadas, "store": store, "reloj": reloj}
 
     def test_reserva_idempotente_y_reclamacion_unica(self):

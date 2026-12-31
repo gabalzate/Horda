@@ -44,7 +44,12 @@
   <script>{% include "portal/tokens_fundadores.js" %}</script>
 </section>
 {% if request.founder_model_limits %}{% include "portal/limites_modelos.html" %}{% endif %}
-{% if nan_state %}{% include "portal/solicitud_nan.html" %}{% else %}
+{% if owner and project %}<h2 id="paso-conexion">2 · {% if en %}Connections{% else %}Conexiones{% endif %}</h2>{% endif %}
+{% if executor_state == 'off' or executor_state == 'starting' %}
+<p>{% if en %}Wait until the executor is waiting for a connection.{% else %}Espera a que el ejecutor esté esperando conexión.{% endif %}</p>
+{% elif executor_state == 'ready' and nan_state != 'ready' and nan_state != 'checking' and nan_state != 'pending' %}
+<p>{% if en %}Executor ready. Refresh to check the session.{% else %}Ejecutor listo. Actualiza para comprobar la sesión.{% endif %}</p>
+{% elif nan_state %}{% include "portal/solicitud_nan.html" %}{% else %}
 <section class="box stack" id="sesion-privada">
   {% if connection_requested %}<p role="status" data-estado="solicitud-vigente">{% if en %}Connection requested for this project. This does not confirm a connection.{% else %}Conexión solicitada para este proyecto. Esto no confirma una conexión.{% endif %}</p>{% endif %}
   <h2>{% if en %}Private session{% else %}Sesión privada{% endif %}</h2>
