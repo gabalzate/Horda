@@ -32,6 +32,16 @@ EDITABLE = {
 
 
 class SettingsTests(unittest.TestCase):
+    def test_prevision_solo_limita_la_representacion(self):
+        from servidor.administracion.configuracion import real_estimates
+
+        values = dict(estimated_minutes=1441, estimated_tokens=100_000_001, margin=100_000_002)
+        self.assertEqual(real_estimates(**values), values)
+        for field, value in (("estimated_minutes", 2**63), ("estimated_tokens", 2**63-1),
+                             ("margin", 0), ("estimated_tokens", True)):
+            with self.subTest(field=field, value=value), self.assertRaises(ValueError):
+                real_estimates(**dict(values, **{field: value}))
+
     def test_independent_json_snapshots(self):
         first = effective_settings()
         saved = json.loads(json.dumps(first, ensure_ascii=False, allow_nan=False))

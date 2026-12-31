@@ -64,7 +64,17 @@ class Cuenta:
         cfg = book.config
         grant = activacion_real.permiso(pid, turno['event_id'], user=user)
         presupuesto_real._vigencia_permiso(grant, turno, book.now, cfg['period_end'])
-        if grant.get('cost_consent') != ('tokens-v1' if self.solicitud_tokens else 'launch-v1'):
+        from servidor.administracion.activacion_real import _proyecto
+        trial = _proyecto(pid, user).settings_snapshot.get('trial', {}).get('simulated_agents', False)
+        expected = 'tokens-v1' if self.solicitud_tokens else 'launch-v1'
+        if trial is not False and (not nan.solo_ficticios() or grant.get('cost_consent') == 'tokens-v2'):
+            from servidor.agentes import prueba_tokens as prueba
+            if (trial is not True or not self.solicitud_tokens
+                    or not prueba.permiso_explicito(grant, user, book.now)
+                    or grant['requested_at'] != self.solicitud_tokens[1].isoformat()):
+                raise PermissionError('Falta la nueva confirmación real del titular')
+            expected = 'tokens-v2'
+        if grant.get('cost_consent') != expected:
             raise PermissionError('Falta la aprobación de coste del lanzamiento')
         binding = book.project_profiles[pid]
         if not any(uid == turno['agent_id'] and binding['models'].get(name) == turno['model']

@@ -64,10 +64,13 @@ class LimitesRealesTest(unittest.TestCase):
     def test_prevision_entera_positiva(self):
         ok = configuracion.real_estimates(estimated_minutes=5, estimated_tokens=100, margin=10)
         self.assertEqual(ok, {"estimated_minutes": 5, "estimated_tokens": 100, "margin": 10})
+        for tokens in (100_000_000, 2**63 - 2):
+            previsión = dict(estimated_minutes=3600, estimated_tokens=tokens, margin=1)
+            self.assertEqual(configuracion.real_estimates(**previsión), previsión)
         for kwargs in (dict(estimated_minutes=True, estimated_tokens=1, margin=1),
                        dict(estimated_minutes=1, estimated_tokens=0, margin=1),
                        dict(estimated_minutes=1, estimated_tokens=1, margin=None),
-                       dict(estimated_minutes=1, estimated_tokens=configuracion.REAL_TOKEN_MAX, margin=1)):
+                       dict(estimated_minutes=1, estimated_tokens=2**63 - 1, margin=1)):
             with self.subTest(**{k: repr(v) for k, v in kwargs.items()}), self.assertRaises(ValueError):
                 configuracion.real_estimates(**kwargs)
 

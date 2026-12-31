@@ -625,7 +625,7 @@ def _refresh_verified(project_id, book, rates, period_start, period_end, models)
 
 def connect(*, user, identities, daily_tokens, period_start, period_end, included_micros,
             rates, included_only, reason, individual=None, now=None, require_contact=False,
-            project_id=None, require_verified=False, not_before=None, models=None):
+            project_id=None, require_verified=False, not_before=None, models=None, retirada=None):
     """La persona acredita el saldo incluido neto para el periodo y la ausencia de recargas.
 
     Sin proyecto conserva el ensayo. Con proyecto asocia los perfiles de
@@ -714,8 +714,18 @@ def connect(*, user, identities, daily_tokens, period_start, period_end, include
         if require_verified:
             # La referencia pudo caducar mientras se esperaban los bloqueos.
             catalogo.contrastar_presupuesto(project_id, project_rates, book.now, period_start, period_end, models=selected)
+        if retirada is not None:
+            from . import prueba_tokens, transicion_ensayo
+            if (not require_verified or now is not None or not book.config
+                    or daily_tokens != POR_IDENTIDAD or included_only is not True or included_micros != 140_000_000
+                    or any(uid.startswith('ensayo-') for uid in agents)
+                    or project_rates != prueba_tokens.importes(project_id, selected, book.now, period_start, period_end)):
+                raise PermissionError('Alta web por tokens no acreditada')
+            data['retirada_ensayo'] = transicion_ensayo.acreditar(
+                retirada, user, actor, project_id, selected, period_start, period_end, book.now,
+                {name: individual[identities[name]] for name in selected})
         same = False
-        if book.config:
+        if book.config and retirada is None:
             if project_id is not None and period_start == book.config["period_start"]:
                 # Una asociación no cambia las tarifas del ensayo, incluso
                 # cuando un nombre de modelo aparece en ambos catálogos.
@@ -754,7 +764,10 @@ def connect(*, user, identities, daily_tokens, period_start, period_end, include
                 data["trial_pending"] = True
             if require_verified and now is None:
                 _refresh_verified(project_id, book, project_rates, period_start, period_end, selected)
-            book.record("connect", actor, reason, dict(data, credit_cap=_credit_cap()))
+            # El mismo asiento retira la semilla y activa el periodo observado.
+            # No existe un intervalo sin configuración ni una retirada huérfana.
+            motivo_alta = transicion_ensayo.MOTIVO if retirada is not None else reason
+            book.record("connect", actor, motivo_alta, dict(data, credit_cap=_credit_cap()))
         if project_id is None:
             return not same
         with editing(project_id) if held is None else nullcontext(held) as project:

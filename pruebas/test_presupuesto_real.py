@@ -233,7 +233,7 @@ def _ejercicio(case):
     from servidor.investigacion import acciones
 
     def proyecto(pk):
-        return SimpleNamespace(pk=pk, root=SimpleNamespace(project_id=pk, author_id="titular"))
+        return SimpleNamespace(pk=pk, settings_snapshot={"trial": {"simulated_agents": False}}, root=SimpleNamespace(project_id=pk, author_id="titular"))
 
     def paralelo(funcion):
         barrera = Barrier(2)
@@ -418,7 +418,7 @@ def _competencia(case):
     from servidor.investigacion import acciones
 
     def editar(pid):
-        return nullcontext(SimpleNamespace(pk=pid, root=SimpleNamespace(project_id=pid, author_id="titular")))
+        return nullcontext(SimpleNamespace(pk=pid, settings_snapshot={"trial": {"simulated_agents": False}}, root=SimpleNamespace(project_id=pid, author_id="titular")))
 
     ids = {name: "id-" + name for name in catalogo.FOUNDERS}
     tope = 100_000_000
@@ -605,7 +605,7 @@ def _aislamiento(case):
     from servidor.investigacion import acciones
 
     pid = BASE["project_id"]
-    project = SimpleNamespace(pk=pid, root=SimpleNamespace(project_id=pid, author_id="titular"))
+    project = SimpleNamespace(pk=pid, settings_snapshot={"trial": {"simulated_agents": True}}, root=SimpleNamespace(project_id=pid, author_id="titular"))
     ids = {name: "id-" + name for name in catalogo.FOUNDERS}
     turno = dict(BASE, agent_id=ids["Atlas"], phase="decidir")
     del turno["task_id"], turno["task_version"]
@@ -715,7 +715,7 @@ def _vinculo(case):
     from servidor.investigacion import acciones
 
     pid = BASE["project_id"]
-    project = SimpleNamespace(pk=pid, root=SimpleNamespace(project_id=pid, author_id="titular"))
+    project = SimpleNamespace(pk=pid, settings_snapshot={"trial": {"simulated_agents": False}}, root=SimpleNamespace(project_id=pid, author_id="titular"))
     ids = {name: "id-" + name for name in catalogo.FOUNDERS}
     turno = dict(BASE, agent_id=ids["Atlas"], phase="criticar")
     del turno["task_id"], turno["task_version"]
@@ -808,7 +808,7 @@ def _opacos(case):
     from servidor.investigacion import acciones
 
     pid = BASE["project_id"]
-    project = SimpleNamespace(pk=pid, root=SimpleNamespace(project_id=pid, author_id="titular"))
+    project = SimpleNamespace(pk=pid, settings_snapshot={"trial": {"simulated_agents": False}}, root=SimpleNamespace(project_id=pid, author_id="titular"))
     ids = {name: "id-" + name for name in catalogo.FOUNDERS}
     ids["Atlas"], ids["Nara"] = "Nara", "Atlas"
     turno = dict(BASE, agent_id=ids["Atlas"], model=pr.perfiles()["Atlas"], phase="criticar")
@@ -879,7 +879,7 @@ def _renovacion(case):
     from servidor.investigacion import acciones
 
     pid = BASE["project_id"]
-    project = SimpleNamespace(pk=pid, root=SimpleNamespace(project_id=pid, author_id="titular"))
+    project = SimpleNamespace(pk=pid, settings_snapshot={"trial": {"simulated_agents": False}}, root=SimpleNamespace(project_id=pid, author_id="titular"))
     ids = {name: "id-" + name for name in catalogo.FOUNDERS}
     turno = dict(BASE, phase="criticar", agent_id=ids["Atlas"])
     del turno["task_id"], turno["task_version"]

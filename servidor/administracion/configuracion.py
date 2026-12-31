@@ -371,7 +371,7 @@ def variant_differences(snapshot, overrides) -> tuple:
 # conserva su versión y sus valores pendientes (null). Se fijan de forma explícita al
 # conectar y se guardan por proyecto. Ningún valor diario tiene un predeterminado.
 REAL_TOKEN_MAX = 100_000_000
-REAL_MINUTES_MAX = 1440
+REAL_ESTIMATE_MAX = 2**63 - 1
 _REAL_CONFIG_KEYS = frozenset({"daily_tokens", "individual"})
 
 
@@ -418,11 +418,11 @@ def real_limits(config, agent_ids=None) -> dict:
 def real_estimates(*, estimated_minutes, estimated_tokens, margin) -> dict:
     """Previsión de un inicio real. Enteros positivos, nunca bool ni valores implícitos."""
     values = {
-        "estimated_minutes": _real_count(estimated_minutes, REAL_MINUTES_MAX, "estimated_minutes"),
-        "estimated_tokens": _real_count(estimated_tokens, REAL_TOKEN_MAX, "estimated_tokens"),
-        "margin": _real_count(margin, REAL_TOKEN_MAX, "margin"),
+        "estimated_minutes": _real_count(estimated_minutes, REAL_ESTIMATE_MAX, "estimated_minutes"),
+        "estimated_tokens": _real_count(estimated_tokens, REAL_ESTIMATE_MAX, "estimated_tokens"),
+        "margin": _real_count(margin, REAL_ESTIMATE_MAX, "margin"),
     }
-    _real_count(estimated_tokens + margin, REAL_TOKEN_MAX, "estimated_tokens + margin")
+    _real_count(estimated_tokens + margin, REAL_ESTIMATE_MAX, "estimated_tokens + margin")
     return values
 
 

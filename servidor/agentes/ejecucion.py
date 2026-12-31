@@ -158,7 +158,11 @@ def alcance_real(project, graph, event_id, *, user):
     if simulated is not False:
         from kit.adaptadores import nan_fundadores
 
-        if (simulated is not True or not nan_fundadores.solo_ficticios()
+        from . import prueba_tokens
+        explicito = type(scope) is dict and scope.get("cost_consent") == "tokens-v2"
+        autorizado = (prueba_tokens.permiso_explicito(scope, user, int(time())) if explicito
+                      else nan_fundadores.solo_ficticios())
+        if (simulated is not True or not autorizado
                 or type(scope) is not dict or not scope.get("intention_id")):
             raise PermissionError("Se requiere el permiso del titular en un ensayo aislado.")
     node, rows, opening = _round(graph, event_id)
@@ -189,6 +193,8 @@ def alcance_real(project, graph, event_id, *, user):
                   allow_children=scope["allow_children"], limits={k: limits[k] for k in fields},
                   identities=scope["identities"], models=scope["models"], expires_at=scope["expires_at"],
                   origin=scope["origin"])
+    if scope.get('cost_consent') == 'tokens-v2':
+        result['cost_consent'] = 'tokens-v2'
     if 'founder_plan' in scope:
         result['founder_plan'] = scope['founder_plan']
     offers = rows.filter(kind="market.publish", data__planning_start=opening.sequence)

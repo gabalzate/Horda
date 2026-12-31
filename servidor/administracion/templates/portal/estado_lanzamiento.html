@@ -1,0 +1,10 @@
+{% load estado_lanzamiento %}
+{% if real.permit %}
+  <p role="status">{% if real.active %}{% estado_lanzamiento project real.permit.execution_id en real.permit.cost_consent %}{% elif real.unknown %}{% if en %}Permission not checked.{% else %}Permiso sin comprobar.{% endif %}{% else %}{% if en %}Permission not in force.{% else %}Permiso sin vigencia.{% endif %}{% endif %}</p>
+  <p>{{ real.permit.estimated_tokens|add:real.permit.margin }} tokens · {% if real.permit.allow_children %}{% if en %}P1 and subquestions{% else %}P1 y subpreguntas{% endif %}{% else %}{% if en %}P1 only{% else %}Solo P1{% endif %}{% endif %} · <a href="{% url 'control' project.pk %}#observatorio">{% if en %}Project activity{% else %}Actividad del proyecto{% endif %}</a></p>
+  <form method="post" action="{% url 'revoke_real' project.pk %}#modo-real">
+    {% csrf_token %}
+    <input type="hidden" name="execution_id" value="{{ real.permit.execution_id }}">
+    <button class="button" type="submit">{% if en %}Revoke real permission{% else %}Revocar permiso real{% endif %}</button>
+  </form>
+{% endif %}

@@ -17,5 +17,5 @@
 <label><input required type="checkbox" name="create" value="1">{% if en %}Create Atlas and Nara identities if missing.{% else %}Crear las identidades de Atlas y Nara si faltan.{% endif %}</label>
 <p>{% if en %}This request expires in five minutes. It does not start research or authorize spending.{% else %}La solicitud caduca en cinco minutos. No inicia investigación ni autoriza gasto.{% endif %}</p>
 <button class="button">{% if en %}Request connection{% else %}Solicitar conexión{% endif %}</button></form>{% endif %}
-{% if nan_state == 'ready' %}<a class="button" href="?preparar=1#modo-real">{% if en %}Prepare launch{% else %}Preparar lanzamiento{% endif %}</a>{% endif %}
+{% if nan_state == 'ready' and not real.active %}<a class="button" href="?preparar=1#modo-real">{% if en %}Prepare launch{% else %}Preparar lanzamiento{% endif %}</a>{% endif %}
 </section>

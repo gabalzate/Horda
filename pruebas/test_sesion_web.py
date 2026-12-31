@@ -67,6 +67,9 @@ class PortalAutomatico(unittest.TestCase):
     def test_prueba_tokens_web(self):
         self.ejecutar("tokens")
 
+    def test_transicion_ensayo_web(self):
+        self.ejecutar('transicion')
+
     def test_solicitud_privada_web(self):
         self.ejecutar("privada")
 
@@ -139,10 +142,22 @@ def recorrido():
     c.setUp()
     proyecto = c.create()
     instante = int(time())
-    tokens = sys.argv[1] == 'tokens'
+    transicion = sys.argv[1] == 'transicion'
+    tokens = transicion or sys.argv[1] == 'tokens'
     if not tokens:
         catalogo.PROVIDER_RATES = flujo._referencias(instante)
     ficha = flujo._fondo(instante)
+    if transicion:
+        from servidor.agentes import fundadores
+        from servidor.agentes.models import FounderEvent
+        semilla = instante - 2 * fundadores.DAY
+        fundadores.connect(user=c.owner, identities={p: 'ensayo-' + p for p in fundadores.PROFILES},
+                           daily_tokens=18000, individual={}, period_start=semilla, period_end=semilla + fundadores.DAY,
+                           included_micros=0, included_only=True, now=semilla, reason='Fondo ficticio de la jornada',
+                           rates={m: dict(version='ensayo', input=0, cache=0, output=0)
+                                  for m in fundadores.PROFILES.values()})
+        historico = FounderEvent.objects.values().get(kind='connect')
+        ficha['period_start'] = semilla - fundadores.DAY
     del ficha['daily_tokens']
     directorio = instalar.private(raiz / 'perfiles')
     antiguo = sys.argv[1] == 'antiguo'
@@ -197,6 +212,11 @@ def recorrido():
     else:
         campos = c.form(c.manage(proyecto), 'request_connection', proyecto)
         c.assertEqual(c.client.post(c.url('request_connection', proyecto), campos).status_code, 302)
+    from servidor.administracion import activacion_real
+
+    def grant():
+        return activacion_real.permiso(proyecto.pk, proyecto.root_id, user=c.owner)
+
     envios = []
     pasos = []
 
@@ -213,13 +233,25 @@ def recorrido():
             c.assertEqual(c.client.post(c.url('connect_real', proyecto), campos).status_code, 302)
             if chat:
                 formulario = c.form(c.manage(proyecto), 'prepare_real', proyecto)
-                c.assertEqual(formulario['real_tokens'], '1000')
-                datos = dict(formulario, **web.ESTIMATES)
-                datos.update(real_tokens='30000', real_margin='100')
+                c.assertEqual(formulario['real_tokens'], '33600')
+                c.assertNotIn('real_minutes', formulario)
+                c.assertNotIn('real_margin', formulario)
+                for invalido in ({'real_tokens': '1'}, {'real_tokens': '30.10'},
+                                 {'real_minutes': '30'}, {'real_margin': '1'},
+                                 {'real_tokens': ['30000', '30001']}):
+                    respuesta = c.client.post(c.url('prepare_real', proyecto), dict(formulario, **invalido))
+                    c.assertEqual(respuesta.status_code, 400)
+                    c.assertIsNone(grant())
+                datos = dict(formulario, real_tokens='30.100')
                 html = c.html(c.client.post(c.url('prepare_real', proyecto), datos))
                 for texto in ('Reserva por turno: <strong>30100 tokens', 'Pensamiento: high', 'Pensamiento: none'):
                     c.assertIn(texto, html)
                 confirmar = c.form(html, 'start_real', proyecto)
+                c.assertEqual(tuple(confirmar[k] for k in ('real_minutes', 'real_tokens', 'real_margin')),
+                              ('30', '27090', '3010'))
+                incompleto = {k: v for k, v in confirmar.items() if k not in ('real_minutes', 'real_margin')}
+                c.assertEqual(c.client.post(c.url('start_real', proyecto), incompleto).status_code, 400)
+                c.assertIsNone(grant())
             else:
                 confirmar = flujo._preparar(c, proyecto, real_tokens='30000', real_margin='100')
             c.assertFalse(FounderAttempt.objects.exists())
@@ -232,9 +264,12 @@ def recorrido():
                 c.assertNotIn('cost_consent', grant())
             else:
                 if tokens:
-                    c.assertIn('required type="checkbox" name="cost_consent" value="tokens-v1"', html)
+                    c.assertIn('required type="checkbox" name="cost_consent" value="tokens-v2"', html)
                     c.assertNotIn('name="cost_consent" value="launch-v1"', html)
-                    confirmar['cost_consent'] = 'tokens-v1'
+                    confirmar['cost_consent'] = 'tokens-v2'
+                    anterior = dict(confirmar, cost_consent='tokens-v1')
+                    c.assertIn(c.client.post(c.url('start_real', proyecto), anterior).status_code, (400, 409))
+                    c.assertIsNone(grant())
                     invalido = dict(confirmar, cost_consent='launch-v1')
                     c.assertIn(c.client.post(c.url('start_real', proyecto), invalido).status_code, (400, 409))
                     c.assertIsNone(grant())
@@ -242,7 +277,10 @@ def recorrido():
                     c.assertFalse(envios)
                 c.assertEqual(c.client.post(c.url('start_real', proyecto), confirmar).status_code, 302)
                 if tokens:
-                    c.assertEqual(grant()['cost_consent'], 'tokens-v1')
+                    c.assertEqual(grant()['cost_consent'], 'tokens-v2')
+                    estado = c.manage(proyecto)
+                    c.assertIn('sin intentos', estado)
+                    c.assertNotIn('Preparar lanzamiento', estado)
             if reserva:
                 consulta.reset_mock()
                 consulta.side_effect = capacidades
@@ -268,14 +306,10 @@ def recorrido():
             m = modelos['Atlas']
             caps[m] = replace(caps[m], reasoning_effort_levels=())
         panel = {'deepseek-v4-flash': ('10,5', '0,21', '42'), 'qwen4-max': ('70,65', '3,55', '212')}
-        from servidor.administracion import activacion_real
         c.addCleanup(patch.stopall)
         cuenta_api = patch.object(prod.saldo_nan, 'consultar', return_value=saldo).start()
         consulta = patch.object(prod.capacidades_nan, 'consultar', return_value=caps).start()
         canal = transporte
-
-        def grant():
-            return activacion_real.permiso(proyecto.pk, proyecto.root_id, user=c.owner)
 
         def revocar_permiso():
             activacion_real.revocar(proyecto.pk, user=c.owner, execution_id=grant()['execution_id'])
@@ -290,6 +324,8 @@ def recorrido():
                 revocar_permiso()
             return caps
 
+        if tokens:
+            patch('kit.adaptadores.nan_fundadores.solo_ficticios', return_value=False).start()
         if privada:
             # Mantener el ensamblaje privado: sustituir solo la clave y la apertura HTTPS.
             patch('herramientas.credencial_nan.credencial', return_value='ficticia').start()
@@ -337,6 +373,17 @@ def recorrido():
         with patch.object(worker, 'sleep', side_effect=portal):
             worker.consumir(args, c.owner, WebLaunchRequest.objects, inicio, lambda: len(envios) == 2, now)
         c.assertEqual(WebLaunchRequest.objects.get().state, 'stopped')
+        if transicion:
+            anterior = FounderEvent.objects.values().get(pk=historico['id'])
+            c.assertEqual(anterior, historico)
+            c.assertEqual((anterior['data']['daily_tokens'], anterior['data']['individual']), (18000, {}))
+            actual = FounderEvent.objects.filter(kind='connect').latest('sequence').data
+            identidades = actual['identities']
+            c.assertEqual(set(identidades), set(fundadores.PROFILES))
+            c.assertFalse(any(i.startswith('ensayo-') for i in identidades.values()))
+            c.assertEqual(actual['daily_tokens'], fundadores.POR_IDENTIDAD)
+            c.assertEqual(actual['individual'], {identidades[p]: n for p, n in ficha['individual'].items()})
+            c.assertEqual((actual['period_start'], actual['period_end']), (saldo.period_start, saldo.period_end))
         if tokens:
             from servidor.administracion.models import ModelRateConfirmation, RateConfirmation
             c.assertFalse(RateConfirmation.objects.exists())

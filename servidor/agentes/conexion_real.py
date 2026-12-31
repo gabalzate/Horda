@@ -516,6 +516,18 @@ def _huellas_previas(user):
         raise FondoSinAcreditar(IDENTIDADES_INVALIDAS) from None
 
 
+def _previas_confirmadas(user, confirmacion):
+    if confirmacion and 'retirada' in confirmacion:
+        from time import time
+        from servidor.administracion.proyectos import require_administrator
+        from .transicion_ensayo import candidata
+        if (confirmacion['vistos'] or not confirmacion['nuevas']
+                or candidata(require_administrator(user), int(time())) != confirmacion['retirada'][0]):
+            raise Impedimento(DIRECTORIO_ORIGINAL)
+        return {}
+    return _huellas_previas(user)
+
+
 def _presencias_guardadas(user):
     """Perfiles de cada presencia que el titular dejó en la base compartida.
 
@@ -1176,6 +1188,8 @@ def _preparar_fondo(directory, previas, ficha, *, user, servicios, anotaciones, 
     primera = not previas
     if primera:
         previas = _contrastar_anteriores(directory, anotaciones, user=user)
+        if confirmacion and confirmacion.get('retirada') and previas:
+            raise Impedimento(DIRECTORIO_ORIGINAL)
         if not _exclusion_garantizada():
             # Otra primera conexión podría vincular una pareja distinta durante el alta.
             raise FondoSinAcreditar(BASE_SIN_EXCLUSION)
@@ -1192,7 +1206,8 @@ def _preparar_fondo(directory, previas, ficha, *, user, servicios, anotaciones, 
             _exigir_exclusion()
         try:
             cambio = presupuesto_real.preparar_fondo(
-                servicios.project_id, user=user, identidades=identidades.copy(), ficha=ficha, models=_modelos_servicio(servicios))
+                servicios.project_id, user=user, identidades=identidades.copy(), ficha=ficha, models=_modelos_servicio(servicios),
+                **({'retirada': confirmacion['retirada']} if confirmacion and 'retirada' in confirmacion else {}))
         except PermissionError as exc:
             raise FondoSinAcreditar(
                 _motivo(str(exc), "El periodo no está acreditado para esta conexión")) from None
@@ -1350,7 +1365,7 @@ def _conectado(directory, *, user, servicios, transporte=None, fondo=None, confi
             # los antecedentes, sin crear el directorio; se revalidan al vincular.
             _exigir_confirmacion()
             with _constancia() as anotaciones:
-                previas = _huellas_previas(user)
+                previas = _previas_confirmadas(user, confirmacion)
                 if previas:
                     _contrastar_huellas(previas, anotaciones, user=user)
                 else:
@@ -1376,7 +1391,7 @@ def _conectado(directory, *, user, servicios, transporte=None, fondo=None, confi
                 # Tras la espera y antes de consultar los antecedentes.
                 _revalidar_perfiles(directory, confirmacion)
                 # Otro proceso pudo acreditar el fondo entretanto.
-                previas = _huellas_previas(user)
+                previas = _previas_confirmadas(user, confirmacion)
                 sin_fondo = con_cuenta and not previas and ficha is None
                 if con_cuenta and previas:
                     _contrastar_huellas(previas, anotaciones, user=user)

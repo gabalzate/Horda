@@ -115,11 +115,22 @@ def consumir(args, user, filas, inicio, parar, ahora):
             ficha, cuenta = _preparar_portal(user, dict(datos, individual=r.individual),
                                             {m: tuple(v) for m, v in panel.items()}, r.models)
         vistos = conexion._perfiles_locales(conexion._directorio(args.directorio))
-        nuevas = not (conexion._huellas_previas(user) or vistos.keys() >= conexion.perfiles().keys()
+        retirada = None
+        if tokens and not vistos:
+            from .transicion_ensayo import candidata
+            from servidor.administracion.proyectos import require_administrator
+            semilla = candidata(require_administrator(user), int(ahora().timestamp()))
+            if semilla is not None:
+                retirada = (semilla, r.requested_at)
+        nuevas = not ((not retirada and conexion._huellas_previas(user))
+                      or vistos.keys() >= conexion.perfiles().keys()
                       or conexion._pareja_anterior(conexion._anotaciones_actuales(), user))
+        confirmacion = dict(vistos=vistos, nuevas=nuevas)
+        if retirada and nuevas:
+            confirmacion['retirada'] = retirada
         vigente()
         with conexion._conectado(args.directorio, user=user, servicios=servicios, transporte=cuenta,
-                                 fondo=ficha, confirmacion=dict(vistos=vistos, nuevas=nuevas)) as trabajador:
+                                 fondo=ficha, confirmacion=confirmacion) as trabajador:
             vigente()
             if servicios.permiso(raiz) is not None or propia.filter(state=estado).update(state='ready') != 1:
                 raise PermissionError

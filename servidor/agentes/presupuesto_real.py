@@ -192,7 +192,7 @@ def _validar_ficha(ficha, models):
     return copia
 
 
-def preparar_fondo(project_id, *, user, identidades, ficha, now=None, models=None):
+def preparar_fondo(project_id, *, user, identidades, ficha, now=None, models=None, retirada=None):
     """Alta del fondo y asociación del proyecto. No concede permiso ni acredita presencia.
 
     Devuelve True solo si añade algún asiento. Repetir los mismos datos no
@@ -232,7 +232,8 @@ def preparar_fondo(project_id, *, user, identidades, ficha, now=None, models=Non
             rates=prices, included_only=True,
             individual={identidades[name]: limit for name, limit in ficha["individual"].items()},
             reason="Alta del fondo acreditada por el titular", now=now,
-            project_id=project_id, require_verified=True, not_before=instant, models=models)
+            project_id=project_id, require_verified=True, not_before=instant, models=models,
+            **({'retirada': retirada} if retirada is not None else {}))
     except (PermissionDenied, ObjectDoesNotExist):
         raise PermissionError("Proyecto no autorizado") from None
 
@@ -358,7 +359,7 @@ def _contrastar_fondo(grant, config, *, binding=None):
         raise PermissionError("El permiso no vincula la configuración del fondo")
 
 
-def _autorizar(project, turno, user, book, name):
+def _autorizar(project, turno, user, book, name, cuenta=None):
     from django.core.exceptions import PermissionDenied
     from servidor.administracion.estado import require_active
     from servidor.investigacion.acciones import timeline
@@ -380,7 +381,14 @@ def _autorizar(project, turno, user, book, name):
         from . import prueba_tokens as prueba
         rates = book.project_profiles[pid]['rates']
         estimado = prueba.estimadas({m: r.get('version') for m, r in rates.items()})
-        if (grant.get('cost_consent') == 'tokens-v1') != estimado:
+        if project.settings_snapshot.get('trial', {}).get('simulated_agents') is True:
+            from kit.adaptadores import nan_fundadores
+            if grant.get('cost_consent') == 'tokens-v2':
+                if cuenta is None or not prueba.permiso_explicito(grant, user, book.now):
+                    raise PermissionError('Se requiere la cuenta privada del titular')
+            elif not nan_fundadores.solo_ficticios():
+                raise PermissionError('Falta la nueva confirmación real del titular')
+        if (grant.get('cost_consent') in ('tokens-v1', 'tokens-v2')) != estimado:
             raise PermissionError('Consentimiento ajeno al modo del fondo')
         _contrastar_fondo(grant, book.config, binding=book.project_profiles[pid])
         if turno["phase"] == "proponer":
@@ -439,7 +447,7 @@ def _reservar(turno, *, user, vincular, cuenta=None):
             if type(cuenta) is not Cuenta:
                 raise PermissionError('Falta la cuenta del titular')
             cuenta.comprobar(user, book, t)
-        expires_at = _autorizar(project, t, user, book, name)
+        expires_at = _autorizar(project, t, user, book, name, cuenta)
         total = t["estimated_tokens"] + t["margin"]
         try:
             _, price, micros, _ = fundadores._estimate(

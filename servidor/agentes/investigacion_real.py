@@ -267,6 +267,10 @@ def _elegir(project, graph, user, *, actuar=False, transporte=None):
             continue
         node, scope, pair = branch.node, branch.scope, branch.pair
         eid = node["event_id"]
+        if actuar and scope.get('cost_consent') == 'tokens-v2':
+            from herramientas.produccion_nan import Cuenta
+            if type(transporte) is not Cuenta:
+                raise PermissionError('Se requiere la cuenta privada del titular')
         if node["decision"] == "atomic":
             leaves[eid] = scope["limits"]
             continue
@@ -443,6 +447,8 @@ def paso(project_id, *, user, transporte):
         request = turno_fundador.peticion_real(_para_peticion(step.scope, step.turn), step.context)
         from herramientas import produccion_nan
         privado = type(transporte) is produccion_nan.Cuenta
+        if not privado and step.scope.get('cost_consent') == 'tokens-v2':
+            raise PermissionError('Se requiere la cuenta privada del titular')
         if privado:
             observado = transporte.previo(request, step, user=user, auth=auth)
         lease = confirmed = None

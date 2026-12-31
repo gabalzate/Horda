@@ -3208,12 +3208,21 @@ class Casos(Utilidades):
                         ("connect_real", dict(portal.LIMITS, real_daily_tokens=MARKER, real_limit_Atlas=SECRET),
                          "real_limit_Nara"),
                         ("prepare_real", dict(portal.ESTIMATES, real_tokens=SECRET, real_margin=MARKER),
-                         "real_minutes")):
+                         None),
+                        ("prepare_real", dict(portal.ESTIMATES, real_minutes=SECRET, real_margin=MARKER),
+                         "real_tokens")):
                     fields = dict(self.form(page, name, project), **changes)
                     rejected = self.html(client.post(self.url(name, project), fields), 400)
                     self.assertNotIn(SECRET, rejected)
                     self.assertNotIn(MARKER, rejected)
-                    self.assertEqual(self.form(rejected, name, project)[keep], fields[keep])
+                    corrected = self.form(rejected, name, project)
+                    if name == "prepare_real":
+                        self.assertNotIn("real_minutes", corrected)
+                        self.assertNotIn("real_margin", corrected)
+                    if keep is None:
+                        self.assertEqual(corrected["real_tokens"], "33600")
+                    else:
+                        self.assertEqual(corrected[keep], fields[keep])
                 self.assertEqual(self.stored(), before)
 
     def test_marcador_con_formato(self):

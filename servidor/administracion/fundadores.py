@@ -516,8 +516,8 @@ REAL_REASONS = {
         "The configuration or the connection of Atlas and Nara changed while the limits were being saved. "
         "The request was not applied. Review the current status and try again."),
     "estimates": (
-        "Indica minutos, tokens y margen enteros positivos. La suma de tokens y margen debe caber en los límites.",
-        "Enter whole positive minutes, tokens and margin. Tokens plus margin must fit the limits."),
+        "Indica al menos 2 tokens por turno, dentro de tus límites.",
+        "Enter at least 2 tokens per turn within your limits."),
     "request": (
         "La solicitud no es válida. Vuelve a cargar la página.",
         "The request is not valid. Reload the page."),
@@ -1692,16 +1692,26 @@ def _real_fields(request, required, optional=()):
     return request.POST
 
 
-def _real_scope(request, extra=()):
+def _real_scope(request, extra=(), *, prepare=False):
     """Los nombres propios evitan confundir este formulario con el del ensayo."""
-    data = _real_fields(request, {"event_id", "target_version", "real_minutes", "real_tokens",
-                                  "real_margin", *extra}, {"real_children"})
+    simple = prepare and not {"real_minutes", "real_margin"}.intersection(request.POST)
+    legacy = set() if simple else {"real_minutes", "real_margin"}
+    data = _real_fields(request, {"event_id", "target_version", "real_tokens", *legacy, *extra},
+                        {"real_children"})
     if "real_children" in data and data["real_children"] != "1":
         raise MalformedRequest
+    if simple:
+        value = data["real_tokens"]
+        grouped = re.fullmatch(r"[0-9]{1,3}([., \u00a0\u202f])[0-9]{3}(?:\1[0-9]{3}){0,5}", value)
+        total = _amount(value.replace(grouped[1], "") if grouped else value, 2)
+        margin = max(1, total // 10)
+        minutes, tokens = 30, total - margin
+    else:
+        minutes, tokens, margin = (_amount(data[key], 1) for key in
+                                   ("real_minutes", "real_tokens", "real_margin"))
     return dict(event_id=data["event_id"], target_version=data["target_version"],
-                estimated_minutes=_amount(data["real_minutes"], 1),
-                estimated_tokens=_amount(data["real_tokens"], 1),
-                margin=_amount(data["real_margin"], 1), allow_children="real_children" in data)
+                estimated_minutes=minutes, estimated_tokens=tokens, margin=margin,
+                allow_children="real_children" in data)
 
 
 def _real_done(project):
@@ -1890,7 +1900,7 @@ def prepare_real(request, project_id):
     readers = dict(read_balance=_summary_reader(request.user), read_profiles=_profiles_reader(project, request.user))
     scope = None
     try:
-        scope = _real_scope(request)
+        scope = _real_scope(request, prepare=True)
         book, seen = _diagnosis_book()
         readers["read_link"] = _link_reader(project, seen)
         block = _preparation_block(project, request.user, **readers)
@@ -1917,7 +1927,7 @@ def start_real(request, project_id):
     scope = None
     try:
         scope = _real_scope(request, {"intention_id", "cost_consent"})
-        if request.POST.getlist("cost_consent") not in (["launch-v1"], ["tokens-v1"]):
+        if request.POST.getlist("cost_consent") not in (["launch-v1"], ["tokens-v1"], ["tokens-v2"]):
             raise MalformedRequest
         scope["cost_consent"] = request.POST["cost_consent"]
         activacion_real.iniciar(project.pk, user=request.user, request=request, **scope)

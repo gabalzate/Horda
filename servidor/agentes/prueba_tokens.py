@@ -13,19 +13,50 @@ def habilitado(pid):
             and getattr(settings, 'LA_HORDA_NAN_PROJECT', None) == pid)
 
 
-def solicitud_vigente(pid, modelos, now, start, end, **filtros):
+def _solicitudes(pid, modelos, now, start, end, *, bloquear=False, **filtros):
     from servidor.administracion.models import WebLaunchRequest
     if not habilitado(pid) or modelos != MODELOS or not start <= now < end:
-        return False
+        return ()
     instante = datetime.now(timezone.utc)
     if not start <= instante.timestamp() < end:
-        return False
+        return ()
     filas = WebLaunchRequest.objects.select_related('project__root').filter(
         project_id=pid, token_test=True, models=MODELOS, state__in=('checking', 'ready'),
         owner__is_active=True, owner__is_superuser=True, observed_period_start=start,
         observed_period_end=end, requested_at__gt=instante-timedelta(hours=1),
         requested_at__lte=instante, **filtros)
-    return any(r.project.root.author_id == f'admin-{r.owner_id}' and r.project.root.project_id == pid for r in filas)
+    if bloquear:
+        filas = filas.select_for_update(of=('self',))
+    return tuple(r for r in filas if r.project.root.author_id == f'admin-{r.owner_id}'
+                 and r.project.root.project_id == pid)
+
+
+def solicitud_vigente(pid, modelos, now, start, end, **filtros):
+    return bool(_solicitudes(pid, modelos, now, start, end, **filtros))
+
+
+def fecha_lista(scope, user, now, *, bloquear=False):
+    ids = scope['identities']
+    if ids.keys() != MODELOS.keys() or set(ids.values()) != scope['individual'].keys():
+        return None
+    limits = {name: scope['individual'][uid] for name, uid in ids.items()}
+    rows = _solicitudes(scope['project_id'], scope['models'], now, scope['period_start'],
+                        scope['period_end'], bloquear=bloquear, owner=user, state='ready', individual=limits)
+    if len(rows) != 1 or any(type(n) is not int or n <= 0 for n in rows[0].individual.values()):
+        return None
+    return rows[0].requested_at
+
+
+def permiso_explicito(scope, user, now):
+    # permiso() reconstruye el origen únicamente desde divisiones publicadas tras la autorización.
+    origin = scope.get('origin')
+    child = (scope.get('allow_children') is True and type(origin) is dict
+             and origin.get('kind') == 'division' and type(origin.get('depth')) is int
+             and origin['depth'] > 0 and bool(origin.get('parent_event_id')))
+    if scope.get('cost_consent') != 'tokens-v2' or not (origin == dict(kind='owner', depth=0) or child):
+        return False
+    fecha = fecha_lista(scope, user, now)
+    return fecha is not None and fecha.isoformat() == scope.get('requested_at')
 
 
 def importes(pid, modelos, now, start, end):

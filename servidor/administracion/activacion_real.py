@@ -543,7 +543,17 @@ def _vigente(project, graph, config, *, book=None):
         return None
     expected = dict(scope, intention_id=intention.pk.hex)
     if "token_test_versions" in scope:
-        expected["cost_consent"] = "tokens-v1"
+        if data.get("cost_consent") == "tokens-v2" and project.settings_snapshot.get("trial", {}).get("simulated_agents") is True:
+            stamp = data.get("requested_at")
+            try:
+                requested = datetime.fromisoformat(stamp)
+                if requested.isoformat() != stamp or requested > intention.occurred_at:
+                    return None
+            except (TypeError, ValueError):
+                return None
+            expected.update(cost_consent="tokens-v2", requested_at=stamp)
+        else:
+            expected["cost_consent"] = "tokens-v1"
     elif "cost_consent" in data:
         expected["cost_consent"] = "launch-v1"
     return grant if _digest(data) == _digest(expected) else None
@@ -777,6 +787,10 @@ def preparar_inicio(project_id, *, user, event_id, target_version, estimated_tok
         changed = (intention.kind != INTENT or intention.actor_id != actor or intention.event_id != event_id
                    or _digest(intention.data) != _digest(scope))
         _exigir_presencia_del_alcance(project, scope, now, book=book)
+        if not changed and "token_test_versions" in scope and project.settings_snapshot.get("trial", {}).get("simulated_agents") is True:
+            from servidor.agentes import prueba_tokens
+            stamp = prueba_tokens.fecha_lista(scope, user, book.now)
+            changed = stamp is not None and stamp > intention.occurred_at
         if changed:
             intention = append(project, event_id, kind=INTENT, actor_id=actor,
                                reason="Preparación del inicio real sin autorización de gasto", data=scope)
@@ -798,7 +812,7 @@ def iniciar(project_id, *, user, event_id, target_version, estimated_tokens, mar
         raise NotAuthorized("intention_required")
     if len(submitted) != 1:
         raise NotAuthorized("request_conflict")
-    if cost_consent is not None and (cost_consent not in ("launch-v1", "tokens-v1") or
+    if cost_consent is not None and (cost_consent not in ("launch-v1", "tokens-v1", "tokens-v2") or
                                      request.POST.getlist("cost_consent") != [cost_consent]):
         raise NotAuthorized("request_conflict")
     confirmed = submitted[0]
@@ -817,8 +831,17 @@ def iniciar(project_id, *, user, event_id, target_version, estimated_tokens, mar
             raise NotAuthorized("intention_unknown")
         _exigir_misma_solicitud(intention.data, limits, allow_children)
         testing = "token_test_versions" in intention.data
-        if testing != (cost_consent == "tokens-v1"):
+        trial = project.settings_snapshot.get("trial", {}).get("simulated_agents") is True
+        from kit.adaptadores.nan_fundadores import solo_ficticios
+        if (testing != (cost_consent in ("tokens-v1", "tokens-v2"))
+                or cost_consent == "tokens-v2" and not trial
+                or testing and trial and cost_consent == "tokens-v1" and not solo_ficticios()):
             raise NotAuthorized("request_conflict")
+        if cost_consent == "tokens-v2":
+            from servidor.agentes import prueba_tokens
+            stamp = prueba_tokens.fecha_lista(intention.data, user, book.now, bloquear=True)
+            if stamp is None or stamp > intention.occurred_at:
+                raise NotAuthorized("intention_stale")
         used = timeline(project.pk).filter(kind=PERMIT, data__intention_id=intention_id).first()
         if used is not None:
             # Retransmisión. Nunca vuelve a conceder un permiso retirado o caducado.
@@ -828,6 +851,10 @@ def iniciar(project_id, *, user, event_id, target_version, estimated_tokens, mar
             if active is None or active.pk != used.pk:
                 raise NotAuthorized("intention_used")
             _exigir_presencia_del_permiso(project, active, now, book=book)
+            if used.data.get("cost_consent") == "tokens-v2" and cost_consent != "tokens-v2":
+                raise NotAuthorized("intention_used")
+            if cost_consent == "tokens-v2" and used.data.get("requested_at") != stamp.isoformat():
+                raise NotAuthorized("intention_used")
             return _acuse(used)
         if _ultimo_movimiento(project).pk != intention.pk:
             raise NotAuthorized("intention_stale")
@@ -844,6 +871,8 @@ def iniciar(project_id, *, user, event_id, target_version, estimated_tokens, mar
         _exigir_presencia_del_alcance(project, scope, now, book=book)
         if cost_consent is not None:
             scope["cost_consent"] = cost_consent
+        if cost_consent == "tokens-v2":
+            scope["requested_at"] = stamp.isoformat()
         grant = append(project, event_id, kind=PERMIT, actor_id=actor,
                        reason="Permiso del titular para el modo real",
                        data=dict(scope, intention_id=intention_id))
