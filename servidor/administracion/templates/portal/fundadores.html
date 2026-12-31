@@ -314,7 +314,7 @@
           <form method="post" class="box stack" id="real-confirmar" action="{% url 'start_real' project.pk %}#modo-real">
             {% csrf_token %}
             <h3 id="paso-confirmar">4 · {% if en %}Confirm the real start{% else %}Confirma el inicio real{% endif %}</h3>
-            {% if session_ready %}<label><input required type="checkbox" name="session_budget" value="1">{% if en %}Start a new research session with the confirmed allocations{% else %}Iniciar una nueva sesión de investigación con las asignaciones confirmadas{% endif %}</label>{% endif %}
+            {% if session_ready %}{% if dynamic_owner %}<label>{% if en %}New session turns{% else %}Turnos de la nueva sesión{% endif %}<select name="modo_turno"><option value="automatico">{% if en %}Automatic: estimate each turn{% else %}Automático: estimar cada turno{% endif %}</option><option value="manual">{% if en %}Manual: original limits{% else %}Manual: límites originales{% endif %}</option></select></label>{% endif %}<label><input required type="checkbox" name="session_budget" value="1">{% if en %}Start a new research session with the confirmed allocations{% else %}Iniciar una nueva sesión de investigación con las asignaciones confirmadas{% endif %}</label>{% endif %}
             <input type="hidden" name="intention_id" value="{{ real_confirm.intention_id }}">
             <input type="hidden" name="event_id" value="{{ real_confirm.event_id }}">
             <input type="hidden" name="target_version" value="{{ real_confirm.target_version }}">

@@ -1828,7 +1828,8 @@ def _session_context(project, user):
     faltan = [] if dynamic else sorted({perfil['model'] for perfil in plan.values()} - set(REAL_PROFILES.values()) - set(topes))
     reinicio = (row.requested_at.isoformat() if session and session['estado'] in ('activa', 'pausada')
                 and row.state == 'stopped' else '')
-    return dict(connected_allocations=row.individual if row and row.state == 'ready' and getattr(row, 'session_budget', False) else {},
+    turnos = _turnos(project, user, session) if session and dynamic else {}
+    return dict(turnos=turnos, connected_allocations=row.individual if row and row.state == 'ready' and getattr(row, 'session_budget', False) else {},
                 plan_revision=revision_plan(plan) if dynamic else None,
                 prerequisite=prerequisite, prerequisite_text=errors[prerequisite][get_language() == 'en'] if prerequisite else '',
                 session_code=code if code in errors else 'connection_failed', session_summary=session, session_restart=reinicio, missing_caps=faltan, session_ready=bool(row and row.state == 'ready' and
@@ -1838,12 +1839,58 @@ def _session_context(project, user):
                 if {'Atlas', 'Nara'} <= plan.keys() else [])
 
 
+def _turnos(project, user, session):
+    from servidor.agentes import investigacion_real, politica_turno
+    policy = politica_turno.vigente(project.pk, session['ejecucion'])
+    diagnostico = getattr(investigacion_real, 'diagnostico', None)
+    d = diagnostico(project, user) if diagnostico else {}
+    en = get_language() == 'en'
+    labels = {'bloqueada': 'Blocked', 'esperando': 'Waiting', 'investigando': 'Researching',
+              'deliberando': 'Deliberating', 'pausada': 'Paused', 'finalizada': 'Ended', 'error': 'Error',
+              'entrada': 'Input', 'saldo': 'Balance', 'contexto': 'Context', 'pendiente': 'Pending',
+              'permiso': 'Permission', 'espera': 'Waiting', 'proponer': 'Propose', 'criticar': 'Critique',
+              'deliberar': 'Deliberate', 'decidir': 'Decide', 'subpreguntas': 'Subquestions'}
+    result = {k: (labels[d[k]] if en else d[k].capitalize()) if d.get(k) in labels else '—'
+              for k in ('estado', 'motivo', 'fase')}
+    result.update({k: d[k] if type(d.get(k)) is int and d[k] >= 0 else '—'
+                   for k in ('entrada', 'prevision', 'margen', 'salida')})
+    result['agente'] = d.get('agente') if d.get('agente') in session['agentes'] else '—'
+    result['hora'] = (timeline(project.pk).filter(sequence=d['corte']).values_list('occurred_at', flat=True).first()
+                      if type(d.get('corte')) is int else None)
+    result['bloqueada'] = d.get('estado') == 'bloqueada'
+    result['entrada_insuficiente'] = result['bloqueada'] and d.get('motivo') == 'entrada'
+    if policy is None and type(result['prevision']) is int and result['prevision'] > 0 and type(result['margen']) is int:
+        result['total_original'] = result['prevision'] + result['margen']
+    result['politica'] = policy
+    return result
+
+
 @never_cache
 @require_POST
 @csrf_protect
 def control_sesion(request, project_id):
     from django.http import HttpResponse
     project = _owned(request, project_id)
+    if request.POST.get('accion') == 'configurar':
+        from .solicitud_nan import modo_titular
+        from servidor.agentes.politica_turno import configurar
+        if not modo_titular(request.user):
+            raise PermissionDenied
+        try:
+            data = _real_fields(request, {'ejecucion', 'revision', 'accion', 'modo', 'confirmar'}, {'total'})
+            modo = data['modo']
+            if (request.GET or not data['ejecucion'] or data['confirmar'] != '1' or modo not in ('manual', 'automatico')
+                    or ('total' in data) != (modo == 'manual')):
+                raise ValueError
+            total = _amount(data['total'], 2) if modo == 'manual' else None
+            revision = _amount(data['revision'])
+        except ValueError:
+            return HttpResponse(status=400)
+        try:
+            configurar(project, user=request.user, ejecucion=data['ejecucion'], revision=revision, modo=modo, total=total)
+        except (PermissionError, ValueError, Rejected):
+            return HttpResponse('Refresh the session.' if get_language() == 'en' else 'Actualiza la sesión.', status=409)
+        return redirect(reverse('project_founders', args=[project.pk]) + '#sesion-investigacion')
     try:
         data = _real_fields(request, {'ejecucion', 'revision', 'accion'}, {'nombre', 'tokens'})
         action = data['accion']
@@ -2095,9 +2142,16 @@ def start_real(request, project_id):
                     or request.POST.getlist('cost_consent') != ['tokens-v2']):
                 raise MalformedRequest
             fields.add('session_budget')
+            from .solicitud_nan import modo_titular
+            if modo_titular(request.user):
+                fields.add('modo_turno')
+                if request.POST.get('modo_turno') not in ('manual', 'automatico'):
+                    raise MalformedRequest
         scope = _real_scope(request, fields)
         if by_session:
             scope['session_budget'] = True
+            if 'modo_turno' in fields:
+                scope['modo_turno'] = request.POST['modo_turno']
         if request.POST.getlist("cost_consent") not in (["launch-v1"], ["tokens-v1"], ["tokens-v2"]):
             raise MalformedRequest
         scope["cost_consent"] = request.POST["cost_consent"]

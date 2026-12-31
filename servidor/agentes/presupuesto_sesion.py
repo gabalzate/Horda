@@ -43,7 +43,7 @@ def _ciclo(row, accion=None):
     return reconstruir(row.movements, **campos).estado
 
 
-def abrir(project, grant, *, user):
+def abrir(project, grant, *, user, modo_turno=None):
     with _bloqueo(project.pk) as p:
         _titular(p, user)
         x = grant.pk.hex if isinstance(grant.pk, UUID) else grant.pk
@@ -62,6 +62,11 @@ def abrir(project, grant, *, user):
                 raise PermissionError('Asignación no acreditada')
             agents[name] = dict(uid=uid, modelo=model, asignado=limit, estado='activo')
         row = SessionBudget(project_id=p.pk, execution=x, owner_id=user.pk, agents=agents, movements=[])
+        if modo_turno is not None:
+            from .politica_turno import politica
+            limits = scope.get('limits', scope)
+            total = limits['estimated_tokens'] + limits['margin'] if modo_turno == 'manual' else None
+            row.turn_policies.append(politica(modo_turno, total, row.revision))
         _ciclo(row, 'iniciar')
         row.save()
 

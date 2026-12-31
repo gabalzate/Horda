@@ -57,14 +57,14 @@ class Cuenta:
     contraste: int
     solicitud_tokens: tuple | None = None
 
-    def comprobar(self, user, book, turno):
+    def comprobar(self, user, book, turno, *, step=None):
         from servidor.administracion.models import ModelRateConfirmation, RateConfirmation
         from servidor.administracion import activacion_real
         from servidor.agentes import conexion_real, presupuesto_real
         pid = turno['project_id']
         cfg = book.config
         grant = activacion_real.permiso(pid, turno['event_id'], user=user)
-        presupuesto_real._vigencia_permiso(grant, turno, book.now, cfg['period_end'])
+        presupuesto_real._vigencia_permiso(grant, turno, book.now, cfg['period_end'], step=step)
         from servidor.administracion.activacion_real import _proyecto
         trial = _proyecto(pid, user).settings_snapshot.get('trial', {}).get('simulated_agents', False)
         expected = 'tokens-v1' if self.solicitud_tokens else 'launch-v1'
@@ -117,7 +117,7 @@ class Cuenta:
                 flujo._releer(project, user, auth, hermano.primero, hermano.rid, hermano.plaza)
             if flujo._elegir(project, flujo.snapshot(project.pk), user, **({'hermano': hermano} if hermano else {})) != step:
                 raise PermissionError('Cambió el paso antes de consultar NaN')
-            self.comprobar(user, book, turno)
+            self.comprobar(user, book, turno, step=step)
             if intentos.reserva_previa(book, turno) is not None:
                 raise PermissionError('Turno ya reservado')
         if request['request_id'] != turno['request_id'] or request['model'] != turno['model']:
@@ -217,7 +217,7 @@ def enviar(cuenta, request, *, user, auth, step, rid, lease, vinculo, observado,
             with ExitStack() as locks:
                 book, project = locks.enter_context(fundadores._locked_project(step.turn['project_id']))
                 flujo._releer(project, user, auth, step, rid, lease, **({'hermano': hermano} if hermano else {}))
-                sesion = cuenta.comprobar(user, book, step.turn) is True
+                sesion = cuenta.comprobar(user, book, step.turn, step=step) is True
                 if sesion != (step.scope.get('session_budget') is True):
                     return
                 if sesion:

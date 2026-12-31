@@ -148,6 +148,13 @@ def _ayuda_pendiente(rows, scope):
     return ejecucion.ayuda_pendiente_real(rows, scope)
 
 
+def _politica(scope):
+    if scope.get('session_budget') is True and scope.get('cost_consent') == 'tokens-v2':
+        from .politica_turno import vigente
+        return vigente(scope['project_id'], scope['execution_id'])
+    return None
+
+
 def _ronda(graph, node, scope, pair, *, reservado=None, hermano=None, retorno=None):
     eid, cut = node["event_id"], graph.cut
     _, rows, opening = ejecucion._round(graph, eid)
@@ -160,6 +167,9 @@ def _ronda(graph, node, scope, pair, *, reservado=None, hermano=None, retorno=No
         from . import continuacion_real, presupuesto_sesion
         from .models import FounderAttempt
         minimo = scope['limits']['estimated_tokens'] + scope['limits']['margin']
+        politica = _politica(scope)
+        if politica is not None:
+            minimo = politica['total'] if politica['modo'] == 'manual' else 1
         nombres = presupuesto_sesion.habilitados(graph.project_id, scope['execution_id'], minimo=minimo)
         if nombres is None:
             raise PermissionError('Falta la sesión vigente.')
@@ -407,12 +417,59 @@ def _elegir(project, graph, user, *, actuar=False, transporte=None, reservado=No
             rondas.reveal(pid, eid, actor_id=require_administrator(user),
                           reason=("Apertura conjunta de originales acreditados." if scope.get('session_budget')
                                   else "Apertura conjunta de los dos originales acreditados."))
+        if isinstance(step, _Paso):
+            politica = _politica(scope)
+            if politica is not None:
+                from .dimensionamiento import limites
+                prevision, margen = limites(_para_peticion(scope, step.turn), step.context, politica)
+                step = _Paso(scope, pair, dict(step.turn, estimated_tokens=prevision, margin=margen), step.context)
         return step
     # La relectura de un turno no publica. Al actuar, una rama en espera
     # conserva su motivo si las hermanas ya tienen todas sus ofertas.
     if actuar and leaves:
         return _publicar(graph, branches, leaves, user, pending=pending)
     return pending or _estado("idle")
+
+
+def diagnostico(project, user):
+    """Lectura sin convocar, reservar ni enviar; solo devuelve campos públicos."""
+    from . import dimensionamiento, presupuesto_sesion
+    from .presupuesto_real import _titular as acreditar
+    acreditar(project, user)
+    info = dict(estado='esperando', agente='', fase='', motivo='espera', entrada=0,
+                prevision=0, margen=0, salida=0, corte=0)
+    try:
+        with _bloquear(project.pk) as p:
+            graph = snapshot(p.pk)
+            info['corte'] = graph.cut
+            sesion = presupuesto_sesion.resumen(p, user=user)
+            if sesion and sesion['estado'] != 'activa':
+                info.update(estado='pausada' if sesion['estado'] == 'pausada' else 'finalizada', motivo='')
+                return info
+            step = _elegir(p, graph, user)
+            if isinstance(step, dict):
+                reason = {'Falta conciliar un intento de esta ronda.': 'pendiente',
+                          'Falta el permiso real vigente.': 'permiso',
+                          'Sin participantes habilitados.': 'saldo'}.get(step['reason'], 'espera')
+                info.update(estado='esperando' if reason == 'espera' else 'bloqueada', motivo=reason)
+                return info
+            turn = _para_peticion(step.scope, step.turn)
+            entry = dimensionamiento.entrada(turn, step.context)
+            output = turn['estimated_tokens'] - entry
+            name = next(n for n, uid in step.scope['identities'].items() if uid == turn['agent_id'])
+            info.update(agente=name, fase=turn['phase'], entrada=entry, prevision=turn['estimated_tokens'],
+                        margen=turn['margin'], salida=max(0, output), motivo='',
+                        estado='investigando' if turn['phase'] == 'proponer' else 'deliberando')
+            if output <= 0:
+                info.update(estado='bloqueada', motivo='entrada')
+            elif sesion and sesion['ejecucion'] == turn['execution_id'] and (
+                    sesion['agentes'][name]['disponible'] < turn['estimated_tokens'] + turn['margin']):
+                info.update(estado='bloqueada', motivo='saldo')
+    except (PermissionError, PermissionDenied):
+        info.update(estado='bloqueada', motivo='permiso')
+    except (ObjectDoesNotExist, Rejected, ValueError, KeyError, TypeError, StopIteration):
+        info.update(estado='error', motivo='error')
+    return info
 
 
 def _titular(user, auth):
@@ -426,7 +483,8 @@ def _plaza(step):
     """Una plaza O07 distinta de la reserva del libro. Solo para un original."""
     turn = step.turn
     session = mercado.Session(turn["agent_id"], "real-" + turn["run_id"], frozenset({"planning"}),
-                              step.scope["limits"]["estimated_minutes"], turn["estimated_tokens"] + turn["margin"],
+                              step.scope["limits"]["estimated_minutes"],
+                              max(step.scope['limits']['estimated_tokens'], turn['estimated_tokens'] + turn['margin']),
                               questions=frozenset({turn["question_id"]}))
     offer = mercado.select_task(turn["project_id"], session=session, event_id=turn["event_id"],
                                 task_id=turn["task_id"], known_task_version=turn["task_version"])
@@ -480,7 +538,11 @@ def _releer(project, user, auth, step, rid, lease, *, hermano=None, retorno=None
         if (type(uid) is not str or not uid or uid == rid or movements[1].data != lease
                 or not ejecucion.coincide_plaza_real(lease, turn, uid)):
             raise PermissionError("La reserva de plaza no corresponde al original.")
-        place = ejecucion.reserva_real(project, turn, uid)
+        # O07 valida la estimación publicada de la tarea. El libro de consumo
+        # contrasta arriba el turno adaptativo completo, con su propia reserva.
+        limites_plaza = step.scope['limits']
+        ficha = dict(turn, estimated_tokens=limites_plaza['estimated_tokens'], margin=limites_plaza['margin'])
+        place = ejecucion.reserva_real(project, ficha, uid)
         if place[2] != lease:
             raise PermissionError("La plaza cambió desde la reserva.")
     current = _elegir(project, graph, user, **({'reservado': turn} if step.scope.get('session_budget') else {}),
@@ -602,6 +664,10 @@ def paso(project_id, *, user, transporte, _hermano=None):
         if (type(coverage) is not dict or coverage.keys() != {"ready", "reason"}
                 or coverage["ready"] is not True or coverage["reason"] != ""):
             return _estado("blocked", "El fondo no acredita la cobertura del turno.")
+        if step.scope.get('session_budget') and step.scope.get('cost_consent') == 'tokens-v2':
+            from . import presupuesto_sesion
+            presupuesto_sesion.exigir(project_id, step.turn['execution_id'], step.turn['agent_id'],
+                                      step.turn['estimated_tokens'] + step.turn['margin'])
         request = turno_fundador.peticion_real(_para_peticion(step.scope, step.turn), step.context)
         from herramientas import produccion_nan
         privado = type(transporte) is produccion_nan.Cuenta
@@ -619,6 +685,8 @@ def paso(project_id, *, user, transporte, _hermano=None):
             confirmed = rid
 
         extra = {'cuenta': transporte} if privado else {}
+        if _politica(step.scope) is not None:
+            extra['step'] = step
         if _hermano is not None:
             extra.update(revisar_antes=revisar, pareja=_hermano)
         claim = budget._reservar(step.turn, user=user, vincular=vincular, **extra)

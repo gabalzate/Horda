@@ -22,7 +22,9 @@ def ciclo(case):
 
     migration = import_module('servidor.agentes.migrations.0010_session_budget').Migration('0010_session_budget', 'agentes')
     with connection.schema_editor() as editor:
-        migration.apply(ProjectState(), editor)
+        state = migration.apply(ProjectState(), editor)
+        policies = import_module('servidor.agentes.migrations.0011_turn_policies')
+        policies.Migration('0011_turn_policies', 'agentes').apply(state, editor)
     p = SimpleNamespace(pk='P')
     x = 'a' * 32
     user = SimpleNamespace(pk=1)

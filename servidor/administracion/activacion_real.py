@@ -926,7 +926,7 @@ def _comprobar_continuacion(project, actor, stamp, retry, auto_retry):
 
 
 def iniciar(project_id, *, user, event_id, target_version, estimated_tokens, margin, allow_children,
-            estimated_minutes, intention_id=None, request=None, now=None, cost_consent=None, session_budget=False):
+            estimated_minutes, intention_id=None, request=None, now=None, cost_consent=None, session_budget=False, modo_turno=None):
     """Confirmar por POST una intención sobre P1, bajo bloqueo de fondo y proyecto.
 
     Una intención produce como máximo un permiso. Debe ser el último movimiento del modo
@@ -955,6 +955,12 @@ def iniciar(project_id, *, user, event_id, target_version, estimated_tokens, mar
     if (type(session_budget) is not bool or request.POST.getlist('session_budget') != (['1'] if session_budget else [])
             or session_budget and cost_consent != 'tokens-v2'):
         raise NotAuthorized('request_conflict')
+    if request.POST.getlist('modo_turno') != ([] if modo_turno is None else [modo_turno]):
+        raise NotAuthorized('request_conflict')
+    if modo_turno is not None:
+        from .solicitud_nan import modo_titular
+        if not session_budget or modo_turno not in ('automatico', 'manual') or not modo_titular(user):
+            raise NotAuthorized('request_conflict')
     confirmed = submitted[0]
     if type(confirmed) is not str or not _EXECUTION.fullmatch(confirmed):
         raise ValueError("Identificador de intención no válido")
@@ -1036,7 +1042,8 @@ def iniciar(project_id, *, user, event_id, target_version, estimated_tokens, mar
                        data=dict(scope, intention_id=intention_id))
         if session_budget:
             from servidor.agentes import presupuesto_sesion
-            presupuesto_sesion.abrir(project, grant, user=user)
+            opciones = {} if modo_turno is None else {'modo_turno': modo_turno}
+            presupuesto_sesion.abrir(project, grant, user=user, **opciones)
         return _acuse(grant)
 
 

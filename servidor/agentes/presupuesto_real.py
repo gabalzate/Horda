@@ -272,7 +272,7 @@ def comprobar(project_id, *, user):
     return dict(ready=not reason, reason=reason)
 
 
-def _vigencia_permiso(grant, turno, now, period_end):
+def _vigencia_permiso(grant, turno, now, period_end, *, step=None):
     """Contrastar también las restricciones específicas que aporte el permiso."""
     required = ("project_id", "event_id", "question_id", "target_version",
                 "execution_id", "permission_sequence")
@@ -296,10 +296,25 @@ def _vigencia_permiso(grant, turno, now, period_end):
     if type(limits) is not dict or type(config) is not dict:
         raise PermissionError("Límites no autorizados")
     for key in ("estimated_tokens", "margin"):
-        if key not in limits or any(
-                type(source[key]) is not int or source[key] != turno[key]
+        if not _positivo(limits.get(key)) or any(
+                type(source[key]) is not int or source[key] != limits[key]
                 for source in (grant, limits, config) if key in source):
             raise PermissionError("Límites no autorizados")
+    expected = limits['estimated_tokens'], limits['margin']
+    if sum(expected) >= 2**63:
+        raise PermissionError('Límites no autorizados')
+    if step is not None:
+        if step.turn != turno:
+            raise PermissionError('Turno ajeno al paso')
+        if grant.get('session_budget') is True and grant.get('cost_consent') == 'tokens-v2':
+            from . import dimensionamiento, investigacion_real as flujo, politica_turno
+            politica = politica_turno.vigente(turno['project_id'], turno['execution_id'])
+            if politica is not None:
+                expected = dimensionamiento.limites(flujo._para_peticion(step.scope, step.turn),
+                                                    step.context, politica)
+    if (not all(_positivo(turno[key]) for key in ('estimated_tokens', 'margin'))
+            or (turno['estimated_tokens'], turno['margin']) != expected):
+        raise PermissionError('Límites no autorizados')
     # El permiso y el latido pueden vencer en instantes diferentes.
     end = grant.get("expires_at", period_end)
     if not _positivo(end) or now >= min(end, period_end):
@@ -376,7 +391,7 @@ def _contrastar_fondo(grant, config, *, binding=None):
         raise PermissionError("El permiso no vincula la configuración del fondo")
 
 
-def _autorizar(project, turno, user, book, name, cuenta=None):
+def _autorizar(project, turno, user, book, name, cuenta=None, *, step=None):
     from django.core.exceptions import PermissionDenied
     from servidor.administracion.estado import require_active
     from servidor.investigacion.acciones import timeline
@@ -394,7 +409,7 @@ def _autorizar(project, turno, user, book, name, cuenta=None):
     try:
         require_active(pid)
         grant = activacion_real.permiso(pid, turno["event_id"], user=user)
-        end = _vigencia_permiso(grant, turno, book.now, book.config["period_end"])
+        end = _vigencia_permiso(grant, turno, book.now, book.config["period_end"], step=step)
         from . import prueba_tokens as prueba
         rates = book.project_profiles[pid]['rates']
         estimado = prueba.estimadas({m: r.get('version') for m, r in rates.items()})
@@ -452,7 +467,7 @@ def reservar(turno, *, user):
     return _reservar(turno, user=user, vincular=None)
 
 
-def _reservar(turno, *, user, vincular, cuenta=None, revisar_antes=None, pareja=None):
+def _reservar(turno, *, user, vincular, cuenta=None, revisar_antes=None, pareja=None, step=None):
     """Confirmar también la plaza, cuando corresponda, dentro del mismo bloqueo durable."""
     t = _validar_turno(turno)
     _validar_usuario(user)
@@ -473,14 +488,27 @@ def _reservar(turno, *, user, vincular, cuenta=None, revisar_antes=None, pareja=
         name = next((n for n in binding["models"] if book.config["identities"][n] == t["agent_id"]), None)
         if name is None or binding["models"][name] != t["model"]:
             raise PermissionError("Identidad ajena al perfil")
+        opciones = {}
+        if binding.get('session_budget') is True and step is None:
+            from .politica_turno import vigente
+            if vigente(pid, t['execution_id']) is not None:
+                raise PermissionError('Falta el paso de la política vigente')
+        if step is not None:
+            from . import investigacion_real as flujo
+            if (cuenta is None or binding.get('session_budget') is not True or step.turn != t
+                    or flujo._elegir(project, flujo.snapshot(pid), user, hermano=pareja) != step):
+                raise PermissionError('Cambió el paso antes de reservar')
+            opciones['step'] = step
         if cuenta is not None:
             from herramientas.produccion_nan import Cuenta
             if type(cuenta) is not Cuenta:
                 raise PermissionError('Falta la cuenta del titular')
-            cuenta.comprobar(user, book, t)
+            sesion = cuenta.comprobar(user, book, t, **opciones)
+            if step is not None and sesion is not True:
+                raise PermissionError('Falta la autorización de sesión')
         if revisar_antes is not None:
             revisar_antes(project)
-        expires_at = _autorizar(project, t, user, book, name, cuenta)
+        expires_at = _autorizar(project, t, user, book, name, cuenta, **opciones)
         total = t["estimated_tokens"] + t["margin"]
         try:
             _, price, micros, _ = fundadores._estimate(

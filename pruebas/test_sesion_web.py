@@ -47,6 +47,9 @@ class PortalAutomatico(unittest.TestCase):
     def test_sesion_multiagente(self):
         self.ejecutar('multi')
 
+    def test_turno_adaptativo_tras_cinco_originales(self):
+        self.ejecutar('adaptativo')
+
     def test_portal_hasta_chat_privado(self):
         self.ejecutar('chat')
 
@@ -160,10 +163,20 @@ def recorrido():
     c = Portal()
     c.setUpClass()
     c.setUp()
-    proyecto = c.create()
+    adaptativo = sys.argv[1] == 'adaptativo'
+    if adaptativo:
+        # El proveedor ficticio divide esta pregunta en Norte y Sur.
+        from pruebas.test_recorrido_13c import QUESTION
+        from servidor.administracion.models import Project
+        campos = c.form(c.html(c.client.get(c.url('new_project'))), 'new_project')
+        campos['question'] = QUESTION
+        c.assertEqual(c.client.post(c.url('new_project'), campos).status_code, 302)
+        proyecto = Project.objects.select_related('root').get(root__text=QUESTION)
+    else:
+        proyecto = c.create()
     instante = int(time())
     transicion = sys.argv[1] == 'transicion'
-    multi = sys.argv[1] == 'multi'
+    multi = adaptativo or sys.argv[1] == 'multi'
     automatico = multi or sys.argv[1] == 'automatico'
     if automatico:
         os.environ.setdefault('LA_HORDA_DIAGNOSTICOS', str(raiz / 'diagnosticos'))
@@ -588,20 +601,38 @@ def recorrido():
                 _rearmar(fd,c.owner,proyecto,fila.requested_at.isoformat(),previo['ejecucion'])
                 c.assertEqual(resumen(proyecto,user=c.owner),previo)
                 llamadas=[]
+                if adaptativo:
+                    from pruebas.ensayo_adaptativo import tras_originales
+                    comprobar_critica = tras_originales(c, proyecto, grant, envios, modelos)
+                    fallos = []
                 def parada():
                     if len(envios)<5:
                         return False
+                    if adaptativo:
+                        try:
+                            return comprobar_critica()
+                        except AssertionError as fallo:
+                            fallos.append(fallo)
+                            return True
                     comprobar_sesion()
                     so.pwrite(fd,b'S',2)
                     return True
                 def paso(_):
                     llamadas.append(1)
-                    c.assertLess(len(llamadas),6)
+                    c.assertLess(len(llamadas), 20 if adaptativo else 6,
+                                 'El ejecutor no completó el turno esperado')
                 with patch.object(rec,'sleep',side_effect=paso):
                     recuperado=rec.recuperar(c.owner,proyecto,parada,reservado=(directorio,fd))
+                    if adaptativo and fallos:
+                        raise fallos[0]
                     c.assertTrue(recuperado, (WebLaunchRequest.objects.get().error_code,len(envios)))
             finally:
                 so.close(fd)
+            if adaptativo:
+                c.assertTrue(comprobar_critica())
+                c.doCleanups()
+                print('Sesión comprobada')
+                return
             c.assertEqual(verificado, [True])
             c.assertEqual(WebLaunchRequest.objects.get().state, 'stopped')
             final = resumen(proyecto,user=c.owner)

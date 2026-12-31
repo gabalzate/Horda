@@ -4896,6 +4896,12 @@ Acuerdo para el lanzamiento multiagente de La Horda
   siendo obligatorios el permiso vigente y la reserva acreditada.
   Un resultado incierto no autoriza repetir el envío.
 
+  La reserva de cada turno puede ser automática o manual. Solo
+  el titular puede cambiar el modo para turnos futuros cuando no
+  hay intentos pendientes. Se conserva el historial de ajustes.
+  Un cambio no inicia otra sesión ni aumenta las asignaciones.
+  Sin ajuste, un permiso anterior conserva su previsión original.
+
   Los ajustes del titular cambian el máximo de la identidad, no
   lo gastado o reservado. Si el máximo queda por debajo de ambos
   importes sumados, el disponible es cero. No se renueva al cambiar

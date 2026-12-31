@@ -170,11 +170,8 @@ def comprobar_transporte(transporte):
     return vinculo
 
 
-def peticion_real(turno, context):
-    """Acotar la salida sin gastar el margen ni tratar la previsión como medición."""
-    import json
+def mensajes_reales(turno, context):
     from copy import deepcopy
-    from kit.adaptadores import nan_fundadores
     from servidor.investigacion import deliberacion
 
     prepare = {"proponer": deliberacion.proponer, "criticar": deliberacion.criticar,
@@ -184,9 +181,15 @@ def peticion_real(turno, context):
     messages = prepare[turno["phase"]](deepcopy(context))
     if turno.get('correccion'):
         messages[0]['content'] += ' ' + turno['correccion']
-    # Previsión conservadora por byte del sobre JSON, sin atribuir una
-    # tokenización o una tarifa al proveedor. El fondo reserva el total.
-    entry = len(json.dumps(messages, ensure_ascii=True, allow_nan=False).encode())
+    return messages
+
+
+def peticion_real(turno, context):
+    """Acotar la salida sin gastar el margen ni tratar la previsión como medición."""
+    from kit.adaptadores import nan_fundadores
+    from .dimensionamiento import bytes_mensajes
+    messages = mensajes_reales(turno, context)
+    entry = bytes_mensajes(messages)
     maximum = turno["estimated_tokens"] - entry
     if maximum <= 0:
         raise ValueError("La previsión no cubre la entrada y la respuesta.")
