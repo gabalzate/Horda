@@ -182,6 +182,8 @@ def peticion_real(turno, context):
     if not callable(deliberacion.interpretar):
         raise ValueError("Falta el intérprete de deliberación.")
     messages = prepare[turno["phase"]](deepcopy(context))
+    if turno.get('correccion'):
+        messages[0]['content'] += ' ' + turno['correccion']
     # Previsión conservadora por byte del sobre JSON, sin atribuir una
     # tokenización o una tarifa al proveedor. El fondo reserva el total.
     entry = len(json.dumps(messages, ensure_ascii=True, allow_nan=False).encode())

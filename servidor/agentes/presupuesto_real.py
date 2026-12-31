@@ -398,6 +398,11 @@ def _autorizar(project, turno, user, book, name, cuenta=None):
                     or any(task.get(k) != turno[k] for k in (
                         "task_id", "task_version", "event_id", "target_version"))):
                 raise PermissionError("Tarea ajena a la versión")
+            if ('retry_permission' in task and task['task_version'] != 't2'):
+                from . import continuacion_real
+                if (not continuacion_real.automatica(grant)
+                        or task['retry_permission'] != turno['permission_sequence']):
+                    raise PermissionError('Falta el permiso automático de esta convocatoria')
             mercado._validate_task(project, task, turno["task_version"])
         cards = activacion_real.presencia(pid, user=user)
         fields = {"name", "agent_id", "model", "expires_at"}

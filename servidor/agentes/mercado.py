@@ -647,8 +647,11 @@ def _planning_open(graph, task):
     estimate = permit
     if 'retry_permission' in task:
         estimate = rows.filter(kind='real.permit', sequence=task['retry_permission'],
-                               data__cost_consent='tokens-v2', data__retry_proposal=True).first()
-        if (not estimate or task['question_id'] != 'P1' or task.get('previous_version') != 't1'
+                               data__cost_consent='tokens-v2').first()
+        from . import continuacion_real
+        if (not estimate or task['question_id'] != 'P1' or not (
+                continuacion_real.automatica(estimate.data) or
+                (continuacion_real.autorizado(estimate.data) and task.get('previous_version') == 't1' and task.get('task_version', 't2') == 't2'))
                 or rows.filter(sequence__gt=estimate.sequence, kind__in=('real.revoke', 'real.permit')).exists()):
             return False
     return bool(opening and (opening.data.get("visible_from") or 0) <= graph.cut

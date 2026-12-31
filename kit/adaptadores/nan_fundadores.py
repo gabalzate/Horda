@@ -65,6 +65,8 @@ from itertools import chain
 import json
 import os
 import threading
+from contextlib import contextmanager
+from contextvars import ContextVar
 from time import monotonic
 from types import (BuiltinFunctionType, ClassMethodDescriptorType, FunctionType,
                    MemberDescriptorType, MethodDescriptorType, MethodType, MethodWrapperType,
@@ -866,7 +868,7 @@ def _enviar_una_vez(transporte, envio, peticion):
         return validar_resultado(valor, dict(peticion, max_tokens=tope))
     if medida is None or medida["output_tokens"] > tope:
         raise ResultadoIncierto("Fallo del transporte sin medición fiable")
-    raise SalidaInvalida("Salida inválida o truncada según el transporte", medida)
+    raise _rechazo_medido(peticion, None, 'incompleta', "Salida inválida o truncada según el transporte", medida)
 
 
 def _enviar_privado(transporte, peticion, limite):
@@ -892,12 +894,39 @@ def _enviar_privado(transporte, peticion, limite):
     medida = validar_uso(valor.usage)
     if medida is None or medida["output_tokens"] > peticion["max_tokens"]:
         raise ResultadoIncierto("Medición ambigua")
-    raise SalidaInvalida("Respuesta incompleta según el canal", medida)
+    raise _rechazo_medido(peticion, valor.content, 'incompleta', "Respuesta incompleta según el canal", medida)
+
+
+_captura_actual = ContextVar('nan_diagnostico', default=None)
+
+
+@contextmanager
+def _capturar_rechazo(request_id):
+    evidencia = {}
+    token = _captura_actual.set((request_id, evidencia))
+    try:
+        yield evidencia
+    finally:
+        _captura_actual.reset(token)
+
+
+def _rechazo_medido(peticion, content, code, motivo, usage):
+    captura = _captura_actual.get()
+    if captura is not None and captura[0] == peticion['request_id']:
+        captura[1].update(code=code, content=content if type(content) is str else None)
+    return SalidaInvalida(motivo, usage)
 
 
 def _lanzar(objetivo):
     """Arrancar el envío en un hilo aparte. Punto sustituible solo en pruebas."""
-    threading.Thread(target=objetivo, name="nan-envio", daemon=True).start()
+    captura = _captura_actual.get()
+    def ejecutar():
+        token = _captura_actual.set(captura)
+        try:
+            objetivo()
+        finally:
+            _captura_actual.reset(token)
+    threading.Thread(target=ejecutar, name="nan-envio", daemon=True).start()
 
 
 def _esperar(evento, segundos):
@@ -1023,11 +1052,11 @@ def validar_resultado(valor, peticion):
     if usage is None or usage["output_tokens"] > peticion["max_tokens"]:
         raise ResultadoNoValido("Medición ambigua")
     if not _texto(content):
-        raise SalidaInvalida("Contenido no válido", usage)
+        raise _rechazo_medido(peticion, content, 'texto_invalido', "Contenido no válido", usage)
     if usage["output_tokens"] == peticion["max_tokens"]:
-        raise SalidaInvalida("Posible truncamiento al alcanzar el límite de salida", usage)
+        raise _rechazo_medido(peticion, content, 'truncada', "Posible truncamiento al alcanzar el límite de salida", usage)
     if not _objeto_json(content):
-        raise SalidaInvalida("Contenido no es un objeto JSON completo", usage)
+        raise _rechazo_medido(peticion, content, 'json_invalido', "Contenido no es un objeto JSON completo", usage)
     return dict(model=valor["model"], content=content, usage=usage)
 
 

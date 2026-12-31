@@ -552,6 +552,8 @@ def _vigente(project, graph, config, *, book=None):
             except (TypeError, ValueError):
                 return None
             expected.update(cost_consent="tokens-v2", requested_at=stamp)
+            if scope['question_id'] == 'P1' and data.get('auto_retry') is True:
+                expected['auto_retry'] = True
             if data.get("retry_proposal") is True:
                 expected["retry_proposal"] = True
             if data.get("open_proposals") is True:
@@ -812,24 +814,27 @@ def requiere_continuacion(project):
             and not rows.filter(kind__in=('round.initial', 'planning.receipt', 'round.reveal')).exists())
 
 
-def _comprobar_continuacion(project, actor, stamp, retry):
+def _comprobar_continuacion(project, actor, stamp, retry, auto_retry):
     # Con el libro y P1 bloqueados, no aceptar envíos pendientes ni rescatar permisos.
     attempts = list(_intentos_raiz(project))
+    rows = timeline(project.pk, event_id=project.root_id).filter(actor_id=actor)
+    if retry or auto_retry:
+        for grant in rows.filter(kind=PERMIT):
+            if not rows.filter(kind=REVOKE, sequence__gt=grant.sequence, data__execution_id=grant.pk.hex,
+                               occurred_at__lt=stamp).exists():
+                raise NotAuthorized('request_conflict')
     if not requiere_continuacion(project):
         if retry:
             raise NotAuthorized("request_conflict")
         return
-    if not retry:
+    if not retry or (not auto_retry and any(a.task_version != 't1' for a in attempts)):
         raise NotAuthorized("request_conflict")
-    rows = timeline(project.pk, event_id=project.root_id).filter(actor_id=actor)
     for attempt in attempts:
-        if (attempt.task_version != 't1' or attempt.state != 'completado' or attempt.reconciled_at is None
+        if (not re.fullmatch(r't[1-9][0-9]*', attempt.task_version) or attempt.state != 'completado' or attempt.reconciled_at is None
                 or attempt.response is not None or attempt.receipt is not None
                 or type(attempt.usage) is not dict or attempt.usage.get('state') != 'measured'
                 or not rows.filter(kind=PERMIT, sequence=attempt.permission_sequence,
-                                   pk=attempt.execution_id, data__cost_consent='tokens-v2').exists()
-                or not rows.filter(kind=REVOKE, sequence__gt=attempt.permission_sequence,
-                                   data__execution_id=attempt.execution_id, occurred_at__lt=stamp).exists()):
+                                   pk=attempt.execution_id, data__cost_consent='tokens-v2').exists()):
             raise NotAuthorized("request_conflict")
 
 
@@ -851,6 +856,9 @@ def iniciar(project_id, *, user, event_id, target_version, estimated_tokens, mar
     if cost_consent is not None and (cost_consent not in ("launch-v1", "tokens-v1", "tokens-v2") or
                                      request.POST.getlist("cost_consent") != [cost_consent]):
         raise NotAuthorized("request_conflict")
+    auto_retry = request.POST.getlist('auto_retry')
+    if auto_retry and (auto_retry != ['1'] or cost_consent != 'tokens-v2'):
+        raise NotAuthorized('request_conflict')
     retry = request.POST.getlist("retry_proposal")
     if retry and (retry != ["1"] or cost_consent != "tokens-v2"):
         raise NotAuthorized("request_conflict")
@@ -893,6 +901,8 @@ def iniciar(project_id, *, user, event_id, target_version, estimated_tokens, mar
             if active is None or active.pk != used.pk:
                 raise NotAuthorized("intention_used")
             _exigir_presencia_del_permiso(project, active, now, book=book)
+            if bool(auto_retry) != (used.data.get('auto_retry') is True):
+                raise NotAuthorized('request_conflict')
             if bool(retry) != (used.data.get("retry_proposal") is True):
                 raise NotAuthorized("request_conflict")
             if bool(publication) != (used.data.get("open_proposals") is True):
@@ -919,9 +929,11 @@ def iniciar(project_id, *, user, event_id, target_version, estimated_tokens, mar
             scope["cost_consent"] = cost_consent
         if cost_consent == "tokens-v2":
             if scope['question_id'] == 'P1':
-                _comprobar_continuacion(project, actor, stamp, bool(retry))
-            elif retry:
+                _comprobar_continuacion(project, actor, stamp, bool(retry), bool(auto_retry))
+            elif retry or auto_retry:
                 raise NotAuthorized("request_conflict")
+            if auto_retry:
+                scope['auto_retry'] = True
             if retry:
                 scope["retry_proposal"] = True
             scope["requested_at"] = stamp.isoformat()
@@ -998,6 +1010,9 @@ def permiso(project_id, event_id, *, user):
     if origin is None:
         return None
     node = next(n for n in graph.nodes.values() if n["event_id"] == event_id)
-    return dict(grant.data, **_acuse(grant), origin=origin, event_id=event_id,
-                question_id=node["question_id"], target_version=f"V{node['version']}",
-                expires_at=grant.data["period_end"])
+    scope = dict(grant.data, **_acuse(grant), origin=origin, event_id=event_id,
+                 question_id=node["question_id"], target_version=f"V{node['version']}",
+                 expires_at=grant.data["period_end"])
+    if node['question_id'] != 'P1':
+        scope.pop('auto_retry', None)
+    return scope

@@ -67,6 +67,9 @@ class PortalAutomatico(unittest.TestCase):
     def test_continuar_sin_original(self):
         self.ejecutar('continuar')
 
+    def test_recuperacion_automatica(self):
+        self.ejecutar('automatico')
+
     def test_prueba_tokens_web(self):
         self.ejecutar("tokens")
 
@@ -149,7 +152,9 @@ def recorrido():
     proyecto = c.create()
     instante = int(time())
     transicion = sys.argv[1] == 'transicion'
-    continuar = sys.argv[1] == 'continuar'
+    automatico = sys.argv[1] == 'automatico'
+    continuar = automatico or sys.argv[1] == 'continuar'
+    historial = []
     tokens = transicion or continuar or sys.argv[1] == 'tokens'
     if not tokens:
         catalogo.PROVIDER_RATES = flujo._referencias(instante)
@@ -262,7 +267,7 @@ def recorrido():
                 c.assertIsNone(grant())
             else:
                 confirmar = flujo._preparar(c, proyecto, real_tokens='30000', real_margin='100')
-            c.assertEqual(FounderAttempt.objects.count(), int(previo is not None))
+            c.assertEqual(FounderAttempt.objects.count(), len(historial))
             if antiguo:
                 from servidor.administracion import fundadores as portal_real
                 confirmar.pop('cost_consent', None)
@@ -290,16 +295,28 @@ def recorrido():
                         confirmar['open_proposals'] = '1'
                     else:
                         confirmar.pop('open_proposals', None)
+                    if automatico:
+                        confirmar.pop('auto_retry', None)
+                        if len(historial) == 2:
+                            c.assertIn(c.client.post(c.url('start_real', proyecto), confirmar).status_code, (400, 409))
+                            c.assertIsNone(grant())
+                            confirmar['auto_retry'] = '1'
                     anterior = dict(confirmar, cost_consent='tokens-v1')
                     c.assertIn(c.client.post(c.url('start_real', proyecto), anterior).status_code, (400, 409))
                     c.assertIsNone(grant())
                     invalido = dict(confirmar, cost_consent='launch-v1')
                     c.assertIn(c.client.post(c.url('start_real', proyecto), invalido).status_code, (400, 409))
                     c.assertIsNone(grant())
-                    c.assertEqual(FounderAttempt.objects.count(), int(previo is not None))
+                    c.assertEqual(FounderAttempt.objects.count(), len(historial))
                     c.assertFalse(envios)
                 c.assertEqual(c.client.post(c.url('start_real', proyecto), confirmar).status_code, 302)
                 if tokens:
+                    if automatico:
+                        permiso = grant()
+                        c.assertEqual(bool(permiso.get('auto_retry')), len(historial) == 2)
+                        if len(historial) < 2:
+                            c.client.post(c.url('start_real', proyecto), dict(confirmar, auto_retry='1'))
+                            c.assertEqual(grant(), permiso, 'La repetición no debe ampliar el permiso')
                     if previo:
                         permiso = grant()
                         c.assertEqual(c.client.post(c.url('start_real', proyecto), confirmar).status_code, 302)
@@ -316,11 +333,11 @@ def recorrido():
             if reserva:
                 consulta.reset_mock()
                 consulta.side_effect = capacidades
-        if len(envios) == 1 and tokens and not transicion:
+        if len(envios) == 1 and tokens and not transicion and not automatico:
             primera = c.html(c.client.get(c.url('project', proyecto), {'vista': 'arbol'}))
             c.assertIn('¿Qué salas están libres?', primera)
             c.assertNotIn('Las propuestas se publicarán juntas', primera)
-        c.assertLessEqual(len(pasos), 4)
+        c.assertLessEqual(len(pasos), 12 if automatico else 4)
 
     transporte = canal_local(envios) if chat else flujo._transporte(envios, False)
     if reserva:
@@ -344,6 +361,8 @@ def recorrido():
         panel = {'deepseek-v4-flash': ('10,5', '0,21', '42'), 'qwen4-max': ('70,65', '3,55', '212')}
         c.addCleanup(patch.stopall)
         cuenta_api = patch.object(prod.saldo_nan, 'consultar', return_value=saldo).start()
+        if automatico:
+            cuenta_api.side_effect = lambda *a, **kw: replace(saldo, observed_at=int(time()))
         consulta = patch.object(prod.capacidades_nan, 'consultar', return_value=caps).start()
         canal = transporte
 
@@ -416,14 +435,18 @@ def recorrido():
             c.doCleanups()
             print('Sesión comprobada')
             return
-        if continuar:
+        for etapa in range(2 if automatico else int(continuar)):
             # Simular un consumo medido sin depósito, no una respuesta incierta.
             from servidor.investigacion import deliberacion
             from servidor.investigacion.acciones import timeline
             with (patch.object(deliberacion, 'interpretar', side_effect=ValueError('Sin original válido')),
                   patch.object(worker, 'sleep', side_effect=portal)):
                 worker.consumir(args, c.owner, WebLaunchRequest.objects, inicio, lambda: len(envios) == 1, now)
-            previo = FounderAttempt.objects.values().get()
+            c.assertEqual(FounderAttempt.objects.count(), etapa + 1)
+            previo = FounderAttempt.objects.values().latest('pk')
+            historial.append(previo)
+            if automatico:
+                c.assertEqual(previo['task_version'], f't{etapa + 1}')
             c.assertEqual(previo['usage']['state'], 'measured')
             c.assertIsNotNone(previo['reconciled_at'])
             c.assertFalse(timeline(proyecto.pk).filter(kind='round.initial').exists())
@@ -436,6 +459,34 @@ def recorrido():
             nuevos = c.form(c.manage(proyecto), 'request_nan', proyecto)
             nuevos.update(Atlas='500000', Nara='500000', consent='CONSULTAR', create='1', token_test='1')
             c.assertEqual(c.client.post(c.url('request_nan', proyecto), nuevos).status_code, 302)
+        if automatico:
+            interpretar = deliberacion.interpretar
+            rechazados = []
+
+            def rechazar_atlas(*args, **kwargs):
+                if envios[-1]['model'] == modelos['Atlas'] and not rechazados:
+                    rechazados.append(len(envios))
+                    raise ValueError('Sin original válido')
+                return interpretar(*args, **kwargs)
+
+            with (patch.object(deliberacion, 'interpretar', side_effect=rechazar_atlas),
+                  patch.object(worker, 'sleep', side_effect=portal)):
+                worker.consumir(args, c.owner, WebLaunchRequest.objects, inicio, lambda: len(envios) >= 3, now)
+            c.assertEqual(len(rechazados), 1)
+            filas = timeline(proyecto.pk).filter(kind='round.initial')
+            c.assertEqual((filas.count(), len(set(filas.values_list('actor_id', flat=True)))), (2, 2))
+            c.assertEqual([e['model'] for e in envios], [modelos['Nara'], modelos['Atlas'], modelos['Atlas']])
+            c.assertEqual(timeline(proyecto.pk).filter(kind='planning.receipt').count(), 2)
+            c.assertEqual([r.data['task_version'] for r in timeline(proyecto.pk).filter(kind='market.publish')],
+                          ['t1', 't2', 't3', 't4'])
+            actuales = FounderAttempt.objects.filter(execution_id=grant()['execution_id'])
+            c.assertEqual(actuales.filter(reconciled_at__isnull=False, usage__state='measured').count(), 3)
+            c.assertEqual(FounderAttempt.objects.count(), 5)
+            for registro in historial:
+                c.assertEqual(FounderAttempt.objects.values().get(pk=registro['id']), registro)
+            c.doCleanups()
+            print('Sesión comprobada')
+            return
         with patch.object(worker, 'sleep', side_effect=portal):
             worker.consumir(args, c.owner, WebLaunchRequest.objects, inicio, lambda: len(envios) == 2 or (sys.argv[1] == 'tokens' and any(revisiones)), now)
         c.assertEqual(WebLaunchRequest.objects.get().state, 'stopped')

@@ -44,7 +44,7 @@ def _corresponde(attempt, run, turno):
 def _sustituidos(book, turno):
     from . import continuacion_real
     # Solo planificacion._task_id genera convocatorias que admiten relevo.
-    if (turno.get('task_version') != 't2' or turno['phase'] != 'proponer'
+    if (turno.get('task_version') in (None, 't1') or turno['phase'] != 'proponer'
             or not turno['task_id'].startswith('plan-')):
         return frozenset()
     with editing(turno['project_id']) as project:
@@ -54,11 +54,18 @@ def _sustituidos(book, turno):
             return frozenset()
         seq = turno['permission_sequence']
         active = rows.filter(kind='real.permit', sequence=seq, pk=turno['execution_id']).first()
-        if (not active or task.data['retry_permission'] != seq or task.data['task_version'] != 't2'
+        if (not active or task.data['retry_permission'] != seq or task.data['task_version'] != turno['task_version']
                 or task.data['target_version'] != turno['target_version']):
             raise PermissionError('Permiso ajeno a la continuación')
-        previous = rows.get(kind='market.publish', data__task_id=turno['task_id'], data__task_version='t1')
         grant = dict(active.data, permission_sequence=seq, execution_id=turno['execution_id'])
+        if continuacion_real.automatica(grant):
+            if rows.filter(kind='round.initial', actor_id=turno['agent_id']).exists():
+                raise PermissionError('El fundador ya depositó un original')
+            prior = continuacion_real.historial(project, rows, grant, task, book=book, anteriores=True)
+            return frozenset(a.run_id for a in prior if a.holder_id == turno['agent_id'] and a.receipt is None)
+        if turno['task_version'] != 't2':
+            raise PermissionError('Falta el permiso automático')
+        previous = rows.get(kind='market.publish', data__task_id=turno['task_id'], data__task_version='t1')
         return continuacion_real.acreditar(project, rows, grant, previous, book=book)
 
 
@@ -78,7 +85,7 @@ def reserva_previa(book, turno):
         other = row.get("turno")
         if type(other) is dict and all(other.get(k) == turno[k] for k in (
                 "project_id", "event_id", "target_version", "agent_id", "phase")):
-            if other.get('run_id') in superseded and other['execution_id'] != turno['execution_id']:
+            if other.get('run_id') in superseded:
                 continue
             raise PermissionError("Fase ya reclamada")
     return None

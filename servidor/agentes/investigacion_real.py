@@ -7,7 +7,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from hashlib import sha256
 import json
-from time import time
+from time import monotonic, time
 
 from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
 from django.db import transaction
@@ -19,7 +19,7 @@ from servidor.investigacion.acciones import append, editing, timeline
 from servidor.investigacion.ayuda import availability
 from servidor.investigacion.grafo import snapshot
 
-from . import ejecucion, mercado, planificacion, turno_fundador
+from . import diagnostico_real, ejecucion, mercado, planificacion, turno_fundador
 from .contrato import Rejected
 from .models import FounderFund
 
@@ -71,6 +71,16 @@ def _para_peticion(scope, turn):
             raise PermissionError("Modelo ajeno al plan del fundador.")
         if "effort" in row and row["effort"] != "":
             turn["effort"] = row["effort"]
+    if scope.get('auto_retry') is True and turn['phase'] == 'proponer':
+        from . import continuacion_real
+        from .models import FounderAttempt
+        prior = FounderAttempt.objects.filter(project_id=turn['project_id'], event_id=turn['event_id'],
+            holder_id=agent, task_id=turn['task_id'], target_version=turn['target_version'],
+            reconciled_at__isnull=False).exclude(run_id=turn['run_id']).order_by('-pk')
+        ids = list(prior.values_list('run_id', flat=True)[:2])
+        if ids:
+            from . import diagnostico_real
+            turn['correccion'] = continuacion_real.correccion([diagnostico_real.resumen(turn['project_id'], uid) for uid in reversed(ids)])
     return turn
 
 
@@ -87,6 +97,22 @@ def _originales(rows, scope, pair, cut):
     originals = list(rows.filter(kind="round.initial").values_list("actor_id", "sequence"))
     if len(originals) > 2 or not planificacion.receipts_match(rows):
         raise PermissionError("Originales sin acreditar.")
+    if scope.get('auto_retry') is True:
+        from .models import FounderAttempt
+        for actor, sequence in originals:
+            ack = rows.get(kind='planning.receipt', actor_id=actor, data__sequence=sequence)
+            attempt = FounderAttempt.objects.get(project_id=scope['project_id'], event_id=scope['event_id'],
+                task_id=scope['task_id'], target_version=scope['target_version'], holder_id=actor,
+                request_id=ack.data['request_id'])
+            profile = next((p for p in pair if p[0] == actor), None)
+            if not profile or attempt.permission_sequence >= sequence:
+                raise PermissionError('Original sin intento acreditado')
+            original_scope = dict(scope, execution_id=attempt.execution_id, permission_sequence=attempt.permission_sequence,
+                                  task_version=attempt.task_version)
+            expected = _turno(original_scope, profile, 'proponer', cut)
+            if expected['request_id'] != attempt.request_id or expected['run_id'] != attempt.run_id:
+                raise PermissionError('Original de otra ejecución.')
+        return originals
     for (actor, sequence), profile in zip(originals, pair):
         expected = _turno(scope, profile, "proponer", cut)
         receipts = rows.filter(kind="planning.receipt", actor_id=actor, data__sequence=sequence,
@@ -125,7 +151,14 @@ def _ronda(graph, node, scope, pair):
     if len(originals) < 2:
         if revealed:
             raise PermissionError("Apertura incompleta.")
-        turn = _turno(scope, pair[len(originals)], "proponer", cut)
+        profile = pair[len(originals)]
+        if scope.get('auto_retry') is True:
+            from . import continuacion_real
+            from .models import FounderAttempt
+            last = FounderAttempt.objects.filter(project_id=scope['project_id'], event_id=eid,
+                task_id=scope['task_id'], target_version=scope['target_version'], reconciled_at__isnull=False).order_by('-pk').first()
+            profile = continuacion_real.siguiente(pair, originals, last.holder_id if last else None)
+        turn = _turno(scope, profile, "proponer", cut)
         return _Paso(scope, pair, turn, motor.contexto_real(version, cut=cut))
     if not revealed:
         return _estado("revealed")
@@ -139,7 +172,7 @@ def _ronda(graph, node, scope, pair):
         return _Paso(scope, pair, critic, context)
     comment = debate["comments"][0]
     if (len(debate["comments"]) != 1 or comment["actor"] != critic["agent_id"]
-            or comment["target"] != originals[0][1]):
+            or comment["target"] != dict(originals)[pair[0][0]]):
         raise PermissionError("La crítica no corresponde al otro original.")
     _acuse(rows, critic, comment["sequence"])
     context = motor.contexto_real(version, debate=debate, cut=cut)
@@ -389,19 +422,22 @@ def _guardar(project, step, rid, place, data):
     if (receipt["request_id"] != turn["request_id"] or type(receipt["sequence"]) is not int
             or not originals or originals[-1] != (turn["agent_id"], receipt["sequence"])
             or receipt["sequence"] <= turn["cut"] or int(time()) >= lease["expires_at"]):
-        raise PermissionError("El acuse no está vigente.")
+        raise _AcuseAjeno("El acuse no está vigente.")
     if step.scope.get('cost_consent') == 'tokens-v2' and step.scope.get('open_proposals') is True:
         append(project, turn['event_id'], kind=propuestas_abiertas.MARCA, actor_id=turn['agent_id'],
                reason='Propuesta fundadora abierta para trabajar, sin decisión.', data=receipt)
     return _estado("proposed")
 
 
-def _finalizar(step, user, auth, rid, lease, result, request, budget):
+def _finalizar(step, user, auth, rid, lease, result, request, budget, started=None, evidencia=None):
     turn = step.turn
     usage = result["usage"]
     blocked = _estado("blocked", "Respuesta inválida o autorización vencida.")
 
+    rejected = None
     def depositar(project):
+        nonlocal rejected
+        stage = 'reserva'
         try:
             # El punto de restauración revierte el depósito, nunca la medición
             # conocida. La conciliación no requiere que siga activo el proyecto.
@@ -411,16 +447,28 @@ def _finalizar(step, user, auth, rid, lease, result, request, budget):
                 if (type(result["content"]) is not str or usage["output_tokens"] > request["max_tokens"]
                         or sum(usage.values()) > turn["estimated_tokens"] + turn["margin"]):
                     raise ValueError("Respuesta fuera de la reserva.")
+                stage = 'interpretacion'
                 data = deliberacion.interpretar(turn["phase"], result["content"], contexto=step.context)
+                stage = 'relectura'
                 place = _releer(project, user, auth, step, rid, lease)
+                stage = 'deposito'
                 outcome = _guardar(project, step, rid, place, data)
+                stage = 'vigencia'
                 if int(time()) >= step.scope["expires_at"]:
                     raise PermissionError("El permiso venció al registrar el aporte.")
-        except Exception:
+        except Exception as error:
+            rejected = "acuse" if isinstance(error, _AcuseAjeno) else stage
             outcome = blocked
         return outcome
 
-    return budget._conciliar(turn, reservation_id=rid, usage=usage, depositar=depositar)
+    outcome = budget._conciliar(turn, reservation_id=rid, usage=usage, depositar=depositar)
+    if rejected:
+        captura = evidencia if rejected == 'reserva' and result.get('content') is None and evidencia else {}
+        diagnostico_real.registrar(turn['project_id'], turn['run_id'], 'interpretacion' if captura else rejected,
+                                  turn['phase'], captura.get('content', result.get('content')), step.context, usage,
+                                  int((monotonic() - started) * 1000) if started is not None else None,
+                                  adapter_code=captura.get('code'))
+    return outcome
 
 
 def paso(project_id, *, user, transporte):
@@ -472,18 +520,22 @@ def paso(project_id, *, user, transporte):
         rid = claim["reservation_id"]
         if transaction.get_connection().in_atomic_block or not transaction.get_autocommit():
             return _estado("blocked", "La reserva no quedó confirmada.")
+        started = monotonic()
         try:
-            if privado:
-                result = produccion_nan.enviar(transporte, request, user=user, auth=auth, step=step,
-                                               rid=rid, lease=lease, vinculo=vinculo, observado=observado)
-            else:
-                result = turno_fundador.completar_real(request, transporte=transporte, vinculo=vinculo)
+            with nan_fundadores._capturar_rechazo(request['request_id']) as evidencia:
+                if privado:
+                    result = produccion_nan.enviar(transporte, request, user=user, auth=auth, step=step,
+                                                   rid=rid, lease=lease, vinculo=vinculo, observado=observado)
+                else:
+                    result = turno_fundador.completar_real(request, transporte=transporte, vinculo=vinculo)
         except Exception:
             # Conservar el importe reservado. La ausencia de respuesta no
             # acredita gasto cero ni permite volver a enviar la solicitud.
             budget.conciliar(step.turn, reservation_id=rid, usage=None)
+            diagnostico_real.registrar(project_id, step.turn['run_id'], 'transporte', step.turn['phase'],
+                                      None, step.context, None, int((monotonic() - started) * 1000))
             return _estado("blocked", "uncertain_result")
-        return _finalizar(step, user, auth, rid, lease, result, request, budget)
+        return _finalizar(step, user, auth, rid, lease, result, request, budget, started, evidencia)
     except (ImportError, AttributeError):
         return _estado("blocked", "Falta un componente del contrato de ejecución real.")
     except (PermissionDenied, PermissionError, Rejected, ObjectDoesNotExist):

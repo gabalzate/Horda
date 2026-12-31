@@ -4748,6 +4748,20 @@ raíz sigue exigiendo validar su propia síntesis.
    límites, canales, reservas, avances, relevos y comprobantes.
    Al conectar a los fundadores, definir su límite diario de
    tokens según la sección 18.4.
+   Pendiente en el portal de Fundadores: permitir al titular
+   iniciar el ejecutor privado sin usar la terminal. Mostrar
+   arriba una guía numerada que indique el paso actual y el
+   siguiente. Cada sección llevará el mismo número y un
+   indicador de estado: pendiente, en curso, listo o bloqueado.
+   Si hay un bloqueo, explicar cómo resolverlo.
+
+   1. Iniciar el ejecutor o comprobar que ya está activo.
+   2. Solicitar la conexión y esperar a que esté lista.
+   3. Preparar el lanzamiento y revisar modelos y límites.
+   4. Autorizar el gasto e iniciar la investigación.
+   5. Consultar la actividad, el consumo y las propuestas.
+
+   Ni iniciar el ejecutor ni conectarse autoriza el gasto.
 4. Importar una ejecución terminada de OpenResearch y comparar su
    tratamiento con el de un paquete equivalente del kit universal.
    Mostrar los cinco controles de la sección 16.4 y comprobar la
