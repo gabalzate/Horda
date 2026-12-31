@@ -24,8 +24,8 @@
     <p>{% if en %}<strong>Local simulation</strong> · Real inference is disabled. Real mode needs a separate permission in each project.{% else %}<strong>Ensayo local</strong> · La inferencia real está desactivada. El modo real requiere un permiso aparte en cada proyecto.{% endif %}</p>
   </div>
   {% if owner and request.founder_plan %}{% include "portal/preferencias_fundadores.html" %}{% endif %}
-  {% if owner and real.planning_only %}
-    <p class="box" role="status">{% if en %}This selection is for planning only. Real execution does not support the selected pair. No model will be substituted.{% else %}Esta selección solo sirve para planificación. La ejecución real no admite la pareja elegida. No se sustituirá ningún modelo.{% endif %}</p>
+  {% if owner and real.model_requirements %}
+    <p class="box" role="status">{% if en %}Before sending a request, set a cumulative token cap for each non-default model and verify its rates and coverage and the capabilities required by the request. Saving this pair does not authorize execution.{% else %}Antes de enviar una petición, fija el máximo acumulado de tokens de cada modelo no predeterminado y comprueba sus tarifas y cobertura y las capacidades que exige la petición. Guardar la pareja no autoriza la ejecución.{% endif %}</p>
   {% endif %}
   {% partialdef fund-block inline %}
   {% if project and owner and real.reason %}

@@ -20,11 +20,16 @@ PROVIDER_RATES = MappingProxyType({})
 MODEL_TOKEN_LIMITS = MappingProxyType({"deepseek-v4-flash": 100_000_000, "qwen4-max": 100_000_000})
 
 
-def remaining_tokens(model, project_id, runs, settled):
+def remaining_tokens(model, project_id, runs, settled, *, binding=None):
     """El importe retenido incluye el margen. Un acuse sustituye la retención completa."""
     limit = MODEL_TOKEN_LIMITS.get(model)
     if limit is None:
-        return None
+        if binding is None:
+            return None  # Ensayo histórico sin tope por modelo.
+        caps = binding.get('model_caps')
+        limit = caps.get(model) if type(caps) is dict else None
+        if type(limit) is not int or not 0 < limit <= 100_000_000:
+            return 0  # Una asociación real incompleta no permite reservar.
     for uid, run in runs.items():
         if run["project_id"] == project_id and run["model"] == model:
             amount = settled[uid]["tokens"] if uid in settled else run["reserved_tokens"]
@@ -121,7 +126,15 @@ def _referencia(model, version, start, end):
     from .precios_nan import VERSION, referencia
     if version == VERSION:
         return referencia(model, start, end)
-    return PROVIDER_RATES.get((model, version))
+    local = PROVIDER_RATES.get((model, version))
+    if local is not None:
+        return local
+    # Los lectores sin portal no disponen del registro privado de contrastes.
+    import sys
+    registry = sys.modules.get('django.apps')
+    if registry is None or not registry.apps.ready:
+        return None
+    return referencia(model, start, end, version=version)
 
 
 def verified_prices(versions, now, period_start, period_end, *, models=None):

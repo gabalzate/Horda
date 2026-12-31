@@ -403,7 +403,8 @@ class ProduccionTests(EntornoTests):
         self.assertTrue(nan.FALTANTES)
         texto = " ".join(nan.FALTANTES)
         self.assertNotIn("http", texto)
-        self.assertEqual(nan.MODELOS, frozenset({"deepseek-v4-flash", "qwen4-max"}))
+        from servidor.administracion.modelos_plan import MODELS
+        self.assertEqual(nan.MODELOS, frozenset(MODELS))
 
 
 class IntegracionP01Tests(unittest.TestCase):

@@ -22,6 +22,23 @@ class EsquemaTest(unittest.TestCase):
         self.raw = {'model': self.p.model, 'choices': [self.choice], 'usage': self.usage}
         self.medida = {'input_tokens': 4, 'cache_tokens': 2, 'output_tokens': 4}
 
+    @patch.dict('os.environ', LA_HORDA_SOLO_FICTICIOS='1')
+    def test_chat_catalogo_completo(self):
+        from servidor.administracion.modelos_plan import MODELS
+        self.assertEqual(len(set(MODELS)), 20)
+        for model in MODELS:
+            with self.subTest(model=model):
+                mensajes = [dict(role='user', content='hola')]
+                def abrir(http):
+                    self.assertEqual(json.loads(http.cuerpo), dict(model=model, messages=mensajes,
+                                     max_tokens=12, reasoning_effort='max', stream=False))
+                    cuerpo = json.dumps(dict(self.raw, model=model)).encode()
+                    return nan.RespuestaHttp(200, nan.DESTINO, cuerpo)
+                doble = Sintetico(credencial=lambda: 'ficticia', abrir=abrir, esquema=EsquemaNaN())
+                res = nan.completar(dict(model=model, messages=mensajes, max_tokens=12,
+                                    effort='max', request_id='local'), transporte=doble)
+                self.assertEqual((res['model'], res['usage']), (model, self.medida))
+
     def test_codificar(self):
         self.assertEqual(EFFORTS, ('none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'))
         for effort in (None, *EFFORTS):

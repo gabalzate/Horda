@@ -7,8 +7,8 @@ from .models import FounderPlan, Project
 
 
 def par_valido(models, defaults):
-    return (bool(defaults) and type(models) is dict and models.keys() == defaults.keys()
-            and all(value in defaults.values() for value in models.values()))
+    return (bool(defaults) and type(models) is dict and models.keys() == defaults.keys() == {'Atlas', 'Nara'}
+            and all(value in MODELS for value in models.values()))
 
 
 def validar_plan(plan, names, defaults):

@@ -23,6 +23,23 @@ class Capacidades(unittest.TestCase):
         self.r.read.return_value = json.dumps({'data': rows}).encode()
         return api.consultar()
 
+    def test_seleccion_explicita(self):
+        from servidor.administracion.modelos_plan import MODELS
+        filas = [dict(self.row, id=model) for model in MODELS]
+        self.r.read.return_value = json.dumps({'data': filas}).encode()
+        for model in MODELS:
+            caps = api.consultar(models=iter([model]))
+            self.assertEqual(list(caps), [model])
+            caps[model].exigir('high', 4, 6)
+            for args in [('max', 4, 6), ('high', 4, 7), ('high', 5, 0)]:
+                with self.assertRaises(PermissionError):
+                    caps[model].exigir(*args)
+        for filas in [[], [dict(self.row, id='gemma4', mode='audio')],
+                      [dict(self.row, id='gemma4', max_tokens_semantics='visible_answer')]]:
+            self.r.read.return_value = json.dumps({'data': filas}).encode()
+            with self.assertRaises(PermissionError):
+                api.consultar(models=['gemma4'])
+
     def test_exactos_y_limites(self):
         caps = self.consultar(self.row, dict(self.row, id='deepseek-v4-flash'), {'id':'otro'})
         self.assertEqual(set(caps), {'qwen4-max', 'deepseek-v4-flash'})

@@ -13,7 +13,10 @@ register = template.Library()
 def coste_pareja(tokens, margin, en):
     # Los dos autores disponen de la previsión completa más el margen.
     with localcontext(Context(prec=40)):
-        credits = sum(techo(model, tokens + margin) for model in PERFILES.values())
+        try:
+            credits = sum(techo(model, tokens + margin) for model in PERFILES.values())
+        except ValueError:
+            return 'Estimate unavailable' if en else 'Sin estimación'
         value = format(credits, '.6f')
     return value if en else value.replace('.', ',')
 

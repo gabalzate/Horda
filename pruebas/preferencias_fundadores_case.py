@@ -102,10 +102,12 @@ def run(directory):
         check.assertEqual(submit(fresh, endpoint, payload).status_code, 302)
         saved = plan_titular(owner)
         check.assertEqual(set(saved), {'Atlas', 'Nara'})
-        for lang, notice in [('es', 'No se sustituirá ningún modelo.'),
-                             ('en', 'No model will be substituted.')]:
+        for lang, notices in [('es', ('máximo acumulado', 'tarifas y cobertura', 'capacidades')),
+                              ('en', ('cumulative token cap', 'rates and coverage', 'capabilities'))]:
             body = activation_tab(fresh, lang).get(b).content.decode()
-            check.assertTrue(notice in body, lang)
+            for notice in notices:
+                check.assertIn(notice, body)
+            check.assertNotIn('for planning only' if lang == 'en' else 'solo sirve para planificación', body)
         check.assertIn('value="gemma4" selected', body)
         check.assertNotIn('data-preview="Atlas"', body)
         for name in ('Vega', 'Lira', 'Iris'):
@@ -124,7 +126,9 @@ def run(directory):
     for invalid in ('9.223.372.036.854.775.808', '12.34', '1,000', '1..234', '0.000'):
         check.assertEqual(submit(fresh, endpoint, grouped | dict(tokens_Atlas=invalid)).status_code, 400)
         check.assertEqual(plan_titular(owner), saved)
-    check.assertEqual(body.count('data-founder-tokens'), 6)  # Cinco campos y el selector JS.
+    check.assertEqual(body.count('data-founder-tokens name="tokens_') +
+                      body.count('data-founder-tokens pattern='), 5)
+    check.assertEqual(body.count('data-founder-tokens'), 25)  # 5 previsiones, 18 topes y 2 selectores JS.
     check.assertEqual(plan_titular(outsider), {})
     other = client()
     other.force_login(outsider)

@@ -28,6 +28,10 @@ def atender(directory, user, fondo, confirmacion, parar, *, leer, inicio, reloj=
                     servicios.titular()
                     modelos = servicios.modelos()
                     versiones = {m: fondo['versions'][m] for m in modelos.values()}
+                    if transporte is not None:
+                        from herramientas import capacidades_nan, produccion_nan
+                        if isinstance(transporte, produccion_nan.Cuenta):
+                            capacidades_nan.consultar(models=tuple(versiones))
                     stack.close()
                     trabajador = stack.enter_context(conexion._conectado(
                         directory, user=user, servicios=servicios, transporte=transporte,
@@ -41,7 +45,7 @@ def atender(directory, user, fondo, confirmacion, parar, *, leer, inicio, reloj=
                 esperar(0.5 if estado in conexion.AVANCES else 4)
 
 
-def main(argv=None):
+def main(argv=None, *, referencias=None):
     parser = argparse.ArgumentParser(description='Atender solicitudes web del titular durante un periodo. '
                                      'No concede permisos de gasto. Ctrl+C desconecta la pareja.')
     parser.add_argument('--directorio', type=Path, required=True, help='Directorio privado de identidades')
@@ -78,10 +82,19 @@ def main(argv=None):
                 raise PermissionError
             panel = {model: tuple(input(f'{model} · créditos por millón ({tipo}) > ').strip()
                                   for tipo in ('entrada nueva', 'caché', 'salida')) for model in PRECIOS}
+            if referencias is not None:
+                # La fuente independiente llega exclusivamente del llamador privado.
+                for model in referencias:
+                    fondo['versions'][model] = input(f'{model} · versión del panel > ').strip()
+                    panel[model] = tuple(input(f'{model} · créditos por millón ({tipo}) > ').strip()
+                                         for tipo in ('entrada nueva', 'caché', 'salida'))
+                panel = dict(tarifas={m:(fondo['versions'][m], r) for m,r in panel.items()},
+                             periodo=(fondo['period_start'], fondo['period_end']), limite=fondo['included_micros'])
+                print('Periodo a contrastar:', panel['periodo'])
             print('Tope del periodo en microcréditos:', fondo['included_micros'])
             if input('Para consultar saldo y catálogo durante esta sesión escribe CONSULTAR > ') != 'CONSULTAR':
                 return 0
-            transporte = produccion_nan.preparar(user, fondo, panel)
+            transporte = produccion_nan.preparar(user, fondo, panel, referencias=referencias)
         confirmacion = conexion._confirmar_identidades(args.directorio, user)
         inicio = now()
         print('Solicita la conexión desde Fundadores. Ctrl+C para salir.', flush=True)

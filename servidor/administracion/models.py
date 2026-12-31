@@ -5,6 +5,12 @@ from django.db import models
 from django.db.models.functions import Now
 
 
+class FounderModelLimits(models.Model):
+    owner = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, primary_key=True,
+                                 related_name="+")
+    limits = models.JSONField()
+
+
 class FounderPlan(models.Model):
     owner = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, primary_key=True,
                                  related_name="+")
@@ -110,3 +116,17 @@ class RateConfirmation(models.Model):
     period_start = models.BigIntegerField()
     period_end = models.BigIntegerField()
     checked_at = models.BigIntegerField()
+
+
+class ModelRateConfirmation(models.Model):
+    model_id = models.CharField(max_length=128)
+    version = models.CharField(max_length=128)
+    amounts = models.JSONField()
+    operator = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='+')
+    period_start = models.BigIntegerField()
+    period_end = models.BigIntegerField()
+    checked_at = models.BigIntegerField()
+    limite = models.BigIntegerField()
+
+    class Meta:
+        unique_together = [('model_id', 'version')]

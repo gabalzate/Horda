@@ -26,6 +26,7 @@ from servidor.investigacion.acciones import timeline
 from servidor.investigacion.rondas import planning_permit
 from . import activacion_real
 from .activacion_real import _contact_expiry
+from .modelos_plan import MODELS
 from .models import Project
 from .proyectos import NotAuthorized, require_administrator, require_owner
 
@@ -224,7 +225,7 @@ def _checked_profiles(user, project_id, *, period_end=None):
             expired = _contact_expiry(contact) <= now
             if online and expired:
                 raise ValueError("Ficha en línea con contacto caducado")
-        if model != local.get(name) and (project_id is None or model not in REAL_MODELS.values()
+        if model != local.get(name) and (project_id is None or model not in MODELS
                                          or model != activacion_real.plan_real.modelos_proyecto(project_id).get(name)):
             if not expired:
                 raise ValueError("Modelo de fundador no reconocido")
@@ -1327,23 +1328,22 @@ def real_info(project, user, balance=None, read_profiles=None, read_link=None):
     elif presence == "unchecked" and (not public or public in FUND_DEFERRED):
         public = "presence_unchecked"
     # Mantener ambas filas de diagnóstico aunque el vínculo no sea legible.
-    planning_only = False
     if link and link[1]:
+        # Solo diagnóstico: no altera ni completa un vínculo inválido.
         expected = _modelos_vinculados(link[1]) or REAL_MODELS
     else:
         try:
             defaults = activacion_real._modo_perfiles()
             expected = activacion_real.plan_real.seleccion_proyecto(project.pk, defaults, book=book)
-            planning_only = bool(expected) and not activacion_real.plan_real.par_valido(
-                expected, defaults)
         except ValueError:
             expected = {}
     return dict(
-        ready=ready, active=active, unknown=unknown, reason=public, block=block, planning_only=planning_only,
+        ready=ready, active=active, unknown=unknown, reason=public, block=block,
+        model_requirements=any(m in MODELS and m not in REAL_MODELS.values() for m in expected.values()),
         contradicted=_contradicted(summary, link), unverified=_unverified(summary, link),
         reason_text=_real_reason(public) if public else "",
         profiles=[dict(item, limit=limits.get(item["name"])) for item in profiles or ()
-                  if item["name"] in REAL_MODELS and item["model"] in REAL_MODELS.values()
+                  if item["name"] in REAL_MODELS and item["model"] in MODELS
                   and item["model"] == expected.get(item["name"])],
         presence_checked=presence != "unchecked", online=online, daily_tokens=daily,
         guide=guide, permit=dict(permit.data, execution_id=permit.pk.hex) if permit else None)

@@ -123,15 +123,25 @@ def recorrido():
     ficha = flujo._fondo(instante)
     directorio = instalar.private(raiz / 'perfiles')
     reserva = sys.argv[1] == 'reserva'
-    chat = reserva or sys.argv[1] == 'chat'
+    extra = sys.argv[1].removeprefix('catalogo:') if sys.argv[1].startswith('catalogo:') else None
+    modelos = dict(web.MODELS)
+    if extra:
+        modelos['Nara'] = extra
+        ficha['versions'][extra] = 'ficticia'
+        referencias = dict(catalogo.PROVIDER_RATES)
+        referencias[extra, 'ficticia'] = next(iter(referencias.values()))
+        with_patch = patch.object(catalogo, 'PROVIDER_RATES', referencias)
+        with_patch.start()
+        c.addCleanup(with_patch.stop)
+    chat = reserva or extra or sys.argv[1] == 'chat'
     if chat:
         plan = c.form(c.manage(proyecto), 'founder_preferences', proyecto)
         for name in ('Atlas', 'Nara', 'Vega', 'Lira', 'Iris'):
-            if reserva and name not in ('Atlas', 'Nara'):
+            if (reserva or extra) and name not in ('Atlas', 'Nara'):
                 for prefix in ('model_', 'effort_', 'tokens_'):
                     plan[prefix + name] = ''
                 continue
-            plan['model_' + name] = web.MODELS.get(name, 'qwen4-max')
+            plan['model_' + name] = modelos.get(name, 'qwen4-max')
             plan['effort_' + name] = 'high' if name == 'Atlas' else 'none'
             plan['tokens_' + name] = '1000'
         c.assertEqual(c.client.post(c.url('founder_preferences', proyecto), plan).status_code, 302)
@@ -183,7 +193,18 @@ def recorrido():
         patch.object(prod.capacidades_nan, 'consultar', return_value=caps).start()
         patch.object(prod, 'crear_canal', return_value=transporte).start()
         transporte = prod.preparar(c.owner, ficha, panel)
-    sesion.atender(directorio, c.owner, ficha, dict(vistos={}, nuevas=True),
+    if extra:
+        with c.assertRaises(sesion.conexion.FondoSinAcreditar):
+            sesion.atender(directorio, c.owner, ficha, dict(vistos={}, nuevas=True),
+                           lambda: False, leer=solicitud_vigente, inicio=inicio,
+                           esperar=lambda _: c.fail('Se aceptó el modelo sin límite'), transporte=transporte)
+        c.assertFalse(envios)
+        c.assertFalse(FounderAttempt.objects.exists())
+        limites = c.form(c.manage(proyecto), 'founder_model_limits', proyecto)
+        limites[extra] = '500.000'
+        c.assertEqual(c.client.post(c.url('founder_model_limits', proyecto), limites).status_code, 302)
+    vistos = sesion.conexion._perfiles_locales(directorio) if extra else {}
+    sesion.atender(directorio, c.owner, ficha, dict(vistos=vistos, nuevas=True),
                    lambda: len(envios) == 2, leer=solicitud_vigente, inicio=inicio,
                    esperar=portal, transporte=transporte)
     c.assertEqual(pasos, [0, 1])
@@ -191,7 +212,8 @@ def recorrido():
     c.assertIn('Original cerrado', flujo._panel(c, proyecto))
     if chat:
         c.assertCountEqual([(e['model'], e['reasoning_effort']) for e in envios],
-                           [(web.MODELS['Atlas'], 'high'), (web.MODELS['Nara'], 'none')])
+                           [(modelos['Atlas'], 'high'), (modelos['Nara'], 'none')])
+    c.doCleanups()
     print('Sesión comprobada')
 
 

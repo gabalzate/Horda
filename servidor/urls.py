@@ -12,7 +12,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe
 
 from .comprobacion import reciente
-from .administracion import fundadores, manual_agentes, preferencias_fundadores, solicitud_conexion, vistas
+from .administracion import fundadores, limites_modelos, manual_agentes, preferencias_fundadores, solicitud_conexion, vistas
 
 
 def handler403(request, exception):
@@ -52,7 +52,8 @@ urlpatterns = [
     path("nueva/", vistas.new_project, name="new_project"),
     path("gestion/ontologia/", vistas.ontology, name="ontology"),
     path("gestion/fundadores/", fundadores.manage, name="founders"),
-    path("gestion/p/<slug:project_id>/fundadores/", preferencias_fundadores.manage, name="project_founders"),
+    path("gestion/p/<slug:project_id>/fundadores/", limites_modelos.manage, name="project_founders"),
+    path("gestion/p/<slug:project_id>/fundadores/limites-modelos/", limites_modelos.save, name="founder_model_limits"),
     path("gestion/p/<slug:project_id>/fundadores/preferencias/", preferencias_fundadores.save, name="founder_preferences"),
     path("gestion/p/<slug:project_id>/fundadores/solicitud-conexion/", solicitud_conexion.solicitar, name="request_connection"),
     path("gestion/p/<slug:project_id>/iniciar/", fundadores.start, name="start_research"),

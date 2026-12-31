@@ -20,6 +20,13 @@ def casos():
     from servidor.administracion.plan_real import modelos_proyecto, plan_proyecto
 
     class Seleccion(permiso._fixture()):
+        def test_coste_sin_referencia(self):
+            from unittest.mock import patch
+            from servidor.administracion.templatetags import coste_nan
+            with patch.object(coste_nan, 'PERFILES', dict(Atlas='gemma4', Nara='qwen4-max')):
+                self.assertEqual(coste_nan.coste_pareja(100, 1, False), 'Sin estimación')
+                self.assertEqual(coste_nan.coste_pareja(100, 1, True), 'Estimate unavailable')
+
         def test_parcial(self):
             self.libro.project_profiles.clear()
             plan = {n: dict(model=m, effort='', tokens=1) for n, m in base.PERFILES.items()}
@@ -31,7 +38,14 @@ def casos():
             plan['Atlas']['model'] = 'gemma4'
             row.save()
             self.assertEqual(plan_proyecto(self.project, base.PERFILES), {n: plan[n] for n in base.PERFILES})
+            from servidor.administracion.modelos_plan import MODELS
+            for atlas, nara in zip(MODELS, reversed(MODELS)):
+                plan['Atlas']['model'], plan['Nara']['model'] = atlas, nara
+                row.save()
+                self.assertEqual(modelos_proyecto(self.pid), dict(Atlas=atlas, Nara=nara))
+            self.libro.project_profiles[self.pid] = dict(project_id=self.pid, models=dict(Atlas='invalid', Nara=nara))
             self.assertEqual(modelos_proyecto(self.pid), {})
+            self.libro.project_profiles.clear()
             for invalid in ({'Nara': plan['Nara']}, dict(plan, Otro=plan['Atlas']),
                             dict(plan, Vega=dict(plan['Vega'], model='desconocido')),
                             dict(plan, Vega=dict(plan['Vega'], tokens=True))):

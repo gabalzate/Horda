@@ -8,6 +8,7 @@ import ssl
 
 from herramientas.credencial_nan import credencial
 from herramientas.modelos_nan import _MAX
+from kit.adaptadores.nan_fundadores import MODELOS
 from kit.nucleo.json_estricto import sin_duplicados
 
 _IDS = frozenset(('deepseek-v4-flash', 'qwen4-max'))
@@ -65,16 +66,21 @@ def _capacidad(row):
                      row['supports_none_reasoning_effort'], row['max_tokens_semantics'])
 
 
-def consultar() -> dict[str, Capacidad]:
+def consultar(*, models=None) -> dict[str, Capacidad]:
     if os.environ.get('LA_HORDA_SIN_RED') or os.environ.get('LA_HORDA_SOLO_FICTICIOS'):
         raise PermissionError('Red desactivada')
-    resultado = _consultar()
+    ids = _IDS if models is None else frozenset(models)
+    if not ids or not ids <= MODELOS:
+        raise ErrorCapacidades('Selección de modelos no válida')
+    resultado = _consultar(ids)
     if isinstance(resultado, ErrorCapacidades):
         raise resultado
+    if models is not None and ids != resultado.keys():
+        raise ErrorCapacidades('Modelo solicitado ausente')
     return resultado
 
 
-def _consultar():
+def _consultar(ids):
     # El marco que contiene las cabeceras y el cuerpo no llega a la traza.
     motivo = 'Fallo HTTPS'
     try:
@@ -105,7 +111,7 @@ def _consultar():
             if type(model) is not str or not model or model in seen:
                 raise ValueError
             seen.add(model)
-            if model in _IDS:
+            if model in ids:
                 for campo in Capacidad.__dataclass_fields__:
                     if campo not in row:
                         motivo = f'Falta {campo} en {model}'

@@ -675,6 +675,9 @@ def connect(*, user, identities, daily_tokens, period_start, period_end, include
         raise ValueError("Política de contacto desconocida")
     if require_contact:
         data["require_contact"] = True
+    nuevos = set(selected.values()) - set(catalogo.REAL_PROFILES.values())
+    if nuevos and not require_verified:
+        raise PermissionError('Los modelos nuevos requieren un alta verificada')
     with _connecting(project_id, now, verified=require_verified) as (book, held):
         if held is not None:
             # La titularidad pudo cambiar mientras se esperaban los bloqueos.
@@ -737,6 +740,13 @@ def connect(*, user, identities, daily_tokens, period_start, period_end, include
                 raise PermissionError("Se requiere el titular del proyecto")
             binding = dict(project_id=project_id, period_start=period_start,
                            models=selected, rates=project_rates)
+            if nuevos:
+                from servidor.administracion.limites_modelos import limites_titular
+                saved = limites_titular(user)
+                if type(saved) is not dict or any(type(saved.get(m)) is not int
+                                                  or not 0 < saved[m] <= 100_000_000 for m in nuevos):
+                    raise PermissionError('Falta un máximo acumulado válido por modelo')
+                binding['model_caps'] = {m: saved[m] for m in nuevos}
             refresh = require_verified and now is None
             if same and project_id in book.project_profiles:
                 if refresh:
@@ -747,6 +757,8 @@ def connect(*, user, identities, daily_tokens, period_start, period_end, include
                         for k in ("project_id", "period_start", "models"))
                         or type(previous.get("rates")) is not dict):
                     raise ValueError("El proyecto ya tiene otros perfiles")
+                if previous.get('model_caps') != binding.get('model_caps'):
+                    raise ValueError('El máximo acumulado no puede cambiar durante el periodo')
                 if previous["rates"] == project_rates:
                     return False
                 _validate_rate_change(book, previous, binding)
@@ -921,7 +933,8 @@ def readiness(*, estimated_tokens, margin, now=None, require_contact=True, proje
     # Atlas y Nara comparten el saldo. Las dos estimaciones anteriores
     # consultan el mismo libro, sin descontar todavía el otro original.
     if real and len(set(binding["models"].values())) == 1:
-        remaining = catalogo.remaining_tokens(candidates[0]["model"], project_id, book.runs, book.settled)
+        remaining = catalogo.remaining_tokens(candidates[0]["model"], project_id, book.runs,
+                                             book.settled, binding=binding)
         if remaining is not None and 2 * total > remaining:
             return "token_limit"
     if real and required_micros > available["available_micros"]:
@@ -980,7 +993,7 @@ def _estimate(book, profile, total, *, session_cap, scope=None, project_id=None,
     # y el fondo permanece bloqueado hasta la escritura del movimiento.
     pid = scope[0] if scope else project_id
     if pid is not None:
-        remaining = catalogo.remaining_tokens(model, pid, book.runs, book.settled)
+        remaining = catalogo.remaining_tokens(model, pid, book.runs, book.settled, binding=binding)
         if remaining is not None and total > remaining:
             raise Rejected("token_limit")
     if micros > available["available_micros"]:

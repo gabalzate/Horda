@@ -24,7 +24,7 @@ class Cuenta:
     contraste: int
 
     def comprobar(self, user, book, turno):
-        from servidor.administracion.models import RateConfirmation
+        from servidor.administracion.models import ModelRateConfirmation, RateConfirmation
         from servidor.administracion import activacion_real
         from servidor.agentes import conexion_real, presupuesto_real
         pid = turno['project_id']
@@ -38,9 +38,12 @@ class Cuenta:
                                                models=binding['models'])['ready']:
             raise PermissionError('Falta la pareja del titular')
         rates = book.project_profiles[turno['project_id']]['rates']
+        version = rates[turno['model']]['version']
+        rows = (RateConfirmation.objects if version == VERSION else
+                ModelRateConfirmation.objects.filter(model_id=turno['model'], limite=self.limite))
         if (self.titular != user.pk or self.periodo != (cfg['period_start'], cfg['period_end'])
-                or cfg['included_micros'] != self.limite or rates[turno['model']]['version'] != VERSION
-                or not RateConfirmation.objects.filter(version=VERSION, operator=user,
+                or cfg['included_micros'] != self.limite
+                or not rows.filter(version=version, operator=user,
                     checked_at=self.contraste, period_start=self.periodo[0], period_end=self.periodo[1]).exists()):
             raise PermissionError('Cambió la acreditación del fondo')
 
@@ -48,7 +51,7 @@ class Cuenta:
         _garantia()
         if request['request_id'] != turno['request_id'] or request['model'] != turno['model']:
             raise PermissionError('Petición ajena al turno')
-        capacidades_nan.consultar()[request['model']].exigir(
+        capacidades_nan.consultar(models=(request['model'],))[request['model']].exigir(
             request.get('effort'), request['max_tokens'], turno['estimated_tokens'] - request['max_tokens'])
         saldo = saldo_nan.consultar()
         comprobar_saldo(saldo, self.limite, int(time()))
@@ -57,7 +60,7 @@ class Cuenta:
         return saldo.observed_at
 
 
-def preparar(user, fondo, panel):
+def preparar(user, fondo, panel, *, referencias=None):
     from servidor.administracion.proyectos import require_administrator
     require_administrator(user)
     _garantia()
@@ -67,7 +70,13 @@ def preparar(user, fondo, panel):
         raise PermissionError('Periodo o exclusión de recargas sin acreditar')
     limite = fondo['included_micros']
     instante = int(time())
-    fondo['versions'] = acreditar(user, saldo, panel, limite, now=instante)
+    modelos = fondo['versions']
+    if referencias is not None:
+        from servidor.agentes.precios_nan import PRECIOS
+        expected = dict.fromkeys(PRECIOS, VERSION) | {m:v for m,(v,_) in referencias.items()}
+        if modelos != expected:
+            raise PermissionError('Versiones distintas del fondo')
+    fondo['versions'] = acreditar(user, saldo, panel, limite, now=instante, referencias=referencias)
     return Cuenta(user.pk, periodo, limite, instante)
 
 

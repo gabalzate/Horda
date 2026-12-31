@@ -2,7 +2,15 @@
 
 from types import MappingProxyType
 
+from kit.adaptadores.nan_fundadores import MODELOS
+
 PERFILES = MappingProxyType({"Atlas": "deepseek-v4-flash", "Nara": "qwen4-max"})
+# Retirar un perfil original no debe reactivarlo como modelo adicional.
+_ADICIONALES = MODELOS.difference(PERFILES.values())
+
+
+def _admitido(model):
+    return type(model) is str and model in MODELOS and (model in PERFILES.values() or model in _ADICIONALES)
 _COMUN = {
     "project_id", "event_id", "question_id", "target_version", "execution_id",
     "permission_sequence", "cut", "agent_id", "model", "phase", "request_id",
@@ -18,7 +26,7 @@ CAMPOS_FONDO = frozenset({
 
 def modelos_validos(models):
     return (type(models) is dict and models.keys() == PERFILES.keys()
-            and all(type(m) is str and m in PERFILES.values() for m in models.values()))
+            and all(_admitido(m) for m in models.values()))
 
 
 def perfiles(models=None):
@@ -66,7 +74,7 @@ def _validar_turno(turno):
     turno = _formato_turno(turno)
     # El modelo debe pertenecer al catálogo real. La correspondencia entre
     # identidad opaca y perfil se contrasta con el libro, no con su nombre.
-    if turno["model"] not in PERFILES.values():
+    if not _admitido(turno["model"]):
         raise ValueError("Perfil inválido")
     return turno
 
@@ -324,7 +332,7 @@ def _contrastar_fondo(grant, config, *, binding=None):
             from .catalogo import validate_rates
 
             try:
-                prices = validate_rates(source["rates"], PERFILES.values())
+                prices = validate_rates(source["rates"], (PERFILES if binding is None else binding["models"]).values())
             except ValueError:
                 raise PermissionError("Tarifas fuera del permiso") from None
             if binding is None or prices != binding["rates"]:
