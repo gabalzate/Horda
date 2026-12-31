@@ -4,7 +4,7 @@ import json
 import os
 from pathlib import Path
 import stat
-from time import sleep, time
+from time import monotonic, sleep, time
 
 from . import conexion_real as conexion
 from .precios_nan import PRECIOS, VERSION
@@ -50,12 +50,44 @@ def _comprobar_catalogo(proyecto, modelos, *, exigir_plan=False):
         caps[modelo].exigir(fila['effort'] or None, 1, 1)
 
 
-def consumir(args, user, filas, inicio, parar, ahora):
+class ControlPortal:
+    """El tamaño del cerrojo solo crece durante un arranque: el paro prevalece."""
+    def __init__(self, fd, padre):
+        self.fd, self.padre = fd, padre
+
+    def esperando(self):
+        os.pwrite(self.fd, b'W', 0)
+
+    def conectado(self, solicitud):
+        # Vincular una limpieza posterior solo a esta solicitud, no a otra CLI.
+        micros = round(solicitud.timestamp() * 1_000_000)
+        os.utime(self.fd, ns=(micros * 1000, os.fstat(self.fd).st_mtime_ns))
+        os.pwrite(self.fd, b'R', 1)
+
+    def parar(self):
+        return os.getppid() != self.padre or os.fstat(self.fd).st_size >= 3
+
+
+def consumir(args, user, filas, inicio, parar, ahora, control=None):
     from herramientas.produccion_nan import _preparar_portal
     servicios = conexion._servicios(args.proyecto, user)
     titular = servicios.titular
     base = filas.filter(owner=user, project_id=args.proyecto, requested_at__gt=inicio)
+    siguiente_purga = 0
+
+    def mantenimiento():
+        nonlocal siguiente_purga
+        if os.environ.get('LA_HORDA_DIAGNOSTICOS') and monotonic() >= siguiente_purga:
+            siguiente_purga = monotonic() + 60
+            try:
+                from . import diagnostico_real
+                diagnostico_real.purgar()
+            except Exception:
+                # El mantenimiento es pasivo: reintentar sin interrumpir turnos.
+                pass
+
     while not parar():
+        mantenimiento()
         titular()
         instante = ahora()
         pendientes = base.filter(state='pending', requested_at__lte=instante,
@@ -72,6 +104,8 @@ def consumir(args, user, filas, inicio, parar, ahora):
     estado = 'checking'
 
     def vigente():
+        if control and control.parar():
+            raise PermissionError
         raiz = titular()
         # La ventana de solicitud limita el alta, no los turnos ya aprobados.
         instante = ahora()
@@ -142,10 +176,13 @@ def consumir(args, user, filas, inicio, parar, ahora):
             alta = propia.filter(state=estado)
             if tokens:
                 alta = alta.filter(**periodo)
+            if control:
+                control.conectado(r.requested_at)
             if alta.update(state='ready', **({} if tokens else periodo)) != 1:
                 raise PermissionError
             estado = 'ready'
             while not parar():
+                mantenimiento()
                 vigente()
                 resultado = trabajador.paso()
                 if not parar():
@@ -160,7 +197,7 @@ def consumir(args, user, filas, inicio, parar, ahora):
         propia.filter(state=estado).update(state='stopped')
 
 
-def main(argv=None):
+def main(argv=None, *, control=None):
     p = conexion._Argumentos(allow_abbrev=False, description=__doc__)
     for nombre in ('proyecto', 'titular', 'directorio'):
         p.add_argument('--'+nombre, required=True, type=Path if nombre in ('directorio', 'tarifas') else str)
@@ -180,10 +217,39 @@ def main(argv=None):
         from .piloto_fundadores import _stopping
         user = get_user_model().objects.get(username=args.titular, is_active=True, is_superuser=True)
         with _stopping() as parar:
-            consumir(args, user, WebLaunchRequest.objects, inicio, parar, now)
+            if control is None:
+                consumir(args, user, WebLaunchRequest.objects, inicio, parar, now)
+            else:
+                if control.parar():
+                    return 0
+                control.esperando()
+                consumir(args, user, WebLaunchRequest.objects, inicio,
+                         lambda: parar() or control.parar(), now, control)
         return 0
     except Exception:
         return 1
+
+
+def portal():
+    import select
+    import signal
+    import sys
+    from threading import Thread
+    fd, padre = map(int, sys.argv[1:3])
+    os.set_inheritable(fd, False)
+    # Vigilar el proceso, no el hilo que atendió el POST. Un pidfd sigue
+    # identificando al mismo padre aunque Linux reutilice su PID.
+    proceso = os.pidfd_open(padre)
+    if os.getppid() != padre:
+        os.close(proceso)
+        return 1
+
+    def vigilar():
+        select.select([proceso], [], [])
+        signal.raise_signal(signal.SIGTERM)
+
+    Thread(target=vigilar, daemon=True).start()
+    return main(sys.argv[3:], control=ControlPortal(fd, padre))
 
 
 if __name__ == '__main__':
