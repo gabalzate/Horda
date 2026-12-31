@@ -98,6 +98,7 @@
     <button class="button" type="submit" form="presente">{% translate 'Volver al presente' %}</button>
   </div>
   {% endif %}
+  {% if mode == "ficha" %}{% include "portal/ramas_arbol.html" %}{% endif %}
   <div class="research">
     {% if mode != "ficha" %}
     <div class="box browser" id="resultados">
@@ -125,6 +126,9 @@
               <div class="twigs">
           {% else %}
             {% include "portal/nodo.html" with item=branch.node duplicate=branch.duplicate %}
+          {% endif %}
+          {% if not branch.end and not branch.duplicate and branch.node.question_id == selected.question_id %}
+            {% include 'portal/ramas_arbol.html' %}
           {% endif %}
         {% endfor %}
         {% endspaceless %}

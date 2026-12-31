@@ -201,7 +201,7 @@
       <p role="status">{% if real.reason %}{% if en %}Preparation blocked{% else %}Preparación bloqueada{% endif %}: {{ real.reason_text }}{% elif real.active %}{% if en %}Permission already active.{% else %}Ya hay un permiso vigente.{% endif %}{% elif real.ready %}{% if en %}Review the estimates below.{% else %}Revisa las estimaciones más abajo.{% endif %}{% else %}{% if en %}Review the pending requirements.{% else %}Revisa los requisitos pendientes.{% endif %}{% endif %}
         {% if en %}No new permission was granted.{% else %}No se ha concedido ningún permiso nuevo.{% endif %} <a href="#real-guia">{% if en %}Review next steps{% else %}Ver los siguientes pasos{% endif %}</a></p>
       {% endif %}
-      <h2 id="titulo-modo-real">{% if en %}Real mode · Atlas and Nara{% else %}Modo real · Atlas y Nara{% endif %} · P1 · V{{ project.root.version }}</h2>
+      <h2 id="titulo-modo-real">{% if session_ready %}{% if en %}Real mode · Selected agents{% else %}Modo real · Agentes seleccionados{% endif %}{% elif en %}Real mode · Atlas and Nara{% else %}Modo real · Atlas y Nara{% endif %} · P1 · V{{ project.root.version }}</h2>
       {% if not nan_token_test %}<p>{% if en %}Separate from the local simulation. Connecting and checking send nothing to the provider. After you authorize, the private runner may call external models within these limits.{% else %}Es independiente del ensayo local. Conectar y comprobar no envía nada al proveedor. Tras tu autorización, el ejecutor privado podrá llamar a modelos externos dentro de estos límites.{% endif %}</p>{% endif %}
       {% if real_error %}<p class="box" role="alert">{{ real_error }}</p>{% endif %}
       {% if owner and not real_confirm or owner and not real.ready or owner and real.active %}<p id="paso-confirmar">4 · {% if en %}No new spending to confirm.{% else %}No hay gasto nuevo que confirmar.{% endif %}</p>{% endif %}
@@ -290,7 +290,8 @@
         {% if real.reason %}
           <p id="real-bloqueo" role="status">{% if en %}Blocked{% else %}Bloqueado{% endif %} · {{ real.reason_text }} <code>{{ real.reason }}</code></p>
         {% endif %}
-        <a class="button" href="{% url 'project_founders' project.pk %}?preparar=1#modo-real">{% if real.active %}{% if en %}Check launch status{% else %}Comprobar el lanzamiento{% endif %}{% elif en %}Prepare launch{% else %}Preparar lanzamiento{% endif %}</a>
+        {% if save_allocations %}<a class="button" href="#real-conectar">{% if en %}Review allocations{% else %}Revisar asignaciones{% endif %}</a>
+        {% else %}<a class="button" href="{% url 'project_founders' project.pk %}?preparar=1#modo-real">{% if real.active %}{% if en %}Check launch status{% else %}Comprobar el lanzamiento{% endif %}{% elif en %}Prepare launch{% else %}Preparar lanzamiento{% endif %}</a>{% endif %}
         {% if real.permit %}
           <p class="tag{% if not real.active %} trial{% endif %}">{% if real.active %}{% if en %}Real permission in force{% else %}Permiso real vigente{% endif %}{% elif real.unknown %}{% if en %}Real permission not checked{% else %}Permiso real sin comprobar{% endif %}{% else %}{% if en %}Real permission not in force{% else %}Permiso real sin vigencia{% endif %}{% endif %}</p>
           {% if real.active %}
@@ -354,6 +355,15 @@
           {% if real.online %}
           <form method="post" class="stack" id="real-conectar" action="{% url 'connect_real' project.pk %}#modo-real">
             {% csrf_token %}
+            {% if session_ready %}
+            <h3>{% if en %}Tokens per session{% else %}Tokens por sesión{% endif %}</h3>
+            <div class="fund-grid">
+              {% for item in real.profiles %}
+              <label>{{ item.name }} · {{ item.model }}<input type="number" readonly name="real_limit_{{ item.name }}" value="{{ item.proposed }}"></label>
+              {% endfor %}
+            </div>
+            <button class="button" type="submit">{% if en %}Save allocations in this project{% else %}Guardar asignaciones en el proyecto{% endif %}</button>
+            {% else %}
             <h3>{% if en %}Limits{% else %}Límites{% endif %}</h3>
             <div class="fund-grid">
               {% for item in real.profiles %}
@@ -362,6 +372,7 @@
             </div>
             <p class="hint">{% if en %}Enter the same positive values as in the configuration.{% else %}Introduce los mismos valores positivos que en el control.{% endif %}</p>
             <button class="button" type="submit">{% if en %}Connect Atlas and Nara{% else %}Conectar a Atlas y Nara{% endif %}</button>
+            {% endif %}
             <p class="hint">{% if en %}Saving limits does not authorize or start anything.{% else %}Guardar los límites no autoriza ni inicia nada.{% endif %}</p>
           </form>
           {% endif %}

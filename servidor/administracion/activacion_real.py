@@ -419,6 +419,24 @@ def _sesion_previa(project, rows, graph):
     return rows.filter(kind='planning.receipt').exists()
 
 
+def limites_conexion(project_id, config, agent_ids=None, *, book=None):
+    """Solo un vínculo de sesión acreditado permite superar el máximo histórico."""
+    from .configuracion import REAL_TOKEN_MAX, session_limits
+    individual = config.get('individual') if type(config) is dict else None
+    if type(individual) is not dict or not any(type(n) is int and n > REAL_TOKEN_MAX for n in individual.values()):
+        return real_limits(config, agent_ids)
+    limits = session_limits(config, agent_ids)
+    from servidor.agentes import fundadores
+    if _fondo_registrado():
+        ledger = book if book is not None else fundadores._Book(None)
+        binding = ledger.project_profiles.get(project_id)
+        if (type(binding) is dict and binding.get('session_budget') is True
+                and binding.get('project_id') == project_id and binding.get('individual') == individual
+                and all(type(n) is int for n in binding['individual'].values())):
+            return limits
+    return real_limits(config, agent_ids)
+
+
 def _config_valida(project, row):
     if (not row or row.event_id != project.root_id or row.actor_id != project.root.author_id
             or type(row.data) is not dict or row.data.get("mode") != MODE
@@ -431,7 +449,7 @@ def _config_valida(project, row):
             or not (plan_real.par_valido(data['models'], _modo_perfiles()) or plan_real.modelos_sesion(data['models']))):
         return False
     try:
-        real_limits(dict(daily_tokens=data["daily_tokens"], individual=data["individual"]), profiles.values())
+        limites_conexion(project.pk, dict(daily_tokens=data["daily_tokens"], individual=data["individual"]), profiles.values())
     except ValueError:
         return False
     return True
@@ -700,7 +718,7 @@ def conectar(project_id, *, user, config, now=None):
     este admite recargas o carece de saldo incluido, es connection_changed. Unos topes con formato no válido provocan ValueError, y los de otras
     identidades, su subclase IdentidadesCambiadas. En ningún caso se escribe nada.
     """
-    config = real_limits(config)
+    config = limites_conexion(project_id, config)
     _proyecto(project_id, user)
     from servidor.agentes import fundadores
 
@@ -726,7 +744,7 @@ def conectar(project_id, *, user, config, now=None):
         else:
             if config["individual"].keys() != set(present.values()):
                 raise IdentidadesCambiadas("Los topes no corresponden a las identidades conectadas")
-            limits = real_limits(config, present.values())
+            limits = limites_conexion(project.pk, config, present.values(), book=book)
             data = dict(mode=MODE, **limits, profiles=present, models=models)
             previous = _config_row(graph)
             if not _coincide_con_fondo(book, project.pk, data):

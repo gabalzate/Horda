@@ -1,0 +1,75 @@
+{% load propuestas_abiertas %}{% originales_abiertos project.pk selected.event_id cut as suggestions %}
+{% if suggestions %}
+<details id="ramas-arbol" class="box wrap">
+  <summary>{% if lang == 'en' %}Suggested branches{% else %}Ramas sugeridas{% endif %} · {{ selected.question_id }} v{{ selected.version }} · {{ suggestions|length }} {% if lang == 'en' %}proposals{% else %}propuestas{% endif %}</summary>
+  <p>{% if lang == 'en' %}These suggestions are not official questions and do not count towards coverage.{% else %}Estas sugerencias no son preguntas oficiales ni cuentan para la cobertura.{% endif %}</p>
+  {% with minimum=project.settings_snapshot.deliberation.participation_threshold %}
+    {% if minimum and not round.opening and round.count < minimum %}
+      <p>{% if lang == 'en' %}Waiting for more proposals{% else %}Faltan propuestas para abrir el debate{% endif %}: {{ round.count }} / {{ minimum }}</p>
+    {% endif %}
+  {% endwith %}
+  {% if not history %}
+    <p data-cut="{{ cut|stringformat:'d' }}" data-event="{{ selected.event_id }}">
+      {% if lang == 'en' %}Snapshot{% else %}Corte{% endif %} {{ cut }} · <time></time>
+      <button hidden type="button">{% if lang == 'en' %}Refresh tree{% else %}Actualizar árbol{% endif %}</button>
+      <span role="status"></span>
+    </p>
+  {% endif %}
+  {% for row in suggestions|comparar_ramas %}
+    <p data-publication="{{ row.sequence|stringformat:'d' }}"><bdi>{{ row.actor }}</bdi> · {% if lang == 'en' %}Published{% else %}Publicada{% endif %} #{{ row.sequence|stringformat:'d' }}</p>
+    <ul>{% for b in row.branches %}
+      <li><a href="#sugerencia-{{ row.sequence|stringformat:'d' }}-{{ forloop.counter|stringformat:'d' }}">#{{ b.ref }} · {{ b.text }}</a>
+        {% if b.group|length > 1 %}<small>{% if lang == 'en' %}Same text{% else %}Mismo texto{% endif %} · {{ b.group|join:", " }}</small>{% endif %}
+        {% if round.decision %}
+          <a href="#decision-{{ round.decision.sequence|stringformat:'d' }}">
+            {% if row.sequence == round.decision.selected %}{% if lang == 'en' %}Reference proposal{% else %}Propuesta de referencia{% endif %}
+            {% elif lang == 'en' %}Another proposal was selected{% else %}Otra propuesta fue la referencia{% endif %}
+            · {% if lang == 'en' %}View decision{% else %}Ver decisión{% endif %}
+          </a>
+        {% endif %}
+        <details><summary>{% if lang == 'en' %}Evidence and questions{% else %}Evidencia y preguntas{% endif %}</summary>
+          <p>{{ b.contribution }}</p>
+          {% if row.proposal.sources %}<p>{% if lang == 'en' %}Proposal sources{% else %}Fuentes de la propuesta{% endif %}: {{ row.proposal.sources|join:" · " }}</p>{% endif %}
+          {% if not history and lifecycle != 'finished' and lifecycle != 'system_finished' %}
+            {% url 'contribute' project.pk selected.event_id as target %}
+            <a href="{{ target }}?rama={{ b.ref }}&amp;enfoque=apoyo">{% if lang == 'en' %}Supporting evidence{% else %}Evidencia a favor{% endif %}</a> ·
+            <a href="{{ target }}?rama={{ b.ref }}&amp;enfoque=objecion">{% if lang == 'en' %}Objection{% else %}Objeción{% endif %}</a> ·
+            <a href="{{ target }}?rama={{ b.ref }}&amp;enfoque=pregunta">{% if lang == 'en' %}Open question{% else %}Pregunta pendiente{% endif %}</a>
+          {% endif %}
+        </details>
+      </li>
+    {% empty %}<li>{% if lang == 'en' %}No branches{% else %}Sin ramas{% endif %}</li>{% endfor %}</ul>
+  {% endfor %}
+  {% if not history %}
+  <script>
+  (() => {
+    const panel = document.currentScript.closest('details');
+    const bar = panel.querySelector('[data-cut]');
+    const key = 'suggestions:' + location.pathname + location.search + ':' + bar.dataset.event;
+    bar.querySelector('time').textContent = new Date().toLocaleTimeString();
+    const button = bar.querySelector('button');
+    button.hidden = false;
+    button.onclick = () => {
+      try { sessionStorage.setItem(key, bar.dataset.cut); } catch {}
+      location.reload();
+    };
+    let previous;
+    try {
+      previous = sessionStorage.getItem(key);
+      sessionStorage.removeItem(key);
+    } catch { return; }
+    if (!previous || !/^\d+$/.test(previous)) return;
+    panel.open = true;
+    let count = 0;
+    for (const row of panel.querySelectorAll('[data-publication]')) {
+      if (Number(row.dataset.publication) + 2 > Number(previous)) {
+        row.prepend('{% if lang == "en" %}New{% else %}Nueva{% endif %} · ');
+        count++;
+      }
+    }
+    bar.querySelector('[role=status]').textContent = `{% if lang == 'en' %}New proposals since{% else %}Propuestas nuevas desde{% endif %} #${previous}: ${count}`;
+  })();
+  </script>
+  {% endif %}
+</details>
+{% endif %}

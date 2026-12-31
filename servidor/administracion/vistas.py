@@ -508,6 +508,11 @@ def contribute(request, project_id, event_id, request_id=None):
         if call is None and re.fullmatch(r"[1-9][0-9]{0,18}\.[1-9][0-9]{0,8}", branch):
             label = "Suggested branch" if get_language() == "en" else "Rama sugerida"
             fields["passage"] = f"{label} #{branch} ({event.question_id} v{event.version}): "
+            focus = {"apoyo": ("Evidencia a favor", "Supporting evidence"),
+                     "objecion": ("Objeción", "Objection"),
+                     "pregunta": ("Pregunta pendiente", "Open question")}.get(request.GET.get("enfoque"))
+            if focus:
+                fields["passage"] += focus[1 if get_language() == "en" else 0] + ": "
     context = {"project": project, "event": event, "draft": fields, "report": report,
                "call": call, "language_form": "contribution"}
     unavailable = call is not None and call.form is None

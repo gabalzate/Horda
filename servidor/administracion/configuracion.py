@@ -396,10 +396,21 @@ def real_limits(config, agent_ids=None) -> dict:
     Con agent_ids, exige exactamente un límite por identidad acreditada. Devuelve una
     copia normalizada. No contiene ni admite secretos, solo enteros e identificadores.
     """
+    return _connection_limits(config, agent_ids, REAL_TOKEN_MAX)
+
+
+def session_limits(config, agent_ids=None):
+    """Asignación por sesión sin fondo diario. No concede permiso ni cambia los máximos por modelo."""
+    if type(config) is not dict or config.get('daily_tokens', POR_IDENTIDAD) != POR_IDENTIDAD:
+        raise ValueError('La sesión solo admite asignaciones individuales')
+    return _connection_limits(config, agent_ids, 2**63 - 1)
+
+
+def _connection_limits(config, agent_ids, individual_max):
     if type(config) is not dict or set(config) not in ({"individual"}, _REAL_CONFIG_KEYS):
         raise ValueError("La conexión admite exactamente daily_tokens e individual")
     daily = config.get("daily_tokens", POR_IDENTIDAD)
-    maximum = REAL_TOKEN_MAX if daily == POR_IDENTIDAD else _real_count(daily, REAL_TOKEN_MAX, "daily_tokens")
+    maximum = individual_max if daily == POR_IDENTIDAD else _real_count(daily, REAL_TOKEN_MAX, "daily_tokens")
     individual = config["individual"]
     if type(individual) is not dict or not individual:
         raise ValueError("individual debe asignar un límite a cada identidad")

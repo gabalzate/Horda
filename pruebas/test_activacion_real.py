@@ -32,6 +32,18 @@ class LimitesRealesTest(unittest.TestCase):
         self.assertIsNone(configuracion.effective_settings()["budget"]["daily_founder_tokens"])
         self.assertIsNone(configuracion.effective_settings()["budget"]["individual_limits"])
 
+    def test_solo_la_sesion_admite_asignaciones_grandes(self):
+        for n in (100_000_001, 1_000_000_000, 2**63 - 1):
+            config = {'individual': {'ag-a': n}}
+            with self.assertRaises(ValueError):
+                configuracion.real_limits(config)
+            self.assertEqual(configuracion.session_limits(config, ['ag-a']), dict(config, daily_tokens='individual'))
+        for n in (0, -1, True, 1.0, 2**63):
+            with self.assertRaises(ValueError):
+                configuracion.session_limits({'individual': {'ag-a': n}})
+        with self.assertRaises(ValueError):
+            configuracion.session_limits({'individual': {'ag-a': 1}, 'daily_tokens': 1_000_000_000})
+
     def test_tipos_y_campos_estrictos(self):
         malos = (
             {"daily_tokens": True, "individual": {"ag-a": 1}},

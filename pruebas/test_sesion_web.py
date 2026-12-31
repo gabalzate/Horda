@@ -250,6 +250,8 @@ def recorrido():
     def grant():
         return activacion_real.permiso(proyecto.pk, proyecto.root_id, user=c.owner)
 
+    asignaciones = {n: 1_000_000_000 for n in ('Nara', 'Vega', 'Lira', 'Iris')}
+    asignaciones['Atlas'] = 100_000_000
     envios = []
     pasos = []
     previo = None
@@ -264,9 +266,19 @@ def recorrido():
             c.assertIsNotNone(campos, 'El portal no ofrece conectar las identidades de la solicitud')
             c.assertNotIn('real_daily_tokens', campos)
             nueva = multi and len(historial) == 2
-            limites = dict.fromkeys(modelos, 500000) if nueva else ficha['individual']
-            for nombre, limite in limites.items():
-                campos['real_limit_' + nombre] = str(limite)
+            limites = asignaciones if nueva else ficha['individual']
+            if nueva:
+                pagina = c.manage(proyecto)
+                c.assertTrue('Guardar asignaciones en el proyecto' in pagina)
+                c.assertFalse('Conectar a Atlas y Nara' in pagina)
+                c.assertTrue('href="#real-conectar"' in pagina)
+                c.assertFalse('href="?preparar=1#modo-real"' in pagina)
+                c.assertEqual({k: v for k, v in campos.items() if k.startswith('real_limit_')},
+                              {'real_limit_' + n: str(limite) for n, limite in limites.items()})
+                c.assertIsNone(grant())
+            else:
+                for nombre, limite in limites.items():
+                    campos['real_limit_' + nombre] = str(limite)
             c.assertEqual(c.client.post(c.url('connect_real', proyecto), campos).status_code, 302)
             if chat:
                 formulario = c.form(c.manage(proyecto), 'prepare_real', proyecto)
@@ -490,14 +502,14 @@ def recorrido():
                 modelos.update(Vega='gemma4', Lira=modelos['Nara'], Iris='gemma4')
                 plan = c.form(c.manage(proyecto), 'founder_preferences', proyecto)
                 for nombre, modelo in modelos.items():
-                    plan.update({'model_' + nombre: modelo, 'tokens_' + nombre: '500000',
+                    plan.update({'model_' + nombre: modelo, 'tokens_' + nombre: str(asignaciones[nombre]),
                                  'effort_' + nombre: 'high' if nombre == 'Atlas' else 'none'})
                 c.assertEqual(c.client.post(c.url('founder_preferences', proyecto), plan).status_code, 302)
                 caps['gemma4'] = replace(caps[modelos['Nara']], id='gemma4')
             nuevos = solicitud(nueva)
-            if nueva:
-                nuevos.update(dict.fromkeys(modelos, '500000'))
             nuevos.update(Atlas='500000', Nara='500000', consent='CONSULTAR', create='1', token_test='1')
+            if nueva:
+                nuevos.update({n: str(t) for n, t in asignaciones.items()})
             c.assertEqual(c.client.post(c.url('request_nan', proyecto), nuevos).status_code, 302)
         if multi:
             from servidor.agentes.presupuesto_sesion import resumen
@@ -523,11 +535,11 @@ def recorrido():
                     c.assertEqual(FounderAttempt.objects.values().get(pk=registro['id']), registro)
                 actual = resumen(proyecto, user=c.owner)
                 c.assertEqual({n: a['modelo'] for n, a in actual['agentes'].items()}, modelos)
-                for a in actual['agentes'].values():
-                    c.assertEqual((a['asignado'], a['consumido'], a['reservado']), (500000, 71, 0))
+                for nombre, a in actual['agentes'].items():
+                    c.assertEqual((a['asignado'], a['consumido'], a['reservado']), (asignaciones[nombre], 71, 0))
                 c.assertEqual(timeline(proyecto.pk).filter(kind='planning.receipt').count(), 5)
-                for accion, estado, limite in [('pausar', 'pausado', 500000), ('reanudar', 'activo', 500000),
-                                               ('retirar', 'retirado', 500000), ('incorporar', 'activo', 500000),
+                for accion, estado, limite in [('pausar', 'pausado', asignaciones['Vega']), ('reanudar', 'activo', asignaciones['Vega']),
+                                               ('retirar', 'retirado', asignaciones['Vega']), ('incorporar', 'activo', asignaciones['Vega']),
                                                ('ajustar', 'activo', 0), ('ajustar', 'activo', 600000)]:
                     form = c.form(c.manage(proyecto), 'control_sesion', proyecto)
                     campos = {k: form[k] for k in ('csrfmiddlewaretoken', 'ejecucion', 'revision')}
@@ -606,15 +618,15 @@ def recorrido():
                 c.assertEqual(list(FounderAttempt.objects.order_by('pk').values()),registros)
                 c.assertFalse(envios)
                 c.assertEqual(timeline(proyecto.pk).filter(kind='planning.receipt').count(),5)
-                for a in actual['agentes'].values():
-                    c.assertEqual((a['disponible'],a['reservado'],a['consumido']),(500000,0,0))
+                for nombre, a in actual['agentes'].items():
+                    c.assertEqual((a['disponible'],a['reservado'],a['consumido']),(asignaciones[nombre],0,0))
                 return True
             def lanzamiento(_):
                 c.assertFalse(pasos)
                 pasos.append(1)
                 c.assertFalse(envios)
                 campos=c.form(c.manage(proyecto),'connect_real',proyecto)
-                campos.update({'real_limit_'+n:'500000' for n in modelos})
+                c.assertTrue(all(campos['real_limit_' + n] == str(asignaciones[n]) for n in modelos))
                 c.assertEqual(c.client.post(c.url('connect_real',proyecto),campos).status_code,302)
                 pagina=c.html(c.client.get(c.url('project_founders',proyecto)+'?preparar=1'))
                 formulario=c.form(pagina,'prepare_real',proyecto)
@@ -711,10 +723,14 @@ def recorrido():
     cut = rows.last().sequence
     originals = list(rows.filter(kind='round.initial'))
     expected = [dict(sequence=r.sequence, actor=r.actor_id, proposal=r.data) for r in originals]
+    before_requests = cut
     if sys.argv[1] == 'tokens':
         from servidor.investigacion.rondas import review_progress
         c.assertEqual(revisiones, [None, None])
-        c.assertEqual(review_progress(pid, eid, now=now() + timedelta(days=100)).kind, 'round.review')
+        review = review_progress(pid, eid, now=now() + timedelta(days=100))
+        c.assertEqual(review.kind, 'round.review')
+        c.assertEqual(review.sequence, cut + 1)
+        before_requests = review.sequence
     c.assertEqual(len(expected), 2)
     if tokens and not transicion:
         c.assertEqual(listar(pid, eid, until=cut), expected)
@@ -725,9 +741,19 @@ def recorrido():
         destino = reverse('contribute', args=[pid, eid]) + f'?rama={seq}.1'
         c.assertIn('¿Qué salas están libres?', html)
         c.assertIn(destino, html)
+        c.assertIn('<details id="ramas-arbol"', html)
+        c.assertIn(f'href="#sugerencia-{seq}-1"', html)
+        c.assertIn(f'id="sugerencia-{seq}-1"', html)
         c.assertIn(f'Rama sugerida #{seq}.1', c.html(c.client.get(destino)))
+        for mode, label in [('apoyo', 'Evidencia a favor'), ('objecion', 'Objeción'), ('pregunta', 'Pregunta pendiente')]:
+            c.assertIn(f'v1): {label}:', c.html(c.client.get(destino + '&enfoque=' + mode)))
         anterior = c.html(c.client.get(url, {'vista': 'arbol', 'corte': seq}))
         c.assertNotIn('ramas-sugeridas', anterior)
+        c.assertNotIn('id="ramas-arbol"', anterior)
+        c.assertNotIn(f'id="sugerencia-{seq}-1"', anterior)
+        c.assertNotIn('¿Qué salas están libres?', anterior)
+        c.assertIn('Sin preguntas atómicas', html)
+        c.assertEqual(rows.last().sequence, before_requests)
         from django.template.loader import render_to_string
         from django.test import RequestFactory
         from django.utils.translation import override, gettext

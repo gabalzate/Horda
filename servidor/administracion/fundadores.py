@@ -1648,6 +1648,17 @@ def _page(request, project, *, error=None, status=200, real_error=None, real_own
     owner = bool(project and project.root.author_id == require_administrator(user))
     executor = estado(user, project) if owner else 'unavailable'
     session_context = _session_context(project, user) if owner and token_enabled(project.pk) else {}
+    if session_context.get('session_ready') and real and real['online'] and not real['active'] and not real['unknown']:
+        # La solicitud conectada es la referencia, no el plan editable ni la conexión anterior.
+        allocations = session_context['connected_allocations']
+        if allocations.keys() == {item['name'] for item in real['profiles']}:
+            for item in real['profiles']:
+                item['proposed'] = str(allocations[item['name']])
+            if real['reason'] in ('connection_changed', 'not_connected'):
+                session_context['save_allocations'] = True
+                real['reason_text'] = ('Save the connected session allocations in this project before preparing the launch.'
+                                       if get_language() == 'en' else
+                                       'Guarda en este proyecto las asignaciones de la sesión conectada antes de preparar el lanzamiento.')
     return render(request, "portal/fundadores.html", dict(
         **session_context,
         executor_state=executor, can_start_executor=executor == 'off',
@@ -1797,7 +1808,8 @@ def _session_context(project, user):
     faltan = sorted({perfil['model'] for perfil in plan.values()} - set(REAL_PROFILES.values()) - set(topes))
     reinicio = (row.requested_at.isoformat() if session and session['estado'] in ('activa', 'pausada')
                 and row.state == 'stopped' else '')
-    return dict(session_summary=session, session_restart=reinicio, missing_caps=faltan, session_ready=bool(row and row.state == 'ready' and
+    return dict(connected_allocations=row.individual if row and row.state == 'ready' and getattr(row, 'session_budget', False) else {},
+                session_summary=session, session_restart=reinicio, missing_caps=faltan, session_ready=bool(row and row.state == 'ready' and
                 getattr(row, 'session_budget', False) and _vigente(row)),
                 session_error=errors.get(code, ('Comprueba la conexión y el plan.', 'Check the connection and plan.'))[get_language() == 'en'] if code else '',
                 session_profiles=[dict(name=n, model=plan[n]['model'], tokens=str(plan[n]['tokens'])) for n in NAMES if n in plan]
@@ -1911,7 +1923,7 @@ def connect_real(request, project_id):
         config = dict(individual={uid: _amount(data["real_limit_" + name], 1) for name, uid in present.items()})
         if "real_daily_tokens" in data:
             config["daily_tokens"] = _amount(data["real_daily_tokens"], 1)
-        normalized = activacion_real.real_limits(config, present.values())
+        normalized = activacion_real.limites_conexion(project.pk, config, present.values())
         form = False
         # Lo más cerca posible de la escritura, porque el fondo pudo cambiar desde que se mostró el formulario.
         readers = dict(read_balance=_summary_reader(request.user),

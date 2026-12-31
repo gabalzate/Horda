@@ -11,7 +11,7 @@
       <dt>{% if lang == 'en' %}Assumptions{% else %}Supuestos{% endif %}</dt>{% for value in p.assumptions %}<dd>{{ value }}</dd>{% empty %}<dd>—</dd>{% endfor %}
       <dt>{% if lang == 'en' %}Sources{% else %}Fuentes{% endif %}</dt>{% for value in p.sources %}<dd>{{ value }}</dd>{% empty %}<dd>—</dd>{% endfor %}
     </dl>
-    {% if p.branches %}<ol>{% for b in p.branches %}<li>
+    {% if p.branches %}<ol>{% for b in p.branches %}<li id="sugerencia-{{ row.sequence|stringformat:'d' }}-{{ forloop.counter|stringformat:'d' }}">
       <strong>{{ b.text }}</strong> · {{ b.contribution }}
       {% if not history and lifecycle != 'finished' and lifecycle != 'system_finished' %}
       <a href="{% url 'contribute' project.pk selected.event_id %}?rama={{ row.sequence|stringformat:'d' }}.{{ forloop.counter|stringformat:'d' }}">{% if lang == 'en' %}Contribute to branch{% else %}Aportar a la rama{% endif %} #{{ row.sequence|stringformat:'d' }}.{{ forloop.counter|stringformat:'d' }}</a>
