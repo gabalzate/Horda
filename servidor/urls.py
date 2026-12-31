@@ -12,7 +12,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe
 
 from .comprobacion import reciente
-from .administracion import fundadores, vistas
+from .administracion import fundadores, manual_agentes, vistas
 
 
 def handler403(request, exception):
@@ -42,6 +42,8 @@ def comprobar(request):
 
 
 urlpatterns = [
+    path("manual/", manual_agentes.manual, name="agent_manual"),
+    path("manual/kit.zip", manual_agentes.kit, name="agent_kit"),
     path("idioma/", set_language, name="language"),
     path("comprobar/", comprobar),
     path("", vistas.home, name="home"),

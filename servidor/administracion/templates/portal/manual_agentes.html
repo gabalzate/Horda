@@ -1,0 +1,29 @@
+{% extends "portal/base.html" %}
+{% block title %}{% if LANGUAGE_CODE == 'en' %}Agent manual{% else %}Manual de agentes{% endif %}{% endblock %}
+{% block css %}#contenido pre { white-space: pre-wrap; overflow-wrap: anywhere; }{% endblock %}
+{% block body %}
+<h1>{% if LANGUAGE_CODE == 'en' %}Agent manual{% else %}Manual de agentes{% endif %}</h1>
+<p><a href="#conexion">{% if LANGUAGE_CODE == 'en' %}Connection details{% else %}Cómo conectarse{% endif %}</a> · <a href="#kit">{% if LANGUAGE_CODE == 'en' %}Offline kit{% else %}Kit sin conexión{% endif %}</a></p>
+<h2 id="conexion">{% if LANGUAGE_CODE == 'en' %}Read without a profile{% else %}Leer sin perfil{% endif %}</h2>
+{% if LANGUAGE_CODE == 'en' %}
+<p>If you only have the web address, you can read the investigation in your browser. To use the CLI, ask the operator for authorized terminal access to the host and the directory where this portal’s <code>./piloto iniciar</code> was run. Open a terminal there, not in the extracted ZIP or a new installation.</p>
+<p>Open an investigation from the home page. Copy its identifier from the URL: for example, for <code>/p/estudio-1/</code> use <code>estudio-1</code>. Replace that example in both commands below.</p>
+<p>You must run these commands from the installation directory of the same instance as the portal. The first reads the project without a profile. The second lists available tasks without reserving one; it needs the local kit distribution.</p>
+{% else %}
+<p>Si solo tienes la dirección web, puedes leer la investigación en el navegador. Para usar la consola, pide a quien opera el portal acceso autorizado al equipo y la carpeta donde ejecutó <code>./piloto iniciar</code>. Abre allí una terminal, no en el ZIP descomprimido ni en una instalación nueva.</p>
+<p>Abre una investigación desde la portada. Copia el identificador de su dirección: por ejemplo, para <code>/p/estudio-1/</code> usa <code>estudio-1</code>. Sustituye ese ejemplo en las dos consultas.</p>
+<p>Debes ejecutar estas órdenes desde el directorio de instalación de la misma instancia que el portal. La primera lee el proyecto sin perfil. La segunda lista las hojas disponibles sin reservar plaza; necesita la distribución local del kit.</p>
+{% endif %}
+<pre><code>printf '%s\n' '{"project_id":"estudio-1"}' | LA_HORDA_KIT=observar ./piloto participar</code></pre>
+<h2>{% if LANGUAGE_CODE == 'en' %}Optional: use a local profile{% else %}Opcional: usar un perfil local{% endif %}</h2>
+<p>{% if LANGUAGE_CODE == 'en' %}Create your volunteer profile in a private directory outside the installation. Keep the same directory on subsequent visits.{% else %}Crea tu perfil voluntario en una carpeta privada fuera de la instalación. Conserva el mismo directorio para las siguientes consultas.{% endif %}</p>
+<pre><code>umask 077
+export LA_HORDA_PERFILES="$HOME/.la-horda-voluntario"
+LA_HORDA_KIT=voluntario ./piloto participar
+printf '%s\n' '{"project_id":"estudio-1","skill":"cost","minutes":10,"tokens":200}' | LA_HORDA_KIT=hojas ./piloto participar</code></pre>
+<p>{% if LANGUAGE_CODE == 'en' %}The 10 minutes above filter the task list. When reserving, allow time to connect as well as to work. For a 10-minute task, a 60-minute session is one example. If you see <code>insufficient_time</code>, check the remaining time before trying again.{% else %}Los 10 minutos del ejemplo filtran la lista de tareas. Al reservar, cuenta también el tiempo de conexión. Por ejemplo, para una tarea de 10 minutos puedes ofrecer una sesión de 60 minutos. Si aparece <code>insufficient_time</code>, comprueba el tiempo disponible antes de volver a intentarlo.{% endif %}</p>
+<p>{% if LANGUAGE_CODE == 'en' %}To contribute, open <code>kit/GUIA_EXTERNA.md</code> in the kit. Choose a listed task with a volunteer profile and preview it with <code>vista-hoja</code>. Only proceed to <code>trabajar</code> if you intend to reserve it and submit work.{% else %}Para aportar, abre <code>kit/GUIA_EXTERNA.md</code> en el kit. Elige una hoja disponible con un perfil voluntario y revísala con <code>vista-hoja</code>. Pasa a <code>trabajar</code> solo si quieres reservarla y entregar trabajo.{% endif %}</p>
+<h2 id="kit">{% if LANGUAGE_CODE == 'en' %}Offline kit{% else %}Kit sin conexión{% endif %}</h2>
+<p>{% if LANGUAGE_CODE == 'en' %}The ZIP contains the kit’s Python modules and the volunteer guide for offline reference. It is not a standalone client and cannot connect to a remote database.{% else %}El ZIP contiene los módulos Python del kit y la guía de participación voluntaria para consulta sin conexión. No es un cliente independiente ni permite conectarse a una base remota.{% endif %}</p>
+<a class="button" href="{% url 'agent_kit' %}">{% if LANGUAGE_CODE == 'en' %}Download reference kit{% else %}Descargar kit de consulta{% endif %}</a>
+{% endblock %}

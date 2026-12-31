@@ -23,6 +23,15 @@
     <p>{% if en %}One fund for all projects. Saving or checking connections starts no research.{% else %}Un fondo para todos los proyectos. Guardar o comprobar las conexiones deja cada investigación a la espera de su permiso.{% endif %}</p>
     <p>{% if en %}<strong>Local simulation</strong> · Real inference is disabled. Real mode needs a separate permission in each project.{% else %}<strong>Ensayo local</strong> · La inferencia real está desactivada. El modo real requiere un permiso aparte en cada proyecto.{% endif %}</p>
   </div>
+  {% partialdef fund-block inline %}
+  {% if project and owner and real.reason %}
+    <aside class="box stack">
+      <strong>{% if en %}Real mode blocked{% else %}Modo real bloqueado{% endif %}</strong>
+      <p>{{ real.reason_text }}</p>
+      <a href="#real-guia">{% if en %}Next step{% else %}Siguiente paso{% endif %}{% for step in real.guide %}{% if step.current %}: {{ step.title }}{% endif %}{% endfor %} ↓</a>
+    </aside>
+  {% endif %}
+  {% endpartialdef %}
   {% if error %}
     <div class="box" role="alert">
       {% if error == 'connect' %}
@@ -67,6 +76,9 @@
   {% endif %}
   <section class="box stack">
     <h2>{% if en %}Shared fund{% else %}Fondo compartido{% endif %}</h2>
+    {% partialdef fund-units inline %}
+    <p>{% if en %}Credits limit spending per period. Tokens measure text processed: 1 M tokens = 1,000,000 tokens. There is no fixed conversion to credits: the cost depends on the model’s rates for input, cached input and output.{% else %}Los créditos limitan el gasto por periodo. Los tokens miden el texto procesado: 1 M tokens = 1.000.000 tokens. Son unidades sin equivalencia fija: el coste depende de las tarifas del modelo para entrada, entrada en caché y salida.{% endif %}</p>
+    {% endpartialdef %}
     {# Un resumen que el libro no corrobora no se muestra como tope ni como saldo del fondo. #}
     {% if unverified %}
     <p class="tag trial">{% if en %}Fund not checked{% else %}Fondo sin comprobar{% endif %}</p>

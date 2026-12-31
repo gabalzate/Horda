@@ -48,6 +48,7 @@ class Indicators:
     solved: int
     total: int
     calls: tuple[CallLink, ...]
+    result_or_finish: bool
 
     @property
     def requests(self):
@@ -96,7 +97,9 @@ def _indicators(project, cut, has_help, rows):
         project.single = len(graph.nodes) <= 1
         project.question_count = len(graph.nodes) or 1
         project.public_scope = project.context or graph.nodes.get(graph.root, {}).get("scope", "")
-        return Indicators(solved, total, tuple(_link(project, call) for call in calls))
+        return Indicators(solved, total, tuple(_link(project, call) for call in calls),
+                          any(row.kind == 'trial.result' or
+                              (row.kind == 'project.finish' and row.event_id == project.root_id) for row in rows))
     except ValueError:
         # Como en el detalle, un estado ilegible no se puede interpretar como cero.
         return None
@@ -111,7 +114,7 @@ def _prepare(projects):
     )
     cuts = {row["project_id"]: (row["cut"], row["requests"]) for row in bounds}
     roots = [project.root_id for project in pending.values()]
-    kinds = Q(kind__in=(*STRUCTURE_EVENTS, *PROGRESS_EVENTS)) | Q(kind="round.start", event_id__in=roots)
+    kinds = Q(kind__in=(*STRUCTURE_EVENTS, *PROGRESS_EVENTS)) | Q(kind__in=("round.start", "project.finish"), event_id__in=roots)
     rows = events.filter(kinds).annotate(question_id=F("event__question_id")).values_list(
         "project_id", "sequence", "event_id", "question_id", "kind", "actor_id", "data", named=True,
     ).order_by("project_id", "sequence")
@@ -152,12 +155,13 @@ def directory(projects, selected):
     topics = {}
     visible = []
     included = []
+    # El prefijo "_" no es válido para códigos de temas persistentes.
+    english = get_language() == "en"
+    unassigned = dict(code="_sin-asignar", language="en" if english else "es",
+                      title="No general research assigned" if english else "Sin investigación general asignada")
     for project in projects:
-        topic = project_topic(project)
-        if selected and not topic:
-            continue
-        if topic:
-            topic = topics.setdefault(topic["code"], topic)
+        label = project_topic(project) or unassigned
+        topic = topics.setdefault(label["code"], label)
         included.append((project, topic))
         if not selected or topic["code"] == selected:
             project.card_topic = None if selected else topic
@@ -169,12 +173,11 @@ def directory(projects, selected):
     _prepare(project for project, _ in included)
     groups = defaultdict(list)
     for project, topic in included:
-        if topic:
-            groups[topic["code"]].append(project.indicators)
+        groups[topic["code"]].append(project.indicators)
     for code, counts in groups.items():
         # Cada solicitud pertenece a un proyecto, incluso si se repite su código.
         topics[code]["indicators"] = Indicators(
             sum(c.solved for c in counts), sum(c.total for c in counts),
-            tuple(link for c in counts for link in c.calls),
+            tuple(link for c in counts for link in c.calls), any(c.result_or_finish for c in counts),
         ) if all(counts) else None
     return topics, visible

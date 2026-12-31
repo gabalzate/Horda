@@ -324,7 +324,7 @@
       {% endif %}
       <div class="inline shortcuts">
         {% if network.events %}<a href="#cronologia">{% translate 'Cronología' %} ({{ network.activity_count }}) ↑</a>{% endif %}
-        {% if not history %}<a class="button" href="{% url 'contribute' project.pk selected.event_id %}">{% translate 'Colabora en la investigación aportando información' %}</a>{% endif %}
+        {% if not history and lifecycle != 'finished' and lifecycle != 'system_finished' %}<a class="button" href="{% url 'contribute' project.pk selected.event_id %}">{% translate 'Colabora en la investigación aportando información' %}</a>{% endif %}
         <a href="#canal">{% translate 'Ver canal' %}</a>
         {% if handoff_credits %}<a href="#relevo">{% translate 'Ver avance y relevo' %}</a>{% endif %}
         {% if round %}<a href="#debate">{% translate 'Ver debate' %}</a>{% endif %}

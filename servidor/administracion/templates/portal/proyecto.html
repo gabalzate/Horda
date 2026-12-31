@@ -1,5 +1,5 @@
 {% extends "portal/base.html" %}
-{% load i18n l10n %}
+{% load i18n l10n etapa_publica %}
 {% block css %}
 {% include "portal/preguntas.css" %}
 {% include "portal/navegacion.css" %}
@@ -80,6 +80,26 @@
 </div>
 <h1{% if not root.translation %} lang="{{ root.original_language|default:'es' }}"{% endif %}>{{ root.translation|default:root.text }}</h1>
 {% include 'portal/original.html' with node=root %}
+{% get_current_language as lang %}
+{% estado_publico project history cut as lifecycle %}
+{% fuente_pendiente project sources as pending_source %}
+{% edicion_publica project root.result history cut as edition %}
+<dl id="etapa-publica" class="box">
+  <dt>{% if lang == 'en' %}Project status{% else %}Estado del proyecto{% endif %}</dt>
+  <dd>{% if lifecycle == 'paused' %}{% if lang == 'en' %}Paused{% else %}En pausa{% endif %}
+    {% elif lifecycle == 'system_finished' %}{% if lang == 'en' %}Finished by the system{% else %}Finalizada por el sistema{% endif %}
+    {% elif lifecycle == 'finished' %}{% if lang == 'en' %}Finished{% else %}Finalizada{% endif %}
+    {% elif root.result or root.atomic or count > 1 or calls or sources or root.state == 'debating' %}{% if lang == 'en' %}Active{% else %}Activa{% endif %}
+    {% else %}{% translate 'En planificación' %}{% endif %}</dd>
+  {% if root.result.reviewing or root.state == 'review' %}<dt>{% if lang == 'en' %}Root result{% else %}Resultado de la raíz{% endif %}</dt><dd>{% if lang == 'en' %}In review{% else %}En revisión{% endif %}</dd>{% endif %}
+  {% if pending_source %}<dt>{% translate 'Fuentes recibidas' %}</dt><dd>{% if lang == 'en' %}Source awaiting editorial review{% else %}Fuente pendiente de revisión editorial{% endif %}</dd>{% endif %}
+  <dt>{% translate 'Cobertura de preguntas atómicas' %}</dt>
+  <dd>{% if root.total %}{{ root.solved }}/{{ root.total }} · {{ root.percent|floatformat:'-1' }} %{% elif lang == 'en' %}No atomic questions{% else %}Sin preguntas atómicas{% endif %}</dd>
+  {% if calls %}<dt>{% translate 'Ayuda humana' %}</dt><dd>{% if lang == 'en' %}With help requests{% else %}Con solicitudes de ayuda{% endif %}</dd>{% endif %}
+  {% if edition %}<dt>{% if lang == 'en' %}Published result{% else %}Resultado publicado{% endif %}</dt>
+  <dd><a href="{% url 'edition' project.pk edition.edition %}{% if history %}?corte={{ cut|unlocalize }}{% endif %}">{% if edition.corrected %}{% if lang == 'en' %}Corrected edition{% else %}Edición corregida{% endif %}{% elif lang == 'en' %}Edition{% else %}Edición{% endif %} {{ edition.version }}</a></dd>
+  {% for code in edition.confirmed %}<dd>{% if lang == 'en' %}Question confirmed in the edition:{% else %}Pregunta confirmada en la edición:{% endif %} {{ code }}</dd>{% endfor %}{% endif %}
+</dl>
 {% partialdef progress-panel inline %}
 {% if research_start and not history %}
 {% with grant=research_start.grant missing=research_start.missing en=research_start.en progress=research_start.progress %}
@@ -299,7 +319,7 @@
     {% if root.solved == root.total and root.state != 'confirmed' %}
       <div class="inline">{% include 'portal/estado_pregunta.html' with item=root %}</div>
     {% endif %}
-    {% else %}<strong>{% translate 'En planificación' %}</strong>{% endif %}
+    {% else %}<strong>{% if lang == 'en' %}No atomic questions{% else %}Sin preguntas atómicas{% endif %}</strong>{% endif %}
   </div>
   {% endif %}
   {% if calls %}

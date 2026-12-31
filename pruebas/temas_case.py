@@ -347,7 +347,7 @@ def check_topic_migration():
     check.assertNotIn(waiting.pk, block(visit(client(), "/?tema=archivo"), "project-grid"))
     check.assertEqual(links.delete()[0], 1)
     check_links(None)
-    check_card_topic(visit(client(), "/"), waiting)
+    check_card_topic(visit(client(), "/"), waiting, "Sin investigación general asignada")
     check_historical_navigation(waiting, call.sequence)
 
     # Queda un proyecto clasificado al bajar. Al subir de nuevo no se inventa su tema.
@@ -397,7 +397,7 @@ def check_long_topics(admin, waiting, other):
     page = visit(guest, "/")
     for lang in ("en", "es"):
         page = parse_html(switch_language(guest, page, lang))
-        check_topics(page, "campus", "sedes")
+        check_topics(page, "campus", "sedes", "_sin-asignar")
         for project, code, title, language in (
             (waiting, "campus", original, "es"), (other, "sedes", translated[lang], lang),
         ):
@@ -413,14 +413,14 @@ def check_long_topics(admin, waiting, other):
         back = one(block(detail, "project-path"), "a", href="/?tema=campus#investigaciones", lang="es")
         check.assertEqual(back.children, [original])
         filtered = visit(guest, href(back))
-        check_topics(filtered, "campus", "sedes", active="campus")
+        check_topics(filtered, "campus", "sedes", "_sin-asignar", active="campus")
         check_filtered_cards(filtered, page, [waiting], "es")
         page = return_to_listing(guest, filtered, waiting, href(back), lang)
         check.assertEqual(project_card(page, waiting), card)
 
     topic = href(block(topic_row(page, "sedes"), "topic-card"))
     english = parse_html(switch_language(guest, visit(guest, topic), "en"))
-    check_topics(english, "campus", "sedes", active="sedes")
+    check_topics(english, "campus", "sedes", "_sin-asignar", active="sedes")
     check.assertEqual(one(block(english, "active-topic"), "strong", lang="en").children, [translated["en"]])
     check_card_topic(english, other)
     listing = return_to_listing(guest, english, other, topic, "en")
@@ -653,7 +653,7 @@ def check_activation_topics(admin):
             title = one(listing, "span", id=f"title-{project.pk}")
             check.assertEqual(title.children, [draft["question"] if lang == "es" else translated])
         check_card_topic(listing, chosen, "Costa" if lang == "es" else "Coast", lang)
-        check_card_topic(listing, general)
+        check_card_topic(listing, general, "Sin investigación general asignada" if lang == "es" else "No general research assigned", lang)
         page = visit(guest, "/?tema=rios-y-lagos")
         check.assertIn(name, topic_row(page, "rios-y-lagos"))
         check.assertNotIn(chosen.pk, block(page, "project-grid"))
@@ -788,7 +788,7 @@ def check_unavailable(full, waiting, second, legacy):
         with CaptureQueriesContext(connection) as load:
             page = visit(guest, f"/?tema={selected}" if selected else "/")
         check.assertLessEqual(len(load), 9)
-        check_topics(page, "salas", "escala", "archivo", active=selected)
+        check_topics(page, "salas", "escala", "archivo", "_sin-asignar", active=selected)
         rooms = topic_row(page, "salas")
         check_indicator(rooms, None, "Indicators unavailable", None)
         check.assertNotIn("53.1 %", rooms)
@@ -892,7 +892,7 @@ def exercise():
     retry = request_help(waiting.pk, call.event_id, actor_id=call.actor_id, public=True, **fields)
     check.assertEqual(retry.pk, call.pk)
     untagged = visit(guest, "/")
-    check_topics(untagged)
+    check_topics(untagged, "_sin-asignar")
     check.assertIn("5 en total", untagged)
     check.assertNotIn("Consulta privada", untagged)
     check_indicator(project_card(untagged, full), ("4", "4"), "100 %", "Sin solicitudes de ayuda")
@@ -907,10 +907,10 @@ def exercise():
     check.assertIn("Elige una pregunta y sigue el debate. Consulta las fuentes y los hallazgos, "
                    "participa en las investigaciones sin necesidad de crear una cuenta.", all_projects)
     check.assertIn("5 en total", all_projects)
-    check_topics(all_projects, "salas", "escala")
+    check_topics(all_projects, "salas", "escala", "_sin-asignar")
     for project in (full, waiting, first, second, legacy):
-        check_card_topic(untagged, project)
-        title = None if project is legacy else "Ensayo a escala" if project is second else "Salas de ensayo"
+        check_card_topic(untagged, project, "Sin investigación general asignada")
+        title = "Sin investigación general asignada" if project is legacy else "Ensayo a escala" if project is second else "Salas de ensayo"
         check_card_topic(all_projects, project, title)
         check.assertEqual(block(project_card(all_projects, project), "directory-status"),
                           block(project_card(untagged, project), "directory-status"))
@@ -935,7 +935,7 @@ def exercise():
     with CaptureQueriesContext(connection) as filtered_load:
         filtered = visit(guest, href(block(topic, "topic-card")))
     check.assertIn("3 en total", filtered)
-    check_topics(filtered, "salas", "escala", active="salas")
+    check_topics(filtered, "salas", "escala", "_sin-asignar", active="salas")
     check_filtered_cards(filtered, all_projects, rooms, "es")
     check.assertNotIn(legacy.root.text, filtered)
     check.assertTrue(any(elements(filtered, "a", href=target, **{"aria-current": "true"})))
@@ -996,12 +996,12 @@ def exercise():
     check.assertIn("Test rooms", block(english, "active-topic"))
     fallback, = elements(english, "a", href="/?tema=escala#investigaciones")
     check.assertTrue(any(elements(fallback, "h3", lang="es")))
-    check_topics(english, "salas", "escala", active="salas")
+    check_topics(english, "salas", "escala", "_sin-asignar", active="salas")
     restored = return_to_listing(guest, english, waiting, target, "en")
-    check_topics(restored, "salas", "escala")
+    check_topics(restored, "salas", "escala", "_sin-asignar")
     check_filtered_cards(english, restored, rooms, "en")
     check_card_topic(restored, second, "Ensayo a escala")
-    check_card_topic(restored, legacy)
+    check_card_topic(restored, legacy, "No general research assigned", "en")
     check_indicator(topic_row(english, "salas"), ("17", "32"), "53.1 %", "2 requests for human help")
     check_destinations(english, "salas", [(waiting, "P17"), (first, "P29")])
     translated = project_card(english, waiting)
@@ -1016,7 +1016,7 @@ def exercise():
     check.assertEqual(language_destination(spanish), route)
     check.assertEqual(block(spanish, "research-index"), block(filtered, "research-index"))
     restored_es = return_to_listing(guest, spanish, waiting, target, "es")
-    check_topics(restored_es, "salas", "escala")
+    check_topics(restored_es, "salas", "escala", "_sin-asignar")
     check.assertEqual(block(restored_es, "research-index"), block(all_projects, "research-index"))
     restored_en = parse_html(switch_language(guest, restored_es, "en"))
     check.assertEqual(block(restored_en, "research-index"), block(restored, "research-index"))
@@ -1027,7 +1027,7 @@ def exercise():
     check_shared_leaf(guest, second)
     assign_topic(user=admin, projects=[legacy], code="archivo", title="Archivo histórico")
     archive = visit(guest, "/?tema=archivo")
-    check_topics(archive, "salas", "escala", "archivo", active="archivo")
+    check_topics(archive, "salas", "escala", "archivo", "_sin-asignar", active="archivo")
     check_indicator(topic_row(archive, "archivo"), None, "In planning", "No requests for help")
     with transaction.atomic():
         check_accepted_help(waiting, call, first)

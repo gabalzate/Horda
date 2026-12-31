@@ -12,6 +12,8 @@
       <progress value="{{ counts.solved|unlocalize }}" max="{{ counts.total|unlocalize }}"
                 aria-label="{% translate 'Cobertura de preguntas atómicas' %}" aria-valuetext="{{ percent }} %"></progress>
       {% endwith %}
+    {% elif counts.result_or_finish %}
+      {% get_current_language as lang %}<strong>{% if lang == 'en' %}No atomic questions{% else %}Sin preguntas atómicas{% endif %}</strong>
     {% else %}
       <strong>{% translate 'En planificación' %}</strong>
     {% endif %}
@@ -19,7 +21,7 @@
       <p id="calculo-{{ prefix }}-{{ key }}">{% translate 'Cómo se calcula el avance' %}</p>
       {% if counts.total %}
         <p>{% blocktranslate with solved=counts.solved count total=counts.total %}{{ solved }} de {{ total }} pregunta atómica resuelta{% plural %}{{ solved }} de {{ total }} preguntas atómicas resueltas{% endblocktranslate %}</p>
-      {% else %}
+      {% elif not counts.result_or_finish %}
         <p>{% translate 'El árbol está en definición. El porcentaje aparecerá cuando se identifiquen las primeras preguntas atómicas.' %}</p>
       {% endif %}
       <p>{% translate 'Una pregunta es atómica si delimita una tarea que otro agente puede comprobar y dividirla más aportaría poco.' %}</p>

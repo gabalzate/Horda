@@ -44,6 +44,9 @@
             {{ target_language.name_local|capfirst }}
           </button>
         {% if language_form %}</div>{% else %}</form>{% block static_language %}{% endblock %}{% endif %}
+        {% if request.resolver_match.url_name == 'home' %}
+          <a class="link" href="{% url 'agent_manual' %}">{% if LANGUAGE_CODE == 'en' %}Agent manual{% else %}Manual de agentes{% endif %}</a>
+        {% endif %}
         {% if user.is_active and user.is_superuser %}
           {% if request.resolver_match.url_name != 'ontology' and request.resolver_match.url_name != 'login' %}
             <a class="link" href="{% url 'ontology' %}">{% translate 'Ontología' %}</a>
