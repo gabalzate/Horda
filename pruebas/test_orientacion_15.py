@@ -1765,7 +1765,7 @@ class Casos(Utilidades):
                 data = dict(csrfmiddlewaretoken=token, event_id=project.root_id,
                             target_version=f"V{project.root.version}", **portal.ESTIMATES)
                 if name == "start_real":
-                    data["intention_id"] = "0" * 32
+                    data.update(intention_id="0" * 32, cost_consent="launch-v1")
                 # El inicio del ensayo no interviene y el libro ficticio no incluye sus datos.
                 with (self.ledger(project, ages=(1, 1), **changes),
                       mock.patch.object(fundadores, "_locked_project", locked),

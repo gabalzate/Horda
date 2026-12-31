@@ -444,7 +444,7 @@ def paso(project_id, *, user, transporte):
         from herramientas import produccion_nan
         privado = type(transporte) is produccion_nan.Cuenta
         if privado:
-            observado = transporte.previo(request, step.turn)
+            observado = transporte.previo(request, step, user=user, auth=auth)
         lease = confirmed = None
 
         def vincular(project, rid):
@@ -454,7 +454,8 @@ def paso(project_id, *, user, transporte):
             _releer(project, user, auth, step, rid, lease)
             confirmed = rid
 
-        claim = budget._reservar(step.turn, user=user, vincular=vincular)
+        extra = {'cuenta': transporte} if privado else {}
+        claim = budget._reservar(step.turn, user=user, vincular=vincular, **extra)
         if (type(claim) is not dict or claim.keys() != {"reservation_id", "claimed"}
                 or claim["claimed"] is not True or type(claim["reservation_id"]) is not str
                 or not claim["reservation_id"].strip() or claim["reservation_id"] != confirmed):

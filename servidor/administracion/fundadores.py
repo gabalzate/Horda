@@ -1912,7 +1912,10 @@ def start_real(request, project_id):
     project = _owned(request, project_id)
     scope = None
     try:
-        scope = _real_scope(request, {"intention_id"})
+        scope = _real_scope(request, {"intention_id", "cost_consent"})
+        if request.POST.getlist("cost_consent") != ["launch-v1"]:
+            raise MalformedRequest
+        scope["cost_consent"] = request.POST["cost_consent"]
         activacion_real.iniciar(project.pk, user=request.user, request=request, **scope)
     except REAL_ERRORS as exc:
         return _page(request, project, real_error=_real_code(exc), scope=scope, status=409)

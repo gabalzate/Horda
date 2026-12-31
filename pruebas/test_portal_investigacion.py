@@ -279,7 +279,7 @@ class Casos:
                          target_version=f"V{project.root.version}", **ESTIMATES)
             # Fabricar el envío tampoco evita los requisitos.
             for name, fields in (("connect_real", dict(csrfmiddlewaretoken=token, **LIMITS)),
-                                 ("prepare_real", scope), ("start_real", dict(scope, intention_id="0" * 32))):
+                                 ("prepare_real", scope), ("start_real", dict(scope, intention_id="0" * 32, cost_consent="launch-v1"))):
                 self.assertEqual(self.client.post(self.url(name, project), fields).status_code, 409)
         self.assertEqual(self.real_rows(project), [])
 
@@ -301,7 +301,9 @@ class Casos:
         with self.requirements():
             fields = self.form(self.manage(project), "connect_real", project)
             # Sin valores por defecto.
-            self.assertEqual({fields[name] for name in LIMITS}, {""})
+            self.assertNotIn("real_daily_tokens", fields)
+            for name in ("real_limit_Atlas", "real_limit_Nara"):
+                self.assertEqual(fields[name], "")
             for wrong in ("0", "-1", "1.5", ""):
                 response = self.client.post(self.url("connect_real", project),
                                             dict(fields, **dict(LIMITS, real_daily_tokens=wrong)))
@@ -312,8 +314,11 @@ class Casos:
             self.assertEqual(self.connect(project).status_code, 302)
             self.assertEqual(self.connect(project).status_code, 302)
             page = self.manage(project)
-            for value in LIMITS.values():
-                self.assertIn(f"{value} tokens", page)
+            self.assertNotIn(f"{LIMITS['real_daily_tokens']} tokens", page)
+            connected = self.form(page, "connect_real", project)
+            for name in ("real_limit_Atlas", "real_limit_Nara"):
+                self.assertEqual(connected[name], LIMITS[name])
+                self.assertIn(f"Límite diario · {LIMITS[name]} tokens", page)
             # Una previsión mayor que el tope no prepara nada.
             fields = self.form(page, "prepare_real", project)
             response = self.client.post(self.url("prepare_real", project),
@@ -326,6 +331,11 @@ class Casos:
         with self.requirements() as real:
             self.connect(project)
             confirmation = self.prepare(project)
+            self.assertEqual(confirmation.get("cost_consent"), "launch-v1")
+            legacy = {k: v for k, v in confirmation.items() if k != "cost_consent"}
+            for fields in (legacy, dict(legacy, cost_consent="bad"),
+                           dict(legacy, cost_consent=["launch-v1"] * 2)):
+                self.assertEqual(self.client.post(self.url("start_real", project), fields).status_code, 400)
             self.assertEqual(self.prepare(project)["intention_id"], confirmation["intention_id"])
             self.assertEqual(self.rows(project, "real.permit"), [])
             self.assertIsNone(real.permiso(project.pk, project.root_id, user=self.owner))
@@ -336,6 +346,7 @@ class Casos:
             self.assertEqual(len(grants), 1)
             self.assertIs(grants[0].data["allow_children"], False)
             scope = real.permiso(project.pk, project.root_id, user=self.owner)
+            self.assertEqual(scope["cost_consent"], "launch-v1")
             self.assertEqual(scope["execution_id"], grants[0].pk.hex)
             page = self.manage(project)
             self.assertIn("Permiso real vigente", page)
@@ -399,7 +410,11 @@ class Casos:
             page = self.html(response, 409)
             self.assertIn("Las condiciones cambiaron", page)
             self.assertIsNone(self.form(page, "start_real", project))
-            self.assertIn("15000 tokens", page)
+            self.assertNotIn("15000 tokens", page)
+            self.assertEqual(page.count("Límite diario · 7000 tokens"), 2)
+            updated = self.form(page, "connect_real", project)
+            self.assertEqual(updated["real_limit_Atlas"], "7000")
+            self.assertEqual(updated["real_limit_Nara"], "7000")
 
             # Cambio posterior a la revisión y anterior al clic final.
             confirmation = self.prepare(project)

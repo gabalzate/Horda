@@ -534,7 +534,10 @@ def _vigente(project, graph, config, *, book=None):
         return None
     if _digest(intention.data) != _digest(scope):
         return None
-    return grant if _digest(data) == _digest(dict(scope, intention_id=intention.pk.hex)) else None
+    expected = dict(scope, intention_id=intention.pk.hex)
+    if "cost_consent" in data:
+        expected["cost_consent"] = "launch-v1"
+    return grant if _digest(data) == _digest(expected) else None
 
 
 def estado(project_id, *, user, now=None):
@@ -772,7 +775,7 @@ def preparar_inicio(project_id, *, user, event_id, target_version, estimated_tok
 
 
 def iniciar(project_id, *, user, event_id, target_version, estimated_tokens, margin, allow_children,
-            estimated_minutes, intention_id=None, request=None, now=None):
+            estimated_minutes, intention_id=None, request=None, now=None, cost_consent=None):
     """Confirmar por POST una intención sobre P1, bajo bloqueo de fondo y proyecto.
 
     Una intención produce como máximo un permiso. Debe ser el último movimiento del modo
@@ -785,6 +788,9 @@ def iniciar(project_id, *, user, event_id, target_version, estimated_tokens, mar
     if not submitted:
         raise NotAuthorized("intention_required")
     if len(submitted) != 1:
+        raise NotAuthorized("request_conflict")
+    if cost_consent is not None and (cost_consent != "launch-v1" or
+                                     request.POST.getlist("cost_consent") != [cost_consent]):
         raise NotAuthorized("request_conflict")
     confirmed = submitted[0]
     if type(confirmed) is not str or not _EXECUTION.fullmatch(confirmed):
@@ -824,6 +830,8 @@ def iniciar(project_id, *, user, event_id, target_version, estimated_tokens, mar
             except Rejected as exc:
                 raise NotAuthorized(exc.error["code"]) from None
         _exigir_presencia_del_alcance(project, scope, now, book=book)
+        if cost_consent is not None:
+            scope["cost_consent"] = cost_consent
         grant = append(project, event_id, kind=PERMIT, actor_id=actor,
                        reason="Permiso del titular para el modo real",
                        data=dict(scope, intention_id=intention_id))

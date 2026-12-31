@@ -49,15 +49,8 @@ def main(argv=None, *, referencias=None):
     parser = argparse.ArgumentParser(description='Atender solicitudes web del titular durante un periodo. '
                                      'No concede permisos de gasto. Ctrl+C desconecta la pareja.')
     parser.add_argument('--directorio', type=Path, required=True, help='Directorio privado de identidades')
-    parser.add_argument('--nan', action='store_true', help='Exigir HTTPS NaN. Bloqueado sin garantía de saldo incluido.')
+    parser.add_argument('--nan', action='store_true', help='Consultar NaN desde la sesión privada; el gasto requiere aprobación por lanzamiento.')
     args = parser.parse_args(argv)
-    if args.nan:
-        from herramientas import produccion_nan
-        try:
-            produccion_nan._garantia()
-        except PermissionError as error:
-            print(str(error), file=sys.stderr)
-            return 1
     if not sys.stdin.isatty():
         parser.error('Se necesita la terminal interactiva del titular')
     os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'servidor.ensayo')
@@ -77,6 +70,7 @@ def main(argv=None, *, referencias=None):
         fondo = conexion._pedir_fondo()
         transporte = None
         if args.nan:
+            from herramientas import produccion_nan
             from .precios_nan import PRECIOS, VERSION
             if set(fondo['versions'].values()) != {VERSION}:
                 raise PermissionError

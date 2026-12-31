@@ -1121,7 +1121,7 @@ class Casos(portal.Casos):
             confirmation = self.authorize(project)
             grant = real.permiso(project.pk, project.root_id, user=self.owner)
             self.assertIsNotNone(grant)
-        preparation = {key: value for key, value in confirmation.items() if key != "intention_id"}
+        preparation = {key: value for key, value in confirmation.items() if key not in {"intention_id", "cost_consent"}}
         start = self.url("start_real", project)
         with self.executor(online=("Atlas",)):
             self.assertEqual(self.client.post(self.url("prepare_real", project), preparation).status_code, 409)

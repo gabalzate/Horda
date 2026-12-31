@@ -154,7 +154,6 @@ def comprobar_transporte(transporte):
     # Una marca local por sí sola tampoco acredita el destino de un parcial.
     from herramientas import produccion_nan
     if type(transporte) is produccion_nan.Cuenta:
-        produccion_nan._garantia()
         return transporte
     marca = transporte.__func__ if type(transporte) is MethodType else transporte
     if nan_fundadores.solo_ficticios():

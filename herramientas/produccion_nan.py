@@ -10,12 +10,6 @@ from kit.adaptadores import nan_fundadores as nan
 from servidor.agentes.precios_nan import VERSION
 
 
-def _garantia():
-    # /usage no identifica un bloqueo duro: hasta un minuto de retraso,
-    # redondeo y posible uso de paquetes. No hay interruptor local para simularlo.
-    raise PermissionError('NaN no acredita la exclusión de paquetes y cargos adicionales')
-
-
 @dataclass(frozen=True, slots=True, repr=False)
 class Cuenta:
     titular: int
@@ -31,7 +25,12 @@ class Cuenta:
         cfg = book.config
         grant = activacion_real.permiso(pid, turno['event_id'], user=user)
         presupuesto_real._vigencia_permiso(grant, turno, book.now, cfg['period_end'])
+        if grant.get('cost_consent') != 'launch-v1':
+            raise PermissionError('Falta la aprobación de coste del lanzamiento')
         binding = book.project_profiles[pid]
+        if not any(uid == turno['agent_id'] and binding['models'].get(name) == turno['model']
+                   for name, uid in cfg['identities'].items()):
+            raise PermissionError('Identidad ajena al perfil')
         presupuesto_real._contrastar_fondo(grant, cfg, binding=binding)
         cards = activacion_real.presencia(pid, user=user)
         if not conexion_real.estado_presencia(cards, cfg['identities'], now=book.now,
@@ -47,8 +46,16 @@ class Cuenta:
                     checked_at=self.contraste, period_start=self.periodo[0], period_end=self.periodo[1]).exists()):
             raise PermissionError('Cambió la acreditación del fondo')
 
-    def previo(self, request, turno):
-        _garantia()
+    def previo(self, request, step, *, user, auth):
+        from servidor.agentes import fundadores, intentos, investigacion_real as flujo
+        turno = step.turn
+        with fundadores._locked_project(turno['project_id']) as (book, project):
+            flujo._titular(user, auth)
+            if flujo._elegir(project, flujo.snapshot(project.pk), user) != step:
+                raise PermissionError('Cambió el paso antes de consultar NaN')
+            self.comprobar(user, book, turno)
+            if intentos.reserva_previa(book, turno) is not None:
+                raise PermissionError('Turno ya reservado')
         if request['request_id'] != turno['request_id'] or request['model'] != turno['model']:
             raise PermissionError('Petición ajena al turno')
         capacidades_nan.consultar(models=(request['model'],))[request['model']].exigir(
@@ -63,7 +70,6 @@ class Cuenta:
 def preparar(user, fondo, panel, *, referencias=None):
     from servidor.administracion.proyectos import require_administrator
     require_administrator(user)
-    _garantia()
     saldo = saldo_nan.consultar()
     periodo = (saldo.period_start, saldo.period_end)
     if periodo != (fondo['period_start'], fondo['period_end']) or fondo['included_only'] is not True:
@@ -92,7 +98,6 @@ def enviar(cuenta, request, *, user, auth, step, rid, lease, vinculo, observado)
 
     def ejecutar():
         try:
-            _garantia()
             canal = crear_canal()
             if canal.pendientes():
                 return
@@ -105,7 +110,6 @@ def enviar(cuenta, request, *, user, auth, step, rid, lease, vinculo, observado)
                     return
             if not observado <= time() <= observado + 30:
                 return
-            _garantia()
             if monotonic() < limite:
                 respuestas.append(nan._enviar_privado(canal, peticion, limite))
         except nan.SalidaInvalida as error:

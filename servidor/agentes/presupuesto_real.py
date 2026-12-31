@@ -404,7 +404,7 @@ def reservar(turno, *, user):
     return _reservar(turno, user=user, vincular=None)
 
 
-def _reservar(turno, *, user, vincular):
+def _reservar(turno, *, user, vincular, cuenta=None):
     """Confirmar también la plaza, cuando corresponda, dentro del mismo bloqueo durable."""
     t = _validar_turno(turno)
     _validar_usuario(user)
@@ -425,6 +425,11 @@ def _reservar(turno, *, user, vincular):
         name = next((n for n in binding["models"] if book.config["identities"][n] == t["agent_id"]), None)
         if name is None or binding["models"][name] != t["model"]:
             raise PermissionError("Identidad ajena al perfil")
+        if cuenta is not None:
+            from herramientas.produccion_nan import Cuenta
+            if type(cuenta) is not Cuenta:
+                raise PermissionError('Falta la cuenta del titular')
+            cuenta.comprobar(user, book, t)
         expires_at = _autorizar(project, t, user, book, name)
         total = t["estimated_tokens"] + t["margin"]
         try:

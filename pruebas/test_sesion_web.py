@@ -47,13 +47,22 @@ class PortalAutomatico(unittest.TestCase):
     def test_portal_hasta_chat_privado(self):
         self.ejecutar('chat')
 
-    def test_bloqueo_sin_garantia(self):
+    def test_nan_exige_terminal(self):
         import subprocess
         import sys
         cmd = [sys.executable, '-B', '-m', 'servidor.agentes.sesion_web', '--directorio', 'ficticio', '--nan']
-        r = subprocess.run(cmd, capture_output=True, text=True)
-        self.assertEqual((r.returncode, r.stdout, r.stderr), (1, '',
-            'NaN no acredita la exclusión de paquetes y cargos adicionales\n'))
+        r = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+        self.assertEqual((r.returncode, r.stdout), (2, ''))
+        self.assertTrue(r.stderr.endswith('Se necesita la terminal interactiva del titular\n'))
+
+    def test_permiso_antiguo_no_consulta_ni_reserva(self):
+        self.ejecutar('antiguo')
+
+    def test_revocacion_antes_de_reservar(self):
+        self.ejecutar('antes_reserva')
+
+    def test_revocacion_antes_de_enviar(self):
+        self.ejecutar('antes_envio')
 
     def test_reserva_nan(self):
         self.ejecutar('reserva')
@@ -123,7 +132,9 @@ def recorrido():
     ficha = flujo._fondo(instante)
     del ficha['daily_tokens']
     directorio = instalar.private(raiz / 'perfiles')
-    reserva = sys.argv[1] == 'reserva'
+    antiguo = sys.argv[1] == 'antiguo'
+    revocar = sys.argv[1] in ('antes_reserva', 'antes_envio')
+    reserva = antiguo or revocar or sys.argv[1] == 'reserva'
     extra = sys.argv[1].removeprefix('catalogo:') if sys.argv[1].startswith('catalogo:') else None
     modelos = dict(web.MODELS)
     if extra:
@@ -173,7 +184,18 @@ def recorrido():
             else:
                 confirmar = flujo._preparar(c, proyecto, real_tokens='30000', real_margin='100')
             c.assertFalse(FounderAttempt.objects.exists())
-            c.assertEqual(c.client.post(c.url('start_real', proyecto), confirmar).status_code, 302)
+            if antiguo:
+                from servidor.administracion import fundadores as portal_real
+                confirmar.pop('cost_consent', None)
+                request = c.client.post(c.url('start_real', proyecto), confirmar).wsgi_request
+                activacion_real.iniciar(proyecto.pk, user=c.owner, request=request,
+                    **portal_real._real_scope(request, {'intention_id'}))
+                c.assertNotIn('cost_consent', grant())
+            else:
+                c.assertEqual(c.client.post(c.url('start_real', proyecto), confirmar).status_code, 302)
+            if reserva:
+                consulta.reset_mock()
+                consulta.side_effect = capacidades
         c.assertLessEqual(len(pasos), 4)
 
     transporte = canal_local(envios) if chat else flujo._transporte(envios, False)
@@ -186,13 +208,29 @@ def recorrido():
         caps = {m: Capacidad(m, 'chat', 64000, 64000, 32000, True, ('high',), True, 'total')
                 for m in web.MODELS.values()}
         panel = {'deepseek-v4-flash': ('10,5', '0,21', '42'), 'qwen4-max': ('70,65', '3,55', '212')}
-        with c.assertRaises(PermissionError):
-            prod.preparar(c.owner, ficha, panel)
+        from servidor.administracion import activacion_real
         c.addCleanup(patch.stopall)
-        patch.object(prod, '_garantia', return_value=None).start()
         patch.object(prod.saldo_nan, 'consultar', return_value=saldo).start()
-        patch.object(prod.capacidades_nan, 'consultar', return_value=caps).start()
-        patch.object(prod, 'crear_canal', return_value=transporte).start()
+        consulta = patch.object(prod.capacidades_nan, 'consultar', return_value=caps).start()
+        canal = transporte
+
+        def grant():
+            return activacion_real.permiso(proyecto.pk, proyecto.root_id, user=c.owner)
+
+        def revocar_permiso():
+            activacion_real.revocar(proyecto.pk, user=c.owner, execution_id=grant()['execution_id'])
+
+        def crear():
+            if sys.argv[1] == 'antes_envio':
+                revocar_permiso()
+            return canal
+
+        def capacidades(**kwargs):
+            if sys.argv[1] == 'antes_reserva':
+                revocar_permiso()
+            return caps
+
+        patch.object(prod, 'crear_canal', side_effect=crear).start()
         transporte = prod.preparar(c.owner, ficha, panel)
     if extra:
         with c.assertRaises(sesion.conexion.FondoSinAcreditar):
@@ -206,8 +244,19 @@ def recorrido():
         c.assertEqual(c.client.post(c.url('founder_model_limits', proyecto), limites).status_code, 302)
     vistos = sesion.conexion._perfiles_locales(directorio) if extra else {}
     sesion.atender(directorio, c.owner, ficha, dict(vistos=vistos, nuevas=True),
-                   lambda: len(envios) == 2, leer=solicitud_vigente, inicio=inicio,
+                   lambda: len(envios) == 2 or (antiguo or revocar) and len(pasos) == 2, leer=solicitud_vigente, inicio=inicio,
                    esperar=portal, transporte=transporte)
+    if antiguo or revocar:
+        if antiguo:
+            consulta.assert_not_called()
+        else:
+            consulta.assert_called_once()
+            c.assertIsNone(grant())
+        c.assertEqual(envios, [])
+        c.assertEqual(FounderAttempt.objects.count(), int(sys.argv[1] == 'antes_envio'))
+        c.doCleanups()
+        print('Sesión comprobada')
+        return
     c.assertEqual(pasos, [0, 1])
     c.assertEqual(FounderAttempt.objects.filter(reconciled_at__isnull=False).count(), 2)
     c.assertIn('Original cerrado', flujo._panel(c, proyecto))
